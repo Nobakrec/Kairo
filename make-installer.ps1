@@ -41,10 +41,15 @@ $flags = @(
     "--remap-path-prefix=$root=/kairo"
 )
 $env:CARGO_ENCODED_RUSTFLAGS = $flags -join [char]0x1f
+# A release build, not a development one: only a release looks for updates
+# (a development build says nothing about them), so without this the copies
+# this installer puts on people's computers would never update themselves.
+$env:YAPFAST_RELEASE = '1'
 Write-Host 'Building Kairo for release. The first time takes a while.'
 cargo build --locked --release
 if ($LASTEXITCODE -ne 0) { throw 'The build failed; see the errors above.' }
 Remove-Item Env:\CARGO_ENCODED_RUSTFLAGS
+Remove-Item Env:\YAPFAST_RELEASE
 $exe = Join-Path $root 'target\release\yapfast.exe'
 
 # What the installer installs.

@@ -600,6 +600,11 @@ impl App {
         if self.shell.window != Some(id) {
             return Task::none();
         }
+        // The window is up, so the GPU (if chosen) started and the theme (if
+        // any) loaded: clear the markers those starts armed, so this start
+        // isn't taken for a crash.
+        crate::graphics::healthy();
+        crate::theme_guard::healthy();
         self.shell.minimized = false;
         self.focus_changed(true);
         let tell = self.shell.tell.clone();

@@ -115,6 +115,16 @@ fn main() -> Result<()> {
     }
     #[cfg(not(all(windows, feature = "desktop")))]
     logging::init();
+    // A panic in the window — creating the renderer, loading a theme — is
+    // lost when Yapfast runs without a console, as from Explorer, so a start
+    // that dies there leaves no trace. Log it through the subscriber set
+    // above (the log file, without a console) before the default hook runs,
+    // so a silent death becomes a `panicked:` line in yapfast.log.
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        tracing::error!(target: "yapfast", "panicked: {info}");
+        default_hook(info);
+    }));
     if let Err(refused) = handed {
         tracing::warn!(
             refused,
@@ -459,6 +469,11 @@ fn launch(
     );
     shell.closed();
     let restart = start.restart_arguments();
+    // Returned from `main`, this would go to stderr, which a start from
+    // Explorer doesn't have: write it to the log first.
+    if let Err(error) = &ran {
+        tracing::error!(target: "yapfast", "Yapfast stopped: {error:#}");
+    }
     match ran? {
         yapfast_iced::Exit::Closed => Ok(()),
         yapfast_iced::Exit::Update => match shell.take_prepared() {

@@ -7,7 +7,7 @@
 //! can finish it. It runs with Settings closed; About only shows it
 //! (`settings/updates.rs`).
 
-use std::time::Duration;
+use std::{sync::Mutex, time::Duration};
 
 use iced::Task;
 
@@ -32,6 +32,49 @@ pub enum Event {
     Skip,
     /// The offered release's page, in the browser.
     View,
+    /// The banner's Later: hides it for this release until Kairo starts again.
+    Later,
+}
+
+/// The release the update banner was put off for with Later, this run only:
+/// the next start offers it again, and a newer release shows at once.
+static LATER: Mutex<Option<String>> = Mutex::new(None);
+
+/// What the banner across the top of the window says about updates.
+pub struct Banner {
+    /// The release offered, `v0.4.2`.
+    pub tag: String,
+    pub shown: UpdatesShown,
+}
+
+/// The update banner's contents: a newer release this copy can take, or one
+/// downloading or that failed to install. Nothing for a copy that can't look
+/// (a build from source), when it's current, skipped, or put off with Later.
+pub fn banner(layout: &Layout) -> Option<Banner> {
+    let updates = desktop::desktop().updates()?;
+    let choices = choices(layout);
+    let shown = updates.shown(&choices);
+    let offered = updates.offered(&choices)?;
+    if shown.installing {
+        return Some(Banner {
+            tag: offered.tag,
+            shown,
+        });
+    }
+    let failed = !shown.install_error.is_empty();
+    if offered.skipped || !(failed || shown.status == UpdateStatus::Available) {
+        return None;
+    }
+    let later = LATER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if later.as_deref() == Some(offered.tag.as_str()) {
+        return None;
+    }
+    Some(Banner {
+        tag: offered.tag,
+        shown,
+    })
 }
 
 /// What the person chose of updates: nightlies or not, and the release
@@ -101,7 +144,7 @@ fn announce_update(app: &mut App, offered: Option<desktop::Offered>) {
         notifier.show(
             yapfast_core::chat::Alert {
                 room: ABOUT.into(),
-                title: format!("Yapfast {} is available", offered.tag),
+                title: format!("Kairo {} is available", offered.tag),
                 body: "Click to see what's new.".into(),
                 picture: None,
                 call: false,
@@ -137,16 +180,23 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
                 crate::browser::open(&offered.page);
             }
         }
+        Event::Later => {
+            if let Some(offered) = updates.offered(&choices) {
+                *LATER
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(offered.tag);
+            }
+        }
     }
     Task::none()
 }
 
-/// An update downloads: About shows how far, a few times a second.
-pub fn updates_installing(app: &App) -> bool {
-    app.win.settings.is_open()
-        && desktop::desktop()
-            .updates()
-            .is_some_and(|updates| updates.installing())
+/// An update downloads: About and the update banner show how far, a few
+/// times a second. Only while one downloads, so it costs nothing otherwise.
+pub fn updates_installing(_app: &App) -> bool {
+    desktop::desktop()
+        .updates()
+        .is_some_and(|updates| updates.installing())
 }
 
 /// Settings on About, as the release's notification opens it.

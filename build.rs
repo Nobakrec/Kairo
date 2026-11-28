@@ -9,6 +9,24 @@ fn main() {
     build_info();
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         windows_icon();
+        windows_stack();
+    }
+}
+
+/// Windows gives a program's main thread a 1 MiB stack unless its executable
+/// asks for more. The window starts on that thread, and a start with a heavy
+/// theme (glass on every pane, window art, fonts, icons) overflowed it and
+/// died with nothing in the log: `thread 'main' has overflowed its stack`
+/// goes to a console a start from Explorer doesn't have. 8 MiB is only
+/// reserved address space; pages are committed as the stack grows, so a
+/// start that doesn't need it uses no more memory. Linux and macOS already
+/// give the main thread 8 MiB.
+fn windows_stack() {
+    const STACK: u32 = 8 << 20;
+    match env::var("CARGO_CFG_TARGET_ENV").as_deref() {
+        Ok("msvc") => println!("cargo:rustc-link-arg-bins=/STACK:{STACK}"),
+        Ok("gnu") => println!("cargo:rustc-link-arg-bins=-Wl,--stack,{STACK}"),
+        _ => {}
     }
 }
 

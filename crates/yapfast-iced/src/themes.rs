@@ -2401,7 +2401,7 @@ fn theme_art(
         .map(|spec| ThemeParticles {
             sprite: spec.sprite.as_ref().and_then(|file| {
                 let picture = yapfast_core::chat::decode_picture_at(&folder.join(file), 256, 256)?;
-                Some(rgba_handle(picture_rgba(&picture)))
+                picture_rgba(&picture).map(rgba_handle)
             }),
             spec: spec.clone(),
         })
@@ -2791,7 +2791,7 @@ fn composer_key(folder: &Path, key: &art::Key) -> Option<ComposerKey> {
                 tracing::warn!(art = %file.display(), "a theme's composer key could not be decoded");
                 None
             })?;
-        Some(picture_rgba(&picture))
+        picture_rgba(&picture)
     };
     let up = decode(&key.image)?;
     let size = key.size.map_or_else(
@@ -3019,15 +3019,23 @@ fn decoded_art(folder: &Path, layer: &art::Layer) -> Option<image::RgbaImage> {
                 tracing::warn!(art = %file.display(), "an installed theme art file could not be decoded");
                 None
             })?;
-            Some(picture_rgba(&picture))
+            picture_rgba(&picture)
         }
         Source::Texture(texture) => Some(texture_image(*texture, layer.colour)),
     }
 }
 
-fn picture_rgba(picture: &yapfast_core::chat::Picture) -> image::RgbaImage {
-    image::RgbaImage::from_raw(picture.width, picture.height, picture.rgba.straight_rgba())
-        .expect("decoded art has its declared dimensions")
+fn picture_rgba(picture: &yapfast_core::chat::Picture) -> Option<image::RgbaImage> {
+    let image =
+        image::RgbaImage::from_raw(picture.width, picture.height, picture.rgba.straight_rgba());
+    if image.is_none() {
+        tracing::warn!(
+            width = picture.width,
+            height = picture.height,
+            "a theme's decoded art did not fill its declared size; skipping the layer"
+        );
+    }
+    image
 }
 
 /// Bakes blur, blend and dim once, as the Slint renderer does.

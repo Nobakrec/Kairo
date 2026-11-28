@@ -24,6 +24,7 @@ pub fn dismiss_notice(app: &mut App) -> iced::Task<Message> {
 /// and the core's notice, stacked over the conversation or the call.
 pub fn view<'a>(ctx: crate::ctx::Ctx<'a>) -> impl Iterator<Item = Element<'a, Message>> {
     [
+        update_banner(ctx),
         preview_banner(ctx),
         gpu_banner(ctx),
         crate::signin::verify_banner(ctx),
@@ -43,6 +44,81 @@ pub fn gpu_banner<'a>(ctx: crate::ctx::Ctx<'a>) -> Option<Element<'a, Message>> 
             Message::Shell(crate::shell::Event::DismissGpuNotice),
         )
     })
+}
+
+/// A newer Kairo: Update installs it and restarts, What's new opens its
+/// release page, Later hides the banner until the next start. While it
+/// downloads, how far; if it failed, why, with Try again.
+pub fn update_banner<'a>(ctx: crate::ctx::Ctx<'a>) -> Option<Element<'a, Message>> {
+    use crate::updates::Event;
+    let found = crate::updates::banner(ctx.layout)?;
+    let theme = ctx.look.theme;
+    let shown = &found.shown;
+    let send = |event: Event| Some(Message::Updates(event));
+    let (words, buttons): (String, Vec<Element<'a, Message>>) = if shown.installing {
+        let percent = if shown.install_progress >= 0.0 {
+            format!(" ({:.0}%)", shown.install_progress.clamp(0.0, 1.0) * 100.0)
+        } else {
+            String::new()
+        };
+        let mut buttons = Vec::new();
+        if shown.can_cancel {
+            buttons.push(action(theme, "Cancel", Kind::Ghost, send(Event::Cancel)).small().into());
+        }
+        (
+            format!("Updating to Kairo {}: {}{percent}", found.tag, shown.install_text),
+            buttons,
+        )
+    } else if !shown.install_error.is_empty() {
+        (
+            format!("Kairo {} didn't install: {}", found.tag, shown.install_error),
+            vec![
+                action(theme, "Try again", Kind::Plain, send(Event::Install)).small().into(),
+                action(theme, "Later", Kind::Ghost, send(Event::Later)).small().into(),
+            ],
+        )
+    } else if shown.can_install {
+        (
+            format!("Kairo {} is available.", found.tag),
+            vec![
+                action(theme, "Update", Kind::Primary, send(Event::Install)).small().into(),
+                action(theme, "What's new", Kind::Ghost, send(Event::View)).small().into(),
+                action(theme, "Later", Kind::Ghost, send(Event::Later)).small().into(),
+            ],
+        )
+    } else {
+        // This copy can't replace itself (unpacked by hand, say): the page.
+        (
+            format!("Kairo {} is available. {}", found.tag, shown.install_note),
+            vec![
+                action(theme, "Download", Kind::Plain, send(Event::View)).small().into(),
+                action(theme, "Later", Kind::Ghost, send(Event::Later)).small().into(),
+            ],
+        )
+    };
+    let mut line = row![
+        ctx.look.glyph(Icon::Download, 18, theme.accent),
+        text(words).size(15).color(theme.text).width(Length::Fill),
+    ]
+    .spacing(12)
+    .align_y(Alignment::Center);
+    for button in buttons {
+        line = line.push(button);
+    }
+    let raised = banner_ground(ctx);
+    let note = container(line)
+        .padding(iced::Padding {
+            top: 6.0,
+            bottom: 6.0,
+            left: 16.0,
+            right: 8.0,
+        })
+        .width(Length::Fill)
+        .style(move |_| container::Style {
+            background: Some(raised),
+            ..Default::default()
+        });
+    Some(note.into())
 }
 
 /// The core's notice, while there's one.

@@ -69,6 +69,7 @@ mod frame;
 use yapfast_iced_kit::frames;
 mod friends;
 mod graphics;
+mod theme_guard;
 mod header;
 use yapfast_iced_kit::icons;
 mod image_viewer;
@@ -237,6 +238,11 @@ pub fn run(
     if options.default_theme {
         themes::default_this_run();
     }
+    // Guard against a theme that crashes or hangs before the window draws:
+    // if the last themed start left its marker, show the default look this
+    // run and turn the theme off; otherwise mark this themed start under way.
+    // `plan.failed` lets it blame the GPU, not the theme, when both failed.
+    theme_guard::guard(&root, options.default_theme, plan.failed);
     if let Some(folder) = options.theme_dev.clone() {
         themes::develop(folder);
     }
@@ -257,7 +263,7 @@ pub fn run(
         .ok();
     // It starts on the preview, a saved session, or the sign-in screen.
     let restore = !options.preview && yapfast_core::chat::can_restore(&root);
-    let mut client = Client::new(runtime, root);
+    let mut client = Client::new(runtime, root.clone());
     if options.preview {
         client.dispatch(Action::Preview);
     } else if restore {
@@ -288,6 +294,11 @@ pub fn run(
         let shell = app.start_shell(start);
         (app, Task::batch([task, shell]))
     };
+    // A GPU start is under way: if it hangs or crashes before the window is
+    // up (`App::opened` clears it), the next start draws on the CPU.
+    if plan.gpu {
+        graphics::arm(&root);
+    }
     tracing::info!(
         background = options.background,
         gpu = plan.gpu,
@@ -302,6 +313,16 @@ pub fn run(
         .theme(|app: &App, _| app.theme())
         .scale_factor(App::scale_factor)
         .run();
+    // Without a console (opened from Explorer) an error returned from here
+    // is printed nowhere, so the log is the only place it can be seen.
+    match &ran {
+        Ok(()) => tracing::info!("the window loop ended"),
+        Err(error) => tracing::error!(%error, "the window loop failed"),
+    }
+    // The window returned control, so it didn't hang or crash before it: the
+    // markers go whether it drew or failed cleanly below.
+    graphics::disarm(&root);
+    theme_guard::disarm(&root);
     // What the window changed last is written before Yapfast ends.
     layout::flush_all();
     match ran {
