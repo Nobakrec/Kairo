@@ -1086,7 +1086,7 @@ async fn earlier_history_loads_a_page_at_a_time_until_the_first_message() {
             .next()
             .unwrap()
             .content
-            .starts_with("Welcome to **Yapfast**"),
+            .starts_with("Welcome to **Kairo**"),
         "the channel's first message is loaded"
     );
     // Once it is, asking again says so at once.
@@ -1959,7 +1959,7 @@ async fn a_server_channels_pins_and_search_show_its_members() {
             .is_some_and(|avatar| avatar.contains("/avatars/1400000000000000002/"))
     );
 
-    // Filters name people and channels, which Yapfast finds by id.
+    // Filters name people and channels, which Kairo finds by id.
     let (total, hits) =
         found(run(Some(search("welcome from:bob in:#general has:link"))).await).unwrap();
     assert_eq!(total, 1, "Bob's welcome carries a link");

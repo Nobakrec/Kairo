@@ -427,7 +427,7 @@ pub fn check(files: &Files, strictness: Strictness) -> Report {
             Ok(variant) => {
                 match crate::theme::find(&variant.base) {
                     None => report.errors.push(format!(
-                        "the {} variant's base \"{}\" isn't a theme Yapfast comes with",
+                        "the {} variant's base \"{}\" isn't a theme Kairo comes with",
                         mode.name(),
                         variant.base
                     )),
@@ -1869,7 +1869,7 @@ mod tests {
             report
                 .errors
                 .iter()
-                .any(|error| error.contains("isn't a theme Yapfast comes with"))
+                .any(|error| error.contains("isn't a theme Kairo comes with"))
         );
     }
 
@@ -2609,7 +2609,7 @@ mod tests {
         assert!(report.passed(), "{:?}", report.errors);
         let notes = report.notes.join("\n");
         assert!(
-            notes.contains("\"cursors\": Yapfast doesn't use custom cursors"),
+            notes.contains("\"cursors\": Kairo doesn't use custom cursors"),
             "{notes}"
         );
         assert!(notes.contains("\"variants.dark.cursors\""), "{notes}");

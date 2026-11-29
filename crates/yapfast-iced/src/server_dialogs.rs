@@ -494,7 +494,7 @@ impl<'a> View<'a> {
             );
         }
         let status = if join.form.is_some() {
-            "You joined. This server asks new members to fill in a form before they can talk, which Yapfast can't show yet. Finish it in Discord's web app."
+            "You joined. This server asks new members to fill in a form before they can talk, which Kairo can't show yet. Finish it in Discord's web app."
         } else if join.captcha.is_some() {
             "Discord asks for a captcha first. Solve it in your browser."
         } else if join.joining {

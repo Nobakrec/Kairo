@@ -247,7 +247,7 @@ fn page(captcha: &Captcha) -> String {
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>Link Discord to Yapfast</title>
+<title>Link Discord to Kairo</title>
 <style>
   body {{ margin: 0; min-height: 100vh; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 16px;
@@ -255,7 +255,7 @@ fn page(captcha: &Captcha) -> String {
   h1 {{ font-size: 20px; margin: 0; }}
   p {{ margin: 0; color: #b5bac1; }}
 </style>
-<h1>Link Discord to Yapfast</h1>
+<h1>Link Discord to Kairo</h1>
 <p id="note">Discord wants to check you're a person before it links your account.</p>
 <div id="captcha"></div>
 <script>

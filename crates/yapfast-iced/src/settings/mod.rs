@@ -208,6 +208,8 @@ pub struct Settings {
     pub open: Option<Drop>,
     /// The version was copied a moment ago, which the stamp and About say.
     pub copied: bool,
+    /// The log was copied a moment ago, which About's button says.
+    pub log_copied: bool,
     /// Themes' editor while it's open, and the theme as edited,
     /// which the window shows meanwhile.
     pub editor: Option<Editor>,
@@ -266,6 +268,11 @@ pub enum Event {
     Drop(Drop),
     CopyVersion,
     CopiedDone,
+    /// About's Open log folder: the data folder, which holds `yapfast.log`.
+    OpenLogFolder,
+    /// About's Copy log: the end of `yapfast.log`, to paste in a bug report.
+    CopyLog,
+    LogCopiedDone,
     EditProfile,
     /// A preference changed: see [`pages::Pref`].
     Pref(pages::Pref),
@@ -373,6 +380,18 @@ impl Settings {
                 ]);
             }
             Event::CopiedDone => self.copied = false,
+            Event::OpenLogFolder => crate::browser::open_folder(cx.client.root()),
+            Event::CopyLog => {
+                self.log_copied = true;
+                return Task::batch([
+                    iced::clipboard::write(log_tail(cx.client.root())),
+                    crate::after(
+                        std::time::Duration::from_secs(2),
+                        crate::app::settings(Event::LogCopiedDone),
+                    ),
+                ]);
+            }
+            Event::LogCopiedDone => self.log_copied = false,
             // Settings close as the editor opens (`profile::editor::follow`).
             Event::EditProfile => cx.dispatch(Action::EditProfile),
             Event::Restart => cx.request(Request::Restart),
@@ -1048,4 +1067,37 @@ pub struct Build {
     pub summary: String,
     /// Its version, such as `0.4.1` or `0.5.0-nightly.20261107.12`.
     pub version: String,
+}
+
+/// How much of the log Copy log takes: its newest lines, as much as a bug
+/// report needs. The whole file can reach 4 MiB.
+const LOG_TAIL: u64 = 48 << 10;
+
+/// The end of `yapfast.log` in `root`, from a line's start, with the build
+/// on top so a report says which Kairo it came from. Started from a console,
+/// Kairo logs there instead, and the file may be missing or old.
+fn log_tail(root: &std::path::Path) -> String {
+    use std::io::{Read, Seek, SeekFrom};
+    let path = root.join("yapfast.log");
+    let read = std::fs::File::open(&path).and_then(|mut file| {
+        let length = file.metadata()?.len();
+        file.seek(SeekFrom::Start(length.saturating_sub(LOG_TAIL)))?;
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)?;
+        Ok((length > LOG_TAIL, bytes))
+    });
+    let summary = crate::build().summary;
+    match read {
+        Ok((cut, bytes)) => {
+            let text = String::from_utf8_lossy(&bytes);
+            // A cut lands mid-line: start at the next whole one.
+            let text = if cut {
+                text.split_once('\n').map_or(&*text, |(_, rest)| rest)
+            } else {
+                &text
+            };
+            format!("{summary}\n{text}")
+        }
+        Err(error) => format!("{summary}\nNo log at {}: {error}", path.display()),
+    }
 }

@@ -645,6 +645,8 @@ impl Video {
 /// where the GPU's encoder for them opens.
 const GPU_CODECS: [Codec; 2] = [Codec::Av1, Codec::H265];
 
+/// What a share costs, for a report of a stream that lagged: the engine,
+/// the size and rate, and whether Higher quality's effort counts there.
 fn log_encoder(encoder: &Encoder) {
     let (width, height) = encoder.size();
     tracing::info!(
@@ -652,6 +654,9 @@ fn log_encoder(encoder: &Encoder) {
         codec = ?encoder.codec(),
         width,
         height,
+        fps = encoder.fps(),
+        effort = ?encoder.effort(),
+        effort_applies = encoder.effort_applies(),
         "encoding the stream"
     );
 }
@@ -1862,7 +1867,7 @@ fn running_yapfast() -> Result<PathBuf> {
     if cfg!(target_os = "linux") {
         return Ok(PathBuf::from("/proc/self/exe"));
     }
-    std::env::current_exe().context("could not find Yapfast to start streaming")
+    std::env::current_exe().context("could not find Kairo to start streaming")
 }
 
 /// What a worker's reports last said about its job, to log if it ends
@@ -2589,7 +2594,7 @@ mod tests {
     /// WAYLAND_DISPLAY XDG_SESSION_TYPE=x11 xvfb-run`, with a window as the
     /// next test says.
     #[test]
-    #[ignore = "needs a desktop where Yapfast lists what to share"]
+    #[ignore = "needs a desktop where Kairo lists what to share"]
     fn glances_at_the_listed_screens() {
         let screens: Vec<u64> = shareable()
             .into_iter()
@@ -2640,7 +2645,7 @@ mod tests {
     /// without them libwebrtc's X11 capturer lists no window, or asks for a
     /// property X doesn't know and Xlib ends the process.
     #[test]
-    #[ignore = "needs a desktop where Yapfast lists what to share"]
+    #[ignore = "needs a desktop where Kairo lists what to share"]
     fn shares_a_listed_screen_and_window() {
         let listed = shareable();
         eprintln!("{listed:#?}");

@@ -443,7 +443,7 @@ fn the_share_menus_settings_are_rows_that_open_their_choices_beside_them() {
     // The audio's choices: here, without an application's.
     point_at(&mut app, "Audio");
     assert_eq!(side(&app), Some(Setting::Audio));
-    assert!(shows(&app, "No audio") && shows(&app, "Excludes Yapfast's own audio"));
+    assert!(shows(&app, "No audio") && shows(&app, "Excludes Kairo's own audio"));
     assert!(!super::present(&app, "Changes apply immediately"));
     // The pointer on a row without choices closes them, as picking what
     // to share does.
@@ -854,10 +854,10 @@ fn the_signal_opens_the_connections_details_with_their_tabs() {
 fn the_banners_show_over_a_voice_channels_call_too() {
     let (mut app, _folder, _) = in_call();
     super::change(&mut app, |state| {
-        state.notice = Some("Discord asked Yapfast to slow down.".into());
+        state.notice = Some("Discord asked Kairo to slow down.".into());
     });
     assert!(crate::call::stage::voice_panel(&app), "the call's view");
-    assert!(shows(&app, "Discord asked Yapfast to slow down."));
+    assert!(shows(&app, "Discord asked Kairo to slow down."));
 }
 
 #[test]

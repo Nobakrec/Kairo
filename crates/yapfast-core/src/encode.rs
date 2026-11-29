@@ -257,6 +257,22 @@ impl Encoder {
         (self.width, self.height)
     }
 
+    pub fn fps(&self) -> u32 {
+        self.fps
+    }
+
+    /// The effort asked for. Only x264 uses it: a GPU's encoder and libvpx
+    /// encode the same either way.
+    pub fn effort(&self) -> Effort {
+        self.effort
+    }
+
+    /// Whether the effort asked for changes anything here: a sharper picture
+    /// at about twice the CPU with x264, nothing on a GPU's encoder.
+    pub fn effort_applies(&self) -> bool {
+        self.engine == "x264"
+    }
+
     /// The bitrate aimed for, in kbit/s.
     pub fn bitrate(&self) -> u32 {
         self.kbps

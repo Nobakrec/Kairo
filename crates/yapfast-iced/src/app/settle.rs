@@ -43,6 +43,7 @@ impl App {
             keybinds: &self.keybinds,
             own_title_bar: self.shell.own_title_bar,
             gpu_notice: self.shell.gpu_notice,
+            theme_notice: self.shell.theme_notice,
             tray: self
                 .shell
                 .tray

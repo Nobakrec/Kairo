@@ -27,6 +27,7 @@ pub fn view<'a>(ctx: crate::ctx::Ctx<'a>) -> impl Iterator<Item = Element<'a, Me
         update_banner(ctx),
         preview_banner(ctx),
         gpu_banner(ctx),
+        theme_banner(ctx),
         crate::signin::verify_banner(ctx),
         notice_banner(ctx),
     ]
@@ -119,6 +120,22 @@ pub fn update_banner<'a>(ctx: crate::ctx::Ctx<'a>) -> Option<Element<'a, Message
             ..Default::default()
         });
     Some(note.into())
+}
+
+/// What a theme turned off by the safety net says (`theme_guard`): the last
+/// start with it never finished, so this one opened with the default look
+/// rather than not at all.
+pub const THEME_NOTICE: &str = "The last start with your theme didn't finish, so Kairo turned the theme off to open safely. You can turn it back on in Settings → Themes.";
+
+/// That the theme was turned off to open safely, until dismissed.
+pub fn theme_banner<'a>(ctx: crate::ctx::Ctx<'a>) -> Option<Element<'a, Message>> {
+    ctx.theme_notice.then(|| {
+        banner(
+            ctx,
+            THEME_NOTICE,
+            Message::Shell(crate::shell::Event::DismissThemeNotice),
+        )
+    })
 }
 
 /// The core's notice, while there's one.

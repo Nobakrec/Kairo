@@ -24,3 +24,4 @@ target/
 
 # Kairo release signing private key — never commit
 /packaging/keys/kairo.key
+/packaging/keys/kairo-backup.key

@@ -2081,7 +2081,7 @@ impl Api {
 
     /// A gift code, with the subscription plan it grants, as Discord's
     /// client asks for a gift link in a message: without the SKU's
-    /// application, which Yapfast doesn't show.
+    /// application, which Kairo doesn't show.
     pub async fn gift_code(&self, code: &str) -> Result<Value> {
         let path = format!(
             "/entitlements/gift-codes/{}?with_application=false&with_subscription_plan=true",
@@ -2682,7 +2682,7 @@ fn form_errors(body: &Value) -> Option<String> {
     (!found.is_empty()).then(|| found.join(" "))
 }
 
-/// Discord's error codes that Yapfast words itself.
+/// Discord's error codes that Kairo words itself.
 const REQUESTS_CLOSED: u64 = 80000;
 const UNKNOWN_USERNAME: u64 = 80004;
 const ALREADY_FRIENDS: u64 = 80007;

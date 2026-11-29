@@ -315,11 +315,15 @@ impl<S: Sample> Output<S> {
     ) -> Result<Self> {
         match Self::open(speaker, name, rate, channels, queue) {
             Err(error) if speaker.is_some() => {
-                tracing::warn!(
-                    error = format!("{error:#}"),
-                    stream = name,
-                    "playing on the default speakers"
-                );
+                if first_fallback(name, speaker.unwrap_or_default()) {
+                    tracing::warn!(
+                        error = format!("{error:#}"),
+                        stream = name,
+                        "playing on the default speakers"
+                    );
+                } else {
+                    tracing::debug!(stream = name, "playing on the default speakers again");
+                }
                 Self::open(None, name, rate, channels, queue)
             }
             opened => opened,
@@ -452,7 +456,7 @@ pub fn others(
     stop: Arc<AtomicBool>,
 ) -> Result<JoinHandle<()>> {
     if !devices() {
-        anyhow::bail!("Yapfast hears no other applications in tests");
+        anyhow::bail!("Kairo hears no other applications in tests");
     }
     platform::others(skip, Box::new(heard), stop)
 }
@@ -493,6 +497,22 @@ pub fn window_programs(windows: &[u64]) -> Vec<Option<String>> {
 
 #[cfg(feature = "discord")]
 type Hear = Box<dyn FnMut(Heard<'_>) + Send>;
+
+/// Whether `device` falling back to the default for `stream` is news: each
+/// sound opens a stream of its own, so speakers that are gone were warned
+/// about with every sound, dozens of times a minute in a call. Once for each
+/// stream and device a run says it; then the log stays quiet about them.
+pub(crate) fn first_fallback(stream: &str, device: &str) -> bool {
+    static SEEN: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+    let mut seen = SEEN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if seen.iter().any(|(s, d)| s == stream && d == device) {
+        return false;
+    }
+    seen.push((stream.to_owned(), device.to_owned()));
+    true
+}
 
 #[cfg(test)]
 mod tests {
@@ -712,3 +732,4 @@ mod tests {
         assert_eq!(floats, [0.5, 0.0]);
     }
 }
+

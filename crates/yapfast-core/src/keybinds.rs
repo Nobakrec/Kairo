@@ -355,7 +355,7 @@ impl Status {
     pub fn talk_note(&self) -> String {
         match &self.reach {
             Reach::Asking => {
-                "Asking your desktop to let Yapfast use the key in every app...".into()
+                "Asking your desktop to let Kairo use the key in every app...".into()
             }
             Reach::Everywhere => "Hold the key in any app to talk.".into(),
             Reach::Desktop => match self.given.get(TALK_SHORTCUT) {
@@ -365,7 +365,7 @@ impl Status {
                 _ => "Your desktop hasn't allowed this shortcut yet. Approve it in your system's global shortcuts settings.".into(),
             },
             Reach::Focused(why) => format!(
-                "{why}, so push to talk works only while Yapfast's window is in front."
+                "{why}, so push to talk works only while Kairo's window is in front."
             ),
         }
     }
@@ -374,12 +374,12 @@ impl Status {
     pub fn page_note(&self) -> String {
         match &self.reach {
             Reach::Asking => {
-                "Asking your desktop to let Yapfast use these keybinds in every app...".into()
+                "Asking your desktop to let Kairo use these keybinds in every app...".into()
             }
             Reach::Everywhere => "Keybinds work in any app.".into(),
             Reach::Desktop => "Your desktop runs these keybinds in every app: it may ask you to allow each, or give one other keys. Change them in your system's global shortcuts settings.".into(),
             Reach::Focused(why) => {
-                format!("{why}, so keybinds work only while Yapfast's window is in front.")
+                format!("{why}, so keybinds work only while Kairo's window is in front.")
             }
         }
     }
@@ -533,11 +533,11 @@ mod tests {
             status.given_note("keybind-2").as_deref(),
             Some("Your desktop hasn't allowed it yet.")
         );
-        status.reach = Reach::Focused("Your desktop doesn't offer Yapfast global shortcuts");
+        status.reach = Reach::Focused("Your desktop doesn't offer Kairo global shortcuts");
         assert_eq!(status.given_note("keybind-2"), None);
         assert_eq!(
             status.page_note(),
-            "Your desktop doesn't offer Yapfast global shortcuts, so keybinds work only while Yapfast's window is in front."
+            "Your desktop doesn't offer Kairo global shortcuts, so keybinds work only while Kairo's window is in front."
         );
     }
 }

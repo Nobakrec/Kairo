@@ -137,7 +137,7 @@ pub fn full_speed(on: bool) {
         )
     };
     if let Err(error) = set {
-        tracing::debug!(%error, "Windows keeps its power throttling for Yapfast");
+        tracing::debug!(%error, "Windows keeps its power throttling for Kairo");
     }
     // SAFETY: plain calls, each timeBeginPeriod balanced by a timeEndPeriod.
     unsafe {
@@ -671,7 +671,7 @@ mod others {
         );
         anyhow::ensure!(
             process != yapfast_process()? && process != std::process::id(),
-            "Cannot share Yapfast's own audio"
+            "Cannot share Kairo's own audio"
         );
         capture(Some(process), heard, stop)
     }
@@ -935,7 +935,7 @@ mod others {
         // closed before returning, whichever way that is.
         unsafe {
             let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).context(
-                "Windows wouldn't list its processes, so there's no telling which sound is Yapfast's",
+                "Windows wouldn't list its processes, so there's no telling which sound is Kairo's",
             )?;
             let listed = |process: u32| {
                 let mut entry = PROCESSENTRY32W {
@@ -953,7 +953,7 @@ mod others {
                 String::from_utf16_lossy(&entry.szExeFile[..length.unwrap_or(260)]).to_lowercase()
             };
             let mut here = listed(own).context(
-                "Windows wouldn't list this process, so there's no telling which sound is Yapfast's",
+                "Windows wouldn't list this process, so there's no telling which sound is Kairo's",
             )?;
             let running = name(&here);
             // The processes above this one, nearest first, as many as the
@@ -1033,12 +1033,12 @@ mod others {
                     above(&[(300, "cmd.exe"), (200, "yapfast.exe")])
                 ),
                 200,
-                "a shell between them plays nothing of Yapfast's"
+                "a shell between them plays nothing of Kairo's"
             );
             assert_eq!(
                 yapfasts(400, "yapfast.exe", above(&[(300, "explorer.exe")])),
                 400,
-                "started by something else, the worker is all of Yapfast there is"
+                "started by something else, the worker is all of Kairo there is"
             );
             assert_eq!(yapfasts(400, "yapfast.exe", above(&[])), 400);
         }

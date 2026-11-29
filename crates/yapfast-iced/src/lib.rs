@@ -235,6 +235,10 @@ pub fn run(
 ) -> anyhow::Result<Exit> {
     // The renderer first: each picture is made in its format.
     let plan = graphics::plan(&root, options.renderer, options.gpu_failure);
+    // Kairo draws on the CPU only (`renderer::choose`): a GPU setting kept by
+    // an older version, or `--renderer gpu`, changes nothing, so the start
+    // neither arms the GPU's crash guard nor logs that the GPU draws.
+    let plan = graphics::Plan { gpu: false, ..plan };
     if options.default_theme {
         themes::default_this_run();
     }
@@ -242,7 +246,7 @@ pub fn run(
     // if the last themed start left its marker, show the default look this
     // run and turn the theme off; otherwise mark this themed start under way.
     // `plan.failed` lets it blame the GPU, not the theme, when both failed.
-    theme_guard::guard(&root, options.default_theme, plan.failed);
+    let theme_reset = theme_guard::guard(&root, options.default_theme, plan.failed);
     if let Some(folder) = options.theme_dev.clone() {
         themes::develop(folder);
     }
@@ -282,6 +286,7 @@ pub fn run(
             && options.open_link.is_none(),
         link: options.open_link.filter(|_| !options.preview),
         gpu_failed: plan.failed,
+        theme_reset,
         fixed_size: test_size.is_some(),
     };
     let client = RefCell::new(Some((client, start)));

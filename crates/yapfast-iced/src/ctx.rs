@@ -49,6 +49,8 @@ pub struct Ctx<'a> {
     pub tray: bool,
     /// That the GPU failed to start, until dismissed.
     pub gpu_notice: bool,
+    /// That the theme was turned off to open safely, until dismissed.
+    pub theme_notice: bool,
     /// Linking Discord's form, which the sign-in screen and Settings'
     /// Discord page show.
     pub sign_in: &'a crate::signin::SignIn,

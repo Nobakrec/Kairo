@@ -239,7 +239,7 @@ impl AppState {
                     lines.push(format!("Afterward, Discord sends you to {host}."));
                 }
                 Some(url) => lines.push(format!(
-                    "Afterward, Discord hands its answer to {url}, which Yapfast won't open."
+                    "Afterward, Discord hands its answer to {url}, which Kairo won't open."
                 )),
                 None => {}
             }

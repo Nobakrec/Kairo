@@ -129,7 +129,7 @@ const ARE_TYPING: &str = " are typing...";
 /// Discord's client starts a slowmode's wait this much past its length.
 const SLOWMODE_MARGIN_MS: u64 = 100;
 
-const STOPPED: &str = "The connection has stopped. Restart Yapfast to restore your session.";
+const STOPPED: &str = "The connection has stopped. Restart Kairo to restore your session.";
 
 /// Reactions offered before someone has used any, in order.
 pub const DEFAULT_REACTIONS: [&str; 4] = ["👍", "❤️", "😂", "🎉"];

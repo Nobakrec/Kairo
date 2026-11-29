@@ -17,7 +17,7 @@ fn without_an_account_the_sign_in_screen_shows_and_the_preview_leaves_it() {
     let folder = tempfile::tempdir_in(local()).expect("test folder");
     let mut app = start(&folder, false);
     assert!(!crate::signin::workspace(&app));
-    assert!(shows(&app, "Sign in to Yapfast"));
+    assert!(shows(&app, "Sign in to Kairo"));
     if signin::MATRIX {
         assert!(shows(&app, "Use your existing Matrix account."));
     } else {

@@ -576,7 +576,7 @@ pub(super) fn share_menu<'a>(
             mouse_area(crate::call::popups::popup_row(
                 ctx,
                 "Higher quality",
-                Some("Sharper, at twice the CPU".into()),
+                Some("Sharper when the processor encodes, at about twice its work".into()),
                 None,
                 Check::Box(share.quality.high_quality),
                 Some(event(ShareEvent::HighQuality)),
@@ -662,7 +662,7 @@ pub(super) fn side_list<'a>(
             }
             for (audio, title) in &share.audio_options {
                 let subtitle =
-                    (*audio == StreamAudio::All).then_some("Excludes Yapfast's own audio".into());
+                    (*audio == StreamAudio::All).then_some("Excludes Kairo's own audio".into());
                 rows = rows.push(choice(
                     title.as_str().into(),
                     subtitle,

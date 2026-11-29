@@ -40,6 +40,9 @@ pub struct Start {
     pub link: Option<String>,
     /// This start replaced one whose GPU failed to start.
     pub gpu_failed: bool,
+    /// The last themed start never finished, so this one turned the theme
+    /// off (`theme_guard`): the window says so.
+    pub theme_reset: bool,
     /// The window's size is the test display's, whatever the last was.
     pub fixed_size: bool,
 }
@@ -100,6 +103,8 @@ pub struct Shell {
     pub bar_under_frame: bool,
     /// That the GPU failed to start, until the banner is dismissed.
     pub gpu_notice: bool,
+    /// That the theme was turned off to open safely, until dismissed.
+    pub theme_notice: bool,
 }
 
 /// Something the desktop or the window's frame did.
@@ -129,6 +134,8 @@ pub enum Event {
     MonitorScaled(window::Id, Option<f32>),
     /// The banner that the GPU failed to start, dismissed.
     DismissGpuNotice,
+    /// The banner that the theme was turned off, dismissed.
+    DismissThemeNotice,
     /// The size iced laid out for the window.
     Resized(Size),
     /// Glass art baked for the window's new size, off its thread.
@@ -172,6 +179,7 @@ impl App {
         self.shell.tell = Some(tell);
         self.shell.pending_link = start.link;
         self.shell.gpu_notice = start.gpu_failed;
+        self.shell.theme_notice = start.theme_reset;
         self.shell.fixed_size = start.fixed_size;
         self.place_as_kept();
         if let Some(tray) = &self.shell.tray {
@@ -250,6 +258,10 @@ impl App {
             }
             Event::DismissGpuNotice => {
                 self.shell.gpu_notice = false;
+                Task::none()
+            }
+            Event::DismissThemeNotice => {
+                self.shell.theme_notice = false;
                 Task::none()
             }
             Event::ZoomNoted(count) => {
@@ -491,12 +503,12 @@ impl App {
                 Task::batch([open, closed, self.sync()])
             }
             Heard::Launched { token, link } => {
-                tracing::info!("Yapfast started again; showing the window");
+                tracing::info!("Kairo started again; showing the window");
                 if let Some(link) = link {
                     if yapfast_core::discord::discord_route(&link).is_some() {
                         self.shell.pending_link = Some(link);
                     } else {
-                        tracing::warn!("a later start handed Yapfast a link it can't open");
+                        tracing::warn!("a later start handed Kairo a link it can't open");
                     }
                 }
                 self.shell.token = token;
@@ -941,9 +953,9 @@ impl App {
             .map(|room| room.mentions)
             .sum();
         match waiting {
-            0 => "Yapfast".to_owned(),
-            1..=99 => format!("({waiting}) Yapfast"),
-            _ => "(99+) Yapfast".to_owned(),
+            0 => "Kairo".to_owned(),
+            1..=99 => format!("({waiting}) Kairo"),
+            _ => "(99+) Kairo".to_owned(),
         }
     }
 
