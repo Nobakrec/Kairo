@@ -14,11 +14,9 @@ With `--features matrix` it carries Matrix too, and signs in with Matrix
 instead of linking Discord. `--data-dir`, `--preview`, `--stream-worker`,
 `--background`, `--release-discord-links` and a `LINK` work in both.
 
-The renderer is chosen once as Yapfast starts (`graphics::plan`):
-Settings → Advanced → Render with the GPU, off by default, unless
-`--renderer gpu|software` says otherwise for that start.
-The window system allows one renderer per process, so a changed setting
-applies from the next start, which Advanced's Restart Yapfast makes.
+Kairo always draws on the CPU, with tiny-skia: `run` overrides
+`graphics::plan`'s choice, so neither a kept `gpu_rendering` nor
+`--renderer gpu` starts the GPU, and Settings has no switch for it.
 `renderer::choose` lets only the chosen renderer start (each vendored one
 has a switch, as iced's own choice between them reads only
 `ICED_BACKEND`), before any picture is made, as each takes pictures in its

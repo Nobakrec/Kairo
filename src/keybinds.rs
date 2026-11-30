@@ -1223,9 +1223,7 @@ mod windows {
                 None => {
                     tracing::warn!("Windows didn't install the keybind hooks");
                     report(Status {
-                        reach: Reach::Focused(
-                            "Windows didn't let Kairo watch keys in other apps",
-                        ),
+                        reach: Reach::Focused("Windows didn't let Kairo watch keys in other apps"),
                         given: HashMap::new(),
                     });
                     None

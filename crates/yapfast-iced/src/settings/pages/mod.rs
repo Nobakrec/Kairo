@@ -69,7 +69,6 @@ pub enum Pref {
     SoundVolume(u32, bool),
     AdjustEach(bool),
     EachSound(usize, u32, bool),
-    GpuRendering(bool),
     GpuEncoding(bool),
     EnhancedLivePreview(bool),
     CloseToTray(bool),
@@ -290,10 +289,6 @@ impl Settings {
                     cx.keep("each_sound", &cx.layout.voice.each_sound);
                     try_sound(cx, sound);
                 }
-            }
-            Pref::GpuRendering(on) => {
-                prefs.gpu_rendering = on;
-                cx.keep("gpu_rendering", on);
             }
             Pref::GpuEncoding(on) => {
                 cx.layout.voice.gpu_encoding = Some(on);

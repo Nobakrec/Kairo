@@ -729,6 +729,7 @@ impl Sink {
                     tracing::warn!(error = format!("{error:#}"), "could not make a preview");
                 }
             }
+            self.preview_due = Some(Instant::now() + THUMBNAIL_EVERY);
         }
         if let Some(server) = self.server.take() {
             let (offers, encoder) = self.offers(width, height)?;
@@ -2334,53 +2335,6 @@ mod tests {
             u.fill(128);
             v.fill(128);
             sink.frame(&picture).unwrap();
-        };
-        let level = || frames.take(|_, _, pixels| pixels[0]);
-        grey(16);
-        grey(235);
-        let light = level().unwrap();
-        assert!(light > 248, "the newest while the window keeps up: {light}");
-        grey(16);
-        std::thread::sleep(Duration::from_millis(300));
-        grey(235);
-        let dark = level().unwrap();
-        assert!(dark < 8, "the one it left, not the one after it: {dark}");
-        grey(235);
-        let light = level().unwrap();
-        assert!(light > 248, "a new one once the window took it: {light}");
-    }
-
-    /// A preview the window has left untaken for a while, because it isn't
-    /// on screen, isn't replaced: the frames after it skip the preview until
-    /// the window takes it. One it's only slow to take is.
-    #[test]
-    fn previews_only_what_the_window_takes() {
-        let frames = Frames::create(PREVIEW_WIDTH, PREVIEW_HEIGHT).unwrap();
-        let (_controls, received) = channel::channel();
-        let mut sink = Sink {
-            writer: Writer::open(&frames.path().unwrap()).unwrap(),
-            controls: received,
-            server: None,
-            sound: StreamAudio::Off,
-            audio_error: None,
-            video: None,
-            fps: 30,
-            effort: Effort::Light,
-            hardware: false,
-            started: Instant::now(),
-            streaming: false,
-            preview_due: None,
-            thumbnail: None,
-            lost: None,
-            captured: None,
-        };
-        let mut grey = |level: u8| {
-            let mut picture = I420Buffer::new(PREVIEW_WIDTH, PREVIEW_HEIGHT);
-            let (y, u, v) = picture.data_mut();
-            y.fill(level);
-            u.fill(128);
-            v.fill(128);
-            sink.frame(&mut picture).unwrap();
         };
         let level = || frames.take(|_, _, pixels| pixels[0]);
         grey(16);

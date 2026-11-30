@@ -152,8 +152,7 @@ pub enum Request {
         near: Vec<String>,
         first: Vec<String>,
     },
-    /// Yapfast starts again, as Settings' Restart Yapfast does for the GPU
-    /// setting.
+    /// Kairo starts again, as Settings' Restart Kairo does for the proxy.
     Restart,
     /// An emoji picked, for where the picker was opened for.
     PlaceEmoji {

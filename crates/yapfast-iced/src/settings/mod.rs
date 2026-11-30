@@ -297,7 +297,7 @@ pub enum Event {
     /// recorded.
     Heard(keybinds::Heard),
     Keybind(keybinds::Event),
-    /// Advanced's Restart Yapfast, after the GPU setting changed.
+    /// Advanced's Restart Kairo, after the proxy changed.
     Restart,
     /// Tab, Shift+Tab, Enter or Space on Settings → Themes.
     ThemeKey(ThemeKey),
@@ -1092,8 +1092,9 @@ fn log_tail(root: &std::path::Path) -> String {
     let read = std::fs::File::open(&path).and_then(|mut file| {
         let length = file.metadata()?.len();
         file.seek(SeekFrom::Start(length.saturating_sub(LOG_TAIL)))?;
-        let mut bytes = Vec::new();
-        file.read_to_end(&mut bytes)?;
+        // At most the tail, though the log grows as it's read.
+        let mut bytes = Vec::with_capacity(LOG_TAIL as usize);
+        file.take(LOG_TAIL).read_to_end(&mut bytes)?;
         Ok((length > LOG_TAIL, bytes))
     });
     let summary = crate::build().summary;

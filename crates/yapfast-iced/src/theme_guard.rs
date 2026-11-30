@@ -122,11 +122,23 @@ mod tests {
             !guard(folder.path(), false, true),
             "it does not turn the theme off"
         );
-        assert!(Layout::read(folder.path()).theme.is_some(), "the theme is kept");
-        assert!(marker(folder.path()).exists(), "the marker is left for next time");
+        assert!(
+            Layout::read(folder.path()).theme.is_some(),
+            "the theme is kept"
+        );
+        assert!(
+            marker(folder.path()).exists(),
+            "the marker is left for next time"
+        );
         // If it then fails on the CPU too (no GPU failure now), the theme goes.
-        assert!(guard(folder.path(), false, false), "the CPU retry failed too");
-        assert!(Layout::read(folder.path()).theme.is_none(), "now the theme is off");
+        assert!(
+            guard(folder.path(), false, false),
+            "the CPU retry failed too"
+        );
+        assert!(
+            Layout::read(folder.path()).theme.is_none(),
+            "now the theme is off"
+        );
     }
 
     #[test]
@@ -141,7 +153,10 @@ mod tests {
         assert!(marker(folder.path()).exists(), "the marker is armed");
         // The window came up and cleared it.
         disarm(folder.path());
-        assert!(!guard(folder.path(), false, false), "the next start arms again");
+        assert!(
+            !guard(folder.path(), false, false),
+            "the next start arms again"
+        );
         assert!(
             Layout::read(folder.path()).theme.is_some(),
             "the theme is kept"

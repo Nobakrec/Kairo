@@ -732,4 +732,3 @@ mod tests {
         assert_eq!(floats, [0.5, 0.0]);
     }
 }
-

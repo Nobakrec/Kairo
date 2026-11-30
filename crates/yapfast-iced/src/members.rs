@@ -2462,12 +2462,13 @@ impl<'a> View<'a> {
         if look.timed_out {
             name_line = name_line.push(self.cx.look.glyph(Icon::Clock, 14, theme.danger));
         }
-        let platforms = if self.cx.layout.kairo.platform_indicators {
-            platform_marks(&look.id)
-        } else {
-            Vec::new()
-        };
-        for (icon, status) in platforms {
+        let platforms = self
+            .cx
+            .layout
+            .kairo
+            .platform_indicators
+            .then(|| platform_marks(&look.id));
+        for (icon, status) in platforms.into_iter().flatten() {
             let ink = platform_ink(theme, status);
             name_line = name_line.push(self.cx.look.glyph(icon, 14, ink).opacity(opacity));
         }
@@ -3056,7 +3057,9 @@ mod tests {
 /// The devices someone is on, as Vencord's PlatformIndicators marks them
 /// beside their name: desktop, then web, then phone, each in the colour of
 /// their status there.
-fn platform_marks(user: &str) -> Vec<(Icon, yapfast_core::yapfast_discord::platforms::Status)> {
+fn platform_marks(
+    user: &str,
+) -> impl Iterator<Item = (Icon, yapfast_core::yapfast_discord::platforms::Status)> {
     let platforms = yapfast_core::yapfast_discord::platforms::get(user);
     [
         (Icon::Monitor, platforms.desktop),
@@ -3065,7 +3068,6 @@ fn platform_marks(user: &str) -> Vec<(Icon, yapfast_core::yapfast_discord::platf
     ]
     .into_iter()
     .filter_map(|(icon, status)| Some((icon, status?)))
-    .collect()
 }
 
 /// A device's mark's colour: green online, yellow idle, red do not disturb.
@@ -3088,7 +3090,7 @@ fn platform_ink(
 /// as for a large server. None without counted headings, or for a group
 /// DM's single Members heading.
 fn member_counts(lines: &[MemberLine]) -> Option<(u64, Option<u64>)> {
-    let mut groups = lines.iter().filter_map(|line| match line {
+    let groups = lines.iter().filter_map(|line| match line {
         MemberLine::Heading { text, .. } => {
             let (role, count) = yapfast_core::themes::chrome::split_group(text);
             Some((role, count.parse::<u64>().ok()?))
@@ -3096,7 +3098,7 @@ fn member_counts(lines: &[MemberLine]) -> Option<(u64, Option<u64>)> {
         MemberLine::Member(_) => None,
     });
     let (mut online, mut offline, mut any) = (0, None, false);
-    for (role, count) in groups.by_ref() {
+    for (role, count) in groups {
         if role == "Members" {
             return None;
         }

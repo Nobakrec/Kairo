@@ -201,11 +201,9 @@ impl<'a> Page<'a> {
                     )
                     .icon(self.cx.look.icon(Icon::Refresh, 18, ink));
                     parts.push(form::beside(
-                        text(
-                            "The proxy changes when Kairo restarts. Restarting leaves any call.",
-                        )
-                        .size(14)
-                        .color(theme.text),
+                        text("The proxy changes when Kairo restarts. Restarting leaves any call.")
+                            .size(14)
+                            .color(theme.text),
                         restart,
                     ));
                 }
@@ -213,5 +211,4 @@ impl<'a> Page<'a> {
         }
         form::group(parts)
     }
-
 }

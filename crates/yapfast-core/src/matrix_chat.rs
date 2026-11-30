@@ -1690,9 +1690,9 @@ async fn view_image(
                 Err(matrix_media::Failed::TooLarge) => {
                     Err("This image is too large to show here. Save it to open it elsewhere.")
                 }
-                Err(_) => Err(
-                    "Kairo couldn't download this image. Check your connection and try again.",
-                ),
+                Err(_) => {
+                    Err("Kairo couldn't download this image. Check your connection and try again.")
+                }
             };
         let _ = events.send(Event::Image {
             room,

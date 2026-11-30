@@ -5,8 +5,7 @@ Yapfast's window is `crates/yapfast-iced`, written in
 drives `yapfast-core` through `Action`s, `AppState`, effects and the
 backend's events ([architecture](../architecture.md)), so drafts, sending,
 the member list and voice are the core's and the window draws them. It draws
-with tiny-skia on the CPU, or with wgpu on the GPU when Settings → Advanced →
-Render with the GPU is on.
+with tiny-skia on the CPU, always, in Kairo.
 
 How it works, one doc per part:
 

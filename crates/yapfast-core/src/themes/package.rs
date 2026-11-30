@@ -2742,9 +2742,7 @@ fn parts_notes(parts: &Value, notes: &mut Vec<String>) {
     };
     for (name, part) in parts {
         if !PARTS.contains(&name.as_str()) {
-            notes.push(format!(
-                "\"parts.{name}\" isn't a part Kairo has; ignored"
-            ));
+            notes.push(format!("\"parts.{name}\" isn't a part Kairo has; ignored"));
             continue;
         }
         let contract = part.get("contract").and_then(Value::as_str).unwrap_or("");

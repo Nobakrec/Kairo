@@ -49,8 +49,9 @@ application icon chosen in Settings → Appearance.
 
 ## Rendering on Windows
 
-Yapfast draws on the CPU, with tiny-skia, unless "Render with the GPU" in
-Settings → Advanced is on. With it on, wgpu draws on the GPU: on Windows it
+Kairo always draws on the CPU, with tiny-skia, which is what keeps it
+stable; there's no setting for the GPU. In Yapfast, with "Render with the
+GPU" on, wgpu draws on the GPU: on Windows it
 has Direct3D 12, Vulkan and OpenGL to choose from, and `WGPU_BACKEND` names
 one for a start. If the GPU can't start, Yapfast restarts itself on the CPU,
 says so in the window and turns the setting off

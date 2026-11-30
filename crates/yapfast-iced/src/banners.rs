@@ -64,27 +64,47 @@ pub fn update_banner<'a>(ctx: crate::ctx::Ctx<'a>) -> Option<Element<'a, Message
         };
         let mut buttons = Vec::new();
         if shown.can_cancel {
-            buttons.push(action(theme, "Cancel", Kind::Ghost, send(Event::Cancel)).small().into());
+            buttons.push(
+                action(theme, "Cancel", Kind::Ghost, send(Event::Cancel))
+                    .small()
+                    .into(),
+            );
         }
         (
-            format!("Updating to Kairo {}: {}{percent}", found.tag, shown.install_text),
+            format!(
+                "Updating to Kairo {}: {}{percent}",
+                found.tag, shown.install_text
+            ),
             buttons,
         )
     } else if !shown.install_error.is_empty() {
         (
-            format!("Kairo {} didn't install: {}", found.tag, shown.install_error),
+            format!(
+                "Kairo {} didn't install: {}",
+                found.tag, shown.install_error
+            ),
             vec![
-                action(theme, "Try again", Kind::Plain, send(Event::Install)).small().into(),
-                action(theme, "Later", Kind::Ghost, send(Event::Later)).small().into(),
+                action(theme, "Try again", Kind::Plain, send(Event::Install))
+                    .small()
+                    .into(),
+                action(theme, "Later", Kind::Ghost, send(Event::Later))
+                    .small()
+                    .into(),
             ],
         )
     } else if shown.can_install {
         (
             format!("Kairo {} is available.", found.tag),
             vec![
-                action(theme, "Update", Kind::Primary, send(Event::Install)).small().into(),
-                action(theme, "What's new", Kind::Ghost, send(Event::View)).small().into(),
-                action(theme, "Later", Kind::Ghost, send(Event::Later)).small().into(),
+                action(theme, "Update", Kind::Primary, send(Event::Install))
+                    .small()
+                    .into(),
+                action(theme, "What's new", Kind::Ghost, send(Event::View))
+                    .small()
+                    .into(),
+                action(theme, "Later", Kind::Ghost, send(Event::Later))
+                    .small()
+                    .into(),
             ],
         )
     } else {
@@ -92,8 +112,12 @@ pub fn update_banner<'a>(ctx: crate::ctx::Ctx<'a>) -> Option<Element<'a, Message
         (
             format!("Kairo {} is available. {}", found.tag, shown.install_note),
             vec![
-                action(theme, "Download", Kind::Plain, send(Event::View)).small().into(),
-                action(theme, "Later", Kind::Ghost, send(Event::Later)).small().into(),
+                action(theme, "Download", Kind::Plain, send(Event::View))
+                    .small()
+                    .into(),
+                action(theme, "Later", Kind::Ghost, send(Event::Later))
+                    .small()
+                    .into(),
             ],
         )
     };

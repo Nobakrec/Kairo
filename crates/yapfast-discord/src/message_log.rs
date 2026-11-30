@@ -44,9 +44,11 @@ pub fn dismiss(id: &str) {
 }
 
 /// Whether a deleted message `id` is kept: the logger is on, and this
-/// account didn't delete it.
+/// account didn't delete it. Its deletion arrives once, so a dismissed id
+/// is forgotten as it's answered, and the set holds only deletions on
+/// their way.
 pub fn keeps(id: &str) -> bool {
-    enabled() && !DISMISSED.lock().unwrap().contains(id)
+    !DISMISSED.lock().unwrap().remove(id) && enabled()
 }
 
 #[cfg(test)]
@@ -58,5 +60,6 @@ mod tests {
         assert!(keeps("message-log-test-1"));
         dismiss("message-log-test-2");
         assert!(!keeps("message-log-test-2"));
+        assert!(DISMISSED.lock().unwrap().is_empty(), "answered, forgotten");
     }
 }

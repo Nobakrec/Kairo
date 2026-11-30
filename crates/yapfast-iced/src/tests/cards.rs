@@ -37,10 +37,7 @@ fn a_role_mentions_card_lists_its_people_who_open_their_own() {
     let role = app.client.app.state.role.as_mut().expect("open");
     role.name = "Mods".into();
     role.members = Some(vec![]);
-    assert!(shows(
-        &app,
-        "Kairo hasn't seen anyone with this role yet."
-    ));
+    assert!(shows(&app, "Kairo hasn't seen anyone with this role yet."));
     app.client.app.state.role.as_mut().expect("open").members = Some(vec![riley]);
     assert!(shows(&app, "@Mods"));
     // The last Riley is the card's, over the member list's.

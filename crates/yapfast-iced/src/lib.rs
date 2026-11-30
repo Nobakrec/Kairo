@@ -70,8 +70,8 @@ mod frame;
 use yapfast_iced_kit::frames;
 mod friends;
 mod graphics;
-mod theme_guard;
 mod header;
+mod theme_guard;
 use yapfast_iced_kit::icons;
 mod image_viewer;
 mod info_cards;
@@ -199,8 +199,8 @@ pub enum Exit {
     Closed,
     /// An update was downloaded and checked; `main` finishes it.
     Update,
-    /// Restart Yapfast, in Settings for the GPU setting or in the tray:
-    /// `main` starts Yapfast again, which follows the setting.
+    /// Restart Kairo, in Settings for the proxy or in the tray: `main`
+    /// starts Kairo again, which takes the new setting.
     Restart,
     /// The GPU failed to start, for this reason: `main` starts Yapfast
     /// again on the CPU, which tells of it.

@@ -565,8 +565,9 @@ pub fn decode_sound(path: &Path, bytes: &[u8]) -> Result<Vec<i16>, String> {
     let decoded = std::panic::catch_unwind(|| match extension.as_str() {
         "wav" => wav(bytes),
         #[cfg(feature = "discord")]
-        "ogg" | "opus" | "mp3" => crate::soundboard::decode(bytes)
-            .map_err(|_| "isn't a sound Kairo can play".to_owned()),
+        "ogg" | "opus" | "mp3" => {
+            crate::soundboard::decode(bytes).map_err(|_| "isn't a sound Kairo can play".to_owned())
+        }
         #[cfg(not(feature = "discord"))]
         "ogg" | "opus" | "mp3" => Err("this Kairo plays only .wav sounds".to_owned()),
         _ => Err("isn't a sound: use .wav, .ogg, .opus or .mp3".to_owned()),

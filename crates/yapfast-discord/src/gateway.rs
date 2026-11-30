@@ -553,11 +553,7 @@ impl Gateway {
     fn rate_limited(&mut self, data: &Value) {
         let opcode = data["opcode"].as_u64();
         let wait = data["retry_after"].as_f64().unwrap_or(0.0);
-        tracing::warn!(
-            ?opcode,
-            wait,
-            "Discord's gateway asked Kairo to slow down"
-        );
+        tracing::warn!(?opcode, wait, "Discord's gateway asked Kairo to slow down");
         if opcode != Some(REQUEST_GUILD_MEMBERS) {
             return;
         }
