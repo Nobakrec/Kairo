@@ -1,6 +1,5 @@
-//! Gives the Windows executable its icon: compiles packaging/windows/yapfast.rc
-//! with the available resource compiler and links the result. Tells the
-//! program which build it is.
+//! Links the Windows executable's icon and version information with the
+//! available resource compiler. Tells the program which build it is.
 
 use std::{env, fs, path::PathBuf, process::Command};
 
@@ -8,7 +7,25 @@ fn main() {
     println!("cargo:rerun-if-changed=packaging/windows");
     build_info();
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        windows_icon();
+        windows_resources();
+        windows_stack();
+    }
+}
+
+/// Windows gives a program's main thread a 1 MiB stack unless its executable
+/// asks for more. The window starts on that thread, and a start with a heavy
+/// theme (glass on every pane, window art, fonts, icons) overflowed it and
+/// died with nothing in the log: `thread 'main' has overflowed its stack`
+/// goes to a console a start from Explorer doesn't have. 8 MiB is only
+/// reserved address space; pages are committed as the stack grows, so a
+/// start that doesn't need it uses no more memory. Linux and macOS already
+/// give the main thread 8 MiB.
+fn windows_stack() {
+    const STACK: u32 = 8 << 20;
+    match env::var("CARGO_CFG_TARGET_ENV").as_deref() {
+        Ok("msvc") => println!("cargo:rustc-link-arg-bins=/STACK:{STACK}"),
+        Ok("gnu") => println!("cargo:rustc-link-arg-bins=-Wl,--stack,{STACK}"),
+        _ => {}
     }
 }
 
@@ -80,14 +97,28 @@ fn git(arguments: &[&str]) -> Option<String> {
     Some(text.trim().to_owned())
 }
 
-fn windows_icon() {
-    let resources = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("yapfast.res");
-    // The script names only the icon beside it, so it needs no preprocessor.
+fn windows_resources() {
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    let resources = out.join("yapfast.res");
+    let script = out.join("yapfast.rc");
+    let version = concat!(
+        env!("CARGO_PKG_VERSION_MAJOR"),
+        ",",
+        env!("CARGO_PKG_VERSION_MINOR"),
+        ",",
+        env!("CARGO_PKG_VERSION_PATCH"),
+        ",0"
+    );
+    // Expand the package version here so the resource compiler needs no preprocessor.
+    let source = include_str!("packaging/windows/yapfast.rc")
+        .replace("@VERSION_NUMBERS@", version)
+        .replace("@VERSION_STRING@", env!("CARGO_PKG_VERSION"));
+    fs::write(&script, source).expect("could not write the Windows resource script");
     let status = match Command::new("llvm-rc")
         .current_dir("packaging/windows")
         .args(["-no-preprocess", "-FO"])
         .arg(&resources)
-        .arg("yapfast.rc")
+        .arg(&script)
         .status()
     {
         Ok(status) => status,
@@ -99,7 +130,7 @@ fn windows_icon() {
                 .current_dir("packaging/windows")
                 .args(["/fo"])
                 .arg(&resources)
-                .arg("yapfast.rc")
+                .arg(&script)
                 .status()
                 .unwrap_or_else(|error| panic!("could not run the Windows SDK's rc.exe: {error}"))
         }

@@ -137,10 +137,7 @@ pub fn leaving_view<'a>(link: Option<&'a str>, cx: Ctx<'a>) -> Option<Element<'a
     let theme = cx.look.theme;
     let sunken = theme.sunken;
     let body = column![
-        text("Leaving Yapfast")
-            .size(18)
-            .font(BOLD)
-            .color(theme.text),
+        text("Leaving Kairo").size(18).font(BOLD).color(theme.text),
         text("This link goes to").size(15).color(theme.secondary),
         text(yapfast_core::links::host(link))
             .size(17)

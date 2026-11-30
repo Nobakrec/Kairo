@@ -19,6 +19,27 @@ pub fn open(page: &str) {
     }
 }
 
+/// Opens `folder` in the desktop's file manager: Explorer, Finder or the
+/// desktop's own. Logs why if it couldn't.
+pub fn open_folder(folder: &std::path::Path) {
+    if cfg!(test) || std::env::var("YAPFAST_FRAMEWORK_ISOLATED_DISPLAY").as_deref() == Ok("1") {
+        tracing::info!(folder = %folder.display(), "not opening a folder from the test display");
+        return;
+    }
+    let program = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    // Explorer's exit code is 1 even when it opens the folder: only a
+    // failure to start counts.
+    if let Err(error) = std::process::Command::new(program).arg(folder).spawn() {
+        tracing::warn!(%error, "could not open a folder");
+    }
+}
+
 /// The desktop's own openers first, which follow its browser association;
 /// the `webbrowser` crate only where neither is installed, as on KDE or
 /// XFCE without xdg-utils, or a setup that names its browser in $BROWSER.

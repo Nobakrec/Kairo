@@ -154,7 +154,7 @@ fn uuid(cleared: u128) -> String {
     )
 }
 
-/// Identifies this run of Yapfast, as a launch of the client.
+/// Identifies this run of Kairo, as a launch of the client.
 fn launch_id() -> &'static str {
     static ID: OnceLock<String> = OnceLock::new();
     ID.get_or_init(|| uuid(0))

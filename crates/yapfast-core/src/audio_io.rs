@@ -315,11 +315,15 @@ impl<S: Sample> Output<S> {
     ) -> Result<Self> {
         match Self::open(speaker, name, rate, channels, queue) {
             Err(error) if speaker.is_some() => {
-                tracing::warn!(
-                    error = format!("{error:#}"),
-                    stream = name,
-                    "playing on the default speakers"
-                );
+                if first_fallback(name, speaker.unwrap_or_default()) {
+                    tracing::warn!(
+                        error = format!("{error:#}"),
+                        stream = name,
+                        "playing on the default speakers"
+                    );
+                } else {
+                    tracing::debug!(stream = name, "playing on the default speakers again");
+                }
                 Self::open(None, name, rate, channels, queue)
             }
             opened => opened,
@@ -422,7 +426,8 @@ impl<S: Sample> Input<S> {
 /// What [`others`] hears from the other applications playing.
 #[cfg(feature = "discord")]
 pub enum Heard<'a> {
-    /// An application started playing, from this process when the system says.
+    /// An application started playing, and the process playing it when the
+    /// system says which.
     Started {
         source: u32,
         process: Option<u32>,
@@ -438,9 +443,11 @@ pub enum Heard<'a> {
 }
 
 /// Hears what every other application plays, at [`RATE`] in stereo, on a
-/// thread of its own until `stop`. Yapfast's own processes are left out. On
-/// Linux each application comes on its own, and those whose name or program
-/// `skip` picks are left out too; Windows mixes them all into one.
+/// thread of its own until `stop`. Yapfast's own processes are left out, and
+/// nothing else is: on Linux each application comes on its own, and those
+/// whose name or program `skip` picks are left out too, so another Discord
+/// client's call is; Windows mixes them all into one stream and can leave out
+/// only Yapfast's processes, so its call is shared.
 /// Returns once it hears, or with why it can't.
 #[cfg(feature = "discord")]
 pub fn others(
@@ -449,7 +456,7 @@ pub fn others(
     stop: Arc<AtomicBool>,
 ) -> Result<JoinHandle<()>> {
     if !devices() {
-        anyhow::bail!("Yapfast hears no other applications in tests");
+        anyhow::bail!("Kairo hears no other applications in tests");
     }
     platform::others(skip, Box::new(heard), stop)
 }
@@ -490,6 +497,22 @@ pub fn window_programs(windows: &[u64]) -> Vec<Option<String>> {
 
 #[cfg(feature = "discord")]
 type Hear = Box<dyn FnMut(Heard<'_>) + Send>;
+
+/// Whether `device` falling back to the default for `stream` is news: each
+/// sound opens a stream of its own, so speakers that are gone were warned
+/// about with every sound, dozens of times a minute in a call. Once for each
+/// stream and device a run says it; then the log stays quiet about them.
+pub(crate) fn first_fallback(stream: &str, device: &str) -> bool {
+    static SEEN: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+    let mut seen = SEEN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if seen.iter().any(|(s, d)| s == stream && d == device) {
+        return false;
+    }
+    seen.push((stream.to_owned(), device.to_owned()));
+    true
+}
 
 #[cfg(test)]
 mod tests {

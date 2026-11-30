@@ -1358,7 +1358,7 @@ impl Discord {
         files: Vec<Vec<u8>>,
     ) -> Result<bool> {
         if files.len() != run.files.len() {
-            bail!("Yapfast lost a file of this command. Choose it again.");
+            bail!("Kairo lost a file of this command. Choose it again.");
         }
         let files = run.files.iter().cloned().zip(files).collect();
         self.interact_with_files(&interactions::Interaction::Command(run), files)
@@ -1378,7 +1378,7 @@ impl Discord {
             bail!("Only a form carries files.");
         };
         if files.len() != names.len() {
-            bail!("Yapfast lost a file of this form. Choose it again.");
+            bail!("Kairo lost a file of this form. Choose it again.");
         }
         let files = names.iter().cloned().zip(files).collect();
         self.interact_with_files(form, files).await
@@ -1442,7 +1442,7 @@ impl Discord {
         let (reply, answer) = oneshot::channel();
         self.requests
             .send(Request::Session(reply))
-            .map_err(|_| anyhow!("Discord isn't connected. Restart Yapfast and try again."))?;
+            .map_err(|_| anyhow!("Discord isn't connected. Restart Kairo and try again."))?;
         answer
             .await
             .ok()
@@ -1617,7 +1617,7 @@ impl Discord {
         let channel = match (in_server, channel) {
             (Some(_), _) => "",
             (None, Some(channel)) => channel,
-            (None, None) => bail!("Yapfast can't tell which DM to search."),
+            (None, None) => bail!("Kairo can't tell which DM to search."),
         };
         let params = self.search_query(guild, text).await.params();
         if params.is_empty() {
@@ -1836,7 +1836,7 @@ impl Discord {
                 .iter()
                 .find(|server| server.id == guild)
                 .and_then(|server| server.channel(forum))
-                .ok_or_else(|| anyhow!("Yapfast doesn't know that forum."))?;
+                .ok_or_else(|| anyhow!("Kairo doesn't know that forum."))?;
             match forum.archive_after {
                 0 => DEFAULT_ARCHIVE,
                 minutes => minutes,
@@ -2520,7 +2520,7 @@ impl Discord {
         self.ask_members(guild, std::iter::once(user)).await;
         let held = self.roles(guild, user);
         if !held.iter().any(|known| known == role) {
-            bail!("Yapfast doesn't know that member's roles yet. Try again.");
+            bail!("Kairo doesn't know that member's roles yet. Try again.");
         }
         let kept: Vec<String> = held.iter().filter(|held| *held != role).cloned().collect();
         self.api.set_member_roles(guild, user, &kept).await?;
@@ -2962,10 +2962,28 @@ impl Discord {
     }
 
     /// Posts sticker `id` in `channel`, as Discord's client does when one is
-    /// clicked in the picker. The gateway shows the message.
-    pub async fn send_sticker(&self, guild: &str, channel: &str, id: &str) -> Result<()> {
+    /// clicked in the picker: a reply to message `reply` of the channel when
+    /// one is given, notifying its author with `ping_reply`. The gateway
+    /// shows the message.
+    pub async fn send_sticker(
+        &self,
+        guild: &str,
+        channel: &str,
+        id: &str,
+        reply: Option<&str>,
+        ping_reply: bool,
+    ) -> Result<()> {
         let nonce = crate::message::nonce();
-        let sent = self.api.send_sticker(channel, id, &nonce).await?;
+        let options = crate::api::Sending {
+            nonce: &nonce,
+            reply,
+            ping_reply,
+            silent: false,
+        };
+        let sent = self
+            .api
+            .send_sticker(server(guild), channel, id, options)
+            .await?;
         self.write_names().learn_message(server(guild), &sent);
         Ok(())
     }
@@ -3356,7 +3374,7 @@ impl Discord {
         let (reply, answer) = oneshot::channel();
         self.requests
             .send(Request::Session(reply))
-            .map_err(|_| anyhow!("Discord isn't connected. Restart Yapfast and try again."))?;
+            .map_err(|_| anyhow!("Discord isn't connected. Restart Kairo and try again."))?;
         let session = answer
             .await
             .ok()
@@ -3937,7 +3955,7 @@ impl Discord {
                 .iter()
                 .find(|server| server.id == guild)
                 .and_then(|server| server.channel(channel))
-                .ok_or_else(|| anyhow!("Yapfast doesn't know that channel."))?;
+                .ok_or_else(|| anyhow!("Kairo doesn't know that channel."))?;
             (parent.announcement, parent.archive_after)
         };
         let kind = match (private, announcement) {
@@ -4146,6 +4164,12 @@ impl Discord {
         self.read_names().joined_at(guild, user)
     }
 
+    /// When a member's timeout ends, in Unix milliseconds, if they're timed
+    /// out as far as Yapfast knows; it may have ended already.
+    pub fn timed_out_until(&self, guild: &str, user: &str) -> Option<u64> {
+        self.read_names().timed_out_until(guild, user)
+    }
+
     /// The server tag a user wears beside their name, if they do.
     pub fn server_tag(&self, user: &str) -> Option<crate::message::Tag> {
         self.read_names().server_tag(user).cloned()
@@ -4351,7 +4375,7 @@ impl Discord {
                 channel: channel.into(),
                 reply,
             })
-            .map_err(|_| anyhow!("Discord isn't connected. Restart Yapfast and try again."))?;
+            .map_err(|_| anyhow!("Discord isn't connected. Restart Kairo and try again."))?;
         answer
             .await
             .map_err(|_| anyhow!("Discord disconnected while joining voice."))?
@@ -4361,6 +4385,24 @@ impl Discord {
         let _ = self.requests.send(Request::Leave {
             guild: guild.into(),
         });
+    }
+
+    /// Shows a note from Clyde in `channel`, as Discord's client's
+    /// `sendBotMessage` does: an ephemeral message made here, which Discord
+    /// never hears of. It shows until dismissed or Yapfast closes.
+    pub fn bot_message(&self, channel: &str, content: &str) {
+        let data = json!({
+            "id": message::nonce(),
+            "type": 0,
+            "flags": message::EPHEMERAL,
+            "channel_id": channel,
+            "content": content,
+            "author": {"id": "1", "username": "Clyde", "discriminator": "0000", "bot": true},
+        });
+        self.write_names().learn_message(None, &data);
+        if let Some(message) = message::parse(&data) {
+            let _ = self.live.send(Live::Created(message));
+        }
     }
 
     /// Shows others whether this account is muted or deafened, and whether
@@ -4385,7 +4427,7 @@ impl Discord {
                 channel: channel.into(),
                 reply,
             })
-            .map_err(|_| anyhow!("Discord isn't connected. Restart Yapfast and try again."))?;
+            .map_err(|_| anyhow!("Discord isn't connected. Restart Kairo and try again."))?;
         answer
             .await
             .map_err(|_| anyhow!("Discord disconnected while starting the stream."))?
@@ -4399,7 +4441,7 @@ impl Discord {
                 stream_key: stream_key.into(),
                 reply,
             })
-            .map_err(|_| anyhow!("Discord isn't connected. Restart Yapfast and try again."))?;
+            .map_err(|_| anyhow!("Discord isn't connected. Restart Kairo and try again."))?;
         answer
             .await
             .map_err(|_| anyhow!("Discord disconnected while opening the stream."))?

@@ -830,8 +830,32 @@ fn the_pointer_passing_over_the_title_bar_sends_nothing_until_pressed() {
             .count()
     };
     assert_eq!(moves(&app), 0, "passing over");
-    let _ = app.update(Message::Bar(crate::window_bar::Event::Press));
-    assert_eq!(moves(&app), 3, "pressed, its moves may drag the window");
+    assert!(crate::window_bar::drag_subscription(&app).is_none());
+}
+
+/// Pressed, the bar follows the pointer anywhere, so a quick flick up and
+/// out of its 32 px still moves the window; let go, it stops listening.
+#[test]
+fn a_pressed_title_bar_follows_the_pointer_past_its_edge() {
+    use crate::window_bar::Event;
+    use iced::Point;
+    let (mut app, _folder) = preview();
+    own_bar(&mut app);
+    let _ = app.update(Message::Bar(Event::Press));
+    assert!(crate::window_bar::drag_subscription(&app).is_some());
+    let _ = app.update(Message::Bar(Event::Moved(Point::new(200.0, 12.0))));
+    assert!(app.bar_drag.armed.is_some(), "not far enough yet");
+    // Above the window: past the bar, as a flick leaves it.
+    let _ = app.update(Message::Bar(Event::Moved(Point::new(201.0, -20.0))));
+    assert!(app.bar_drag.armed.is_none(), "handed to the desktop's move");
+    assert!(crate::window_bar::drag_subscription(&app).is_none());
+
+    let _ = app.update(Message::Bar(Event::Press));
+    let _ = app.update(Message::Bar(Event::Release));
+    assert!(
+        crate::window_bar::drag_subscription(&app).is_none(),
+        "a click"
+    );
 }
 
 #[test]
@@ -1132,7 +1156,7 @@ fn under_the_desktops_title_bar_discords_bar_stays_without_moving_the_window() {
     window_bar::fit_window(&mut app);
     assert_eq!(app.window.height, frame.height - window_bar::HEIGHT);
     let _ = app.update(Message::Rail(crate::rail::Event::Server("coop".into())));
-    assert!(shows(&app, "Co-op crew"), "where Yapfast is");
+    assert!(shows(&app, "Co-op crew"), "where Kairo is");
     assert!(
         window_bar::resize_edges(&app).is_none(),
         "the desktop resizes it"

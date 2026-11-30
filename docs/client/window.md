@@ -14,11 +14,9 @@ With `--features matrix` it carries Matrix too, and signs in with Matrix
 instead of linking Discord. `--data-dir`, `--preview`, `--stream-worker`,
 `--background`, `--release-discord-links` and a `LINK` work in both.
 
-The renderer is chosen once as Yapfast starts (`graphics::plan`):
-Settings → Advanced → Render with the GPU, off by default, unless
-`--renderer gpu|software` says otherwise for that start.
-The window system allows one renderer per process, so a changed setting
-applies from the next start, which Advanced's Restart Yapfast makes.
+Kairo always draws on the CPU, with tiny-skia: `run` overrides
+`graphics::plan`'s choice, so neither a kept `gpu_rendering` nor
+`--renderer gpu` starts the GPU, and Settings has no switch for it.
 `renderer::choose` lets only the chosen renderer start (each vendored one
 has a switch, as iced's own choice between them reads only
 `ICED_BACKEND`), before any picture is made, as each takes pictures in its
@@ -109,8 +107,14 @@ own, which a stream hands to the event loop as messages; nothing polls.
   front (`App::reads`), said with each of the timeline's reports and as
   the focus changes, so what comes while Yapfast is behind stays unread.
 - New messages: a sound unless it's
-  the conversation in front; while Yapfast isn't in front the taskbar
-  flashes and a notification shows, as the settings allow. A click on the
+  the conversation in front; while Yapfast isn't in front a notification
+  shows, as the settings allow, and on Windows the taskbar flashes with
+  it ("Flash the taskbar", on by default), as Discord's client flashes
+  only on Windows and only with a notification. Linux asks the desktop
+  for nothing: on Wayland winit's `request_user_attention` is an
+  xdg-activation `activate`, which a compositor set to honour them
+  (Hyprland's `misc:focus_on_activate`, sway's focus) answers by focusing
+  the window and switching to its workspace. A click on the
   notification opens its conversation, closing Settings, and brings the
   window back.
   On Windows the taskbar icon counts the mentions and unread DMs that
@@ -140,13 +144,16 @@ own, which a stream hands to the event loop as messages; nothing polls.
   [Recent mentions](../discord/messages.md#recent-mentions)) and Help (18 px
   glyphs in 32 px boxes), and minimize,
   maximize and close, drawn as 10 px strokes the way Discord's frame draws
-  them; its ground moves the window after a 3 px drag and a
+  them; its ground moves the window after a 3 px drag, followed wherever
+  the pointer goes once pressed (`window_bar::drag_subscription`), and a
   double click maximizes it, and its edges resize it. Under the system's
   title bar, or where the desktop draws none at all (Hyprland, sway), the
   bar still shows, as Discord's client always has one, with Back, Forward,
   the place, Inbox and Help but without the window's buttons, and it
   neither moves nor resizes the window (`Shell::bar_under_frame`; the tests
-  lay the window out without it unless one asks). It goes while the
+  lay the window out without it unless one asks). Appearance's "Show
+  Discord's bar under it", on by default, turns it off there
+  (`window_bar::show_under_frame`, `discord_bar` in `layout.json`). It goes while the
   window or a video is full screen. The content under it is laid out in
   the room below (`widgets::Below`), so overlays placed by the layout's
   sums or at the pointer needn't know it's there, and `App::window` is

@@ -43,10 +43,15 @@ Session secrets use Windows Credential Manager. Encrypted SDK stores live under
 the user's application-data directory. Keep the first verified session while
 device verification and recovery are being tested.
 
+In Task Manager's **Processes** tab, the process row uses Yapfast's name and
+the icon embedded in the executable. The window listed under it can show the
+application icon chosen in Settings → Appearance.
+
 ## Rendering on Windows
 
-Yapfast draws on the CPU, with tiny-skia, unless "Render with the GPU" in
-Settings → Advanced is on. With it on, wgpu draws on the GPU: on Windows it
+Kairo always draws on the CPU, with tiny-skia, which is what keeps it
+stable; there's no setting for the GPU. In Yapfast, with "Render with the
+GPU" on, wgpu draws on the GPU: on Windows it
 has Direct3D 12, Vulkan and OpenGL to choose from, and `WGPU_BACKEND` names
 one for a start. If the GPU can't start, Yapfast restarts itself on the CPU,
 says so in the window and turns the setting off
@@ -231,7 +236,7 @@ target, cross-compiles with cargo-xwin and Clang, then packages the executable.
 The first run downloads the Microsoft CRT/SDK and compiles the C++ media
 bindings.
 
-The Windows Nix shell supplies the matching `webrtc-51ef663` archive, LLVM 21,
+The Windows Nix shell supplies the matching `webrtc-51ef663` archive, LLVM 23,
 cargo-xwin, CMake, Ninja, Protobuf, NASM and Wine. The executable links the C
 runtime statically (`+crt-static` in `scripts/release-env`), as WebRTC does,
 so it needs no separate Visual C++ runtime DLL.

@@ -122,7 +122,7 @@ impl Decoder {
             ),
             // Not in DECODES, so Discord sends this viewer H264.
             #[cfg(not(hevcdec))]
-            Codec::H265 => bail!("this build of Yapfast can't decode H265"),
+            Codec::H265 => bail!("this build of Kairo can't decode H265"),
             Codec::Av1 => (
                 // SAFETY: plain values.
                 unsafe { yapfast_av1_new(threads) },
@@ -143,6 +143,15 @@ impl Decoder {
 
     pub fn codec(&self) -> Codec {
         self.codec
+    }
+
+    /// The library that decodes, as the Stream tab names it.
+    pub fn engine(&self) -> &'static str {
+        match self.codec {
+            Codec::Vp8 => "libvpx",
+            Codec::H264 | Codec::H265 => "FFmpeg",
+            Codec::Av1 => "dav1d",
+        }
     }
 
     /// Decodes a whole frame. None while the decoder holds it back.

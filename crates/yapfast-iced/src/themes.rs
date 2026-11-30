@@ -684,7 +684,7 @@ fn resolve_package(
         .map_err(|error| error.to_string())?;
     let palette = resolved_palette(&resolved);
     let shown = theme(&id, &palette);
-    let mut metrics = metrics(&resolved, layout.theme_performance, layout.reduce_motion);
+    let mut metrics = metrics(&resolved, layout.theme_performance, layout.reduced_motion());
     metrics.readable_text = layout.readable_text;
     let Loaded {
         types,
@@ -698,7 +698,7 @@ fn resolve_package(
         &palette,
         &package.options,
         &choices,
-        (layout.theme_performance, layout.reduce_motion),
+        (layout.theme_performance, layout.reduced_motion()),
         window,
     );
     metrics.types = types;
@@ -1360,6 +1360,13 @@ impl Themes {
         palette::chosen(self.chosen.as_deref().or(Some(DEFAULT)), &self.custom).0
     }
 
+    pub fn chosen_name(&self) -> Option<&str> {
+        self.trial
+            .as_ref()
+            .map(|trial| trial.name.as_str())
+            .or_else(|| self.theme_name(self.chosen_id()))
+    }
+
     /// The theme Settings → Themes' Back action would restore, and its
     /// display name. A missing package or deleted custom theme is not
     /// offered, nor is the theme already shown.
@@ -1368,8 +1375,11 @@ impl Themes {
             .previous
             .as_deref()
             .filter(|previous| self.chosen.as_deref() != Some(*previous))?;
-        let name = self
-            .installed
+        Some((id, self.theme_name(id)?))
+    }
+
+    fn theme_name(&self, id: &str) -> Option<&str> {
+        self.installed
             .iter()
             .find(|installed| installed.id == id)
             .map(|installed| installed.name.as_str())
@@ -1379,8 +1389,7 @@ impl Themes {
                     .iter()
                     .find(|custom| custom.id == id)
                     .map(|custom| custom.name.as_str())
-            })?;
-        Some((id, name))
+            })
     }
 
     /// `id`'s theme, if it's one Yapfast has or the person made.
@@ -2401,7 +2410,7 @@ fn theme_art(
         .map(|spec| ThemeParticles {
             sprite: spec.sprite.as_ref().and_then(|file| {
                 let picture = yapfast_core::chat::decode_picture_at(&folder.join(file), 256, 256)?;
-                Some(rgba_handle(picture_rgba(&picture)))
+                picture_rgba(&picture).map(rgba_handle)
             }),
             spec: spec.clone(),
         })
@@ -2791,7 +2800,7 @@ fn composer_key(folder: &Path, key: &art::Key) -> Option<ComposerKey> {
                 tracing::warn!(art = %file.display(), "a theme's composer key could not be decoded");
                 None
             })?;
-        Some(picture_rgba(&picture))
+        picture_rgba(&picture)
     };
     let up = decode(&key.image)?;
     let size = key.size.map_or_else(
@@ -3019,15 +3028,23 @@ fn decoded_art(folder: &Path, layer: &art::Layer) -> Option<image::RgbaImage> {
                 tracing::warn!(art = %file.display(), "an installed theme art file could not be decoded");
                 None
             })?;
-            Some(picture_rgba(&picture))
+            picture_rgba(&picture)
         }
         Source::Texture(texture) => Some(texture_image(*texture, layer.colour)),
     }
 }
 
-fn picture_rgba(picture: &yapfast_core::chat::Picture) -> image::RgbaImage {
-    image::RgbaImage::from_raw(picture.width, picture.height, picture.rgba.straight_rgba())
-        .expect("decoded art has its declared dimensions")
+fn picture_rgba(picture: &yapfast_core::chat::Picture) -> Option<image::RgbaImage> {
+    let image =
+        image::RgbaImage::from_raw(picture.width, picture.height, picture.rgba.straight_rgba());
+    if image.is_none() {
+        tracing::warn!(
+            width = picture.width,
+            height = picture.height,
+            "a theme's decoded art did not fill its declared size; skipping the layer"
+        );
+    }
+    image
 }
 
 /// Bakes blur, blend and dim once, as the Slint renderer does.
@@ -3320,11 +3337,18 @@ fn sounds(
         if let Some(sound) = slot.app_sound() {
             out.app.insert(sound, ThemedSound { samples, volume });
         } else if matches!(slot, media::SoundSlot::Ring | media::SoundSlot::Ringback) {
+            // Theme rings have always played in mono. Mix them when loading
+            // so the ringer can reuse the samples for every call.
+            let scale = |sample| (f32::from(sample) * volume).round() as i16;
             let scaled: Arc<[i16]> = samples[0]
+                .as_chunks::<2>()
+                .0
                 .iter()
-                .map(|sample| (f32::from(*sample) * volume).round() as i16)
-                .collect::<Vec<_>>()
-                .into();
+                .flat_map(|&[left, right]| {
+                    let mono = (i32::from(scale(left)) + i32::from(scale(right))) / 2;
+                    [mono as i16; 2]
+                })
+                .collect();
             out.rings.insert(slot, scaled);
         } else if slot.interface() {
             out.cues.insert(slot, SoundCue { samples, volume });

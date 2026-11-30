@@ -55,7 +55,7 @@ pub const EMBED_PARTS: crate::piece::PartNo = 16384;
 /// A thread's card under its message at its widest.
 const THREAD_WIDTH: f32 = 480.0;
 /// A file's card at its widest, and its icon.
-const FILE_CARD_WIDTH: f32 = 432.0;
+pub(crate) const FILE_CARD_WIDTH: f32 = 432.0;
 const FILE_ICON: u32 = 30;
 /// An embed's padding across, around its text and pictures.
 const EMBED_PADDING: f32 = 4.0 + 12.0 + 16.0;
@@ -114,6 +114,16 @@ pub fn blocked_key(item: &str) -> String {
     format!("{item}/blocked")
 }
 
+/// Whether a key `revealed` holds is a spoiler uncovered: one in a message's
+/// text (`item/index`, as `yapfast_core::spoiler::link` names it) or over
+/// its attachment ([`reveal_key`]).
+pub fn is_spoiler_key(key: &str) -> bool {
+    key.rsplit_once('/').is_some_and(|(_, index)| {
+        let index = index.strip_prefix('a').unwrap_or(index);
+        !index.is_empty() && index.bytes().all(|byte| byte.is_ascii_digit())
+    })
+}
+
 /// What `revealed` holds for a long message shown whole.
 pub fn fold_key(item: &str) -> String {
     format!("{item}/more")
@@ -167,7 +177,12 @@ pub fn message_content<'a>(
         && !(message_style == MessageStyle::Bubbles && message.own)
     {
         content = content.push(
-            container(author_line(ctx, index, message)).padding(Padding::ZERO.bottom(AUTHOR_GAP)),
+            container(timed_out_mark(
+                ctx,
+                message,
+                author_line(ctx, index, message),
+            ))
+            .padding(Padding::ZERO.bottom(AUTHOR_GAP)),
         );
     }
     if message.forwarded {
@@ -183,7 +198,11 @@ pub fn message_content<'a>(
             .align_y(Alignment::Center),
         );
     }
-    let ink = if message.deleted || message.delivery != chat::Delivery::default() {
+    let ink = if message.logged {
+        // Kept by the message logger: red, as Vencord's MessageLogger shows
+        // a deleted message.
+        theme.danger
+    } else if message.deleted || message.delivery != chat::Delivery::default() {
         theme.muted
     } else if message.notice.is_some() {
         theme.secondary
@@ -196,6 +215,27 @@ pub fn message_content<'a>(
         theme.text
     };
     let editing = ctx.composer.editing.as_deref() == Some(message.item.as_str());
+    // What it said before each edit, as the message logger kept it, over
+    // what it says now.
+    if !editing {
+        for before in &message.edits {
+            content = content.push(
+                row![
+                    text(before.as_str())
+                        .size(text_size(ctx))
+                        .font(theme.font("body", REGULAR))
+                        .color(theme.faint),
+                    text("(edited)")
+                        .size(theme.type_size("small", 10.0))
+                        .font(theme.font("small", REGULAR))
+                        .color(theme.faint),
+                ]
+                .spacing(4)
+                .align_y(Alignment::End)
+                .wrap(),
+            );
+        }
+    }
     if editing {
         content = content.push(crate::edit::inline_edit(ctx));
     } else if !look.body.parts.is_empty() && !look.body.plain().is_empty() {
@@ -205,7 +245,7 @@ pub fn message_content<'a>(
             FIRST_PART,
             Look {
                 size: text_size(ctx),
-                line_height: LINE_HEIGHT,
+                line_height: line_height(ctx),
                 ink,
             },
         );
@@ -226,6 +266,20 @@ pub fn message_content<'a>(
                 .color(theme.muted),
         );
     }
+    // A deleted message of pictures or files alone, which has no text to
+    // turn red, says so.
+    if message.logged
+        && ctx.layout.kairo.deleted_tag
+        && (look.body.parts.is_empty() || look.body.plain().is_empty())
+    {
+        content = content.push(
+            text("(deleted)")
+                .size(theme.type_size("small", 12.0))
+                .font(theme.font("small", REGULAR))
+                .color(theme.danger),
+        );
+    }
+
     let gallery = Gallery::of(
         &message.attachments,
         Placement::Message,
@@ -250,6 +304,13 @@ pub fn message_content<'a>(
             && let Some(voice) = &message.voice
         {
             content = content.push(crate::playback::voice_card(ctx, message, voice));
+            continue;
+        }
+        if attachment.audio {
+            content = content.push(
+                container(crate::playback::audio_card(ctx, message, index, attachment))
+                    .padding(Padding::ZERO.top(4)),
+            );
             continue;
         }
         content = content.push(
@@ -290,6 +351,11 @@ pub fn message_content<'a>(
     }
     if let Some(failed) = crate::components::bot_failed(ctx, message) {
         content = content.push(failed);
+    }
+    if let Some(origin) = &message.forward_origin
+        && let Some(footer) = forward_footer(ctx, look, origin)
+    {
+        content = content.push(container(footer).padding(Padding::ZERO.top(4)));
     }
     // In bubbles the reactions sit under the bubble, on its side, as
     // Slint's; elsewhere they end the message.
@@ -400,7 +466,7 @@ pub fn message_content<'a>(
                     line = line.push(crate::theme_art::irc_rule(
                         separator,
                         text_size(ctx),
-                        LINE_HEIGHT,
+                        line_height(ctx),
                         theme.font("body", REGULAR),
                         theme.faint,
                         content.into(),
@@ -863,7 +929,7 @@ fn hidden_row<'a>(ctx: crate::ctx::Ctx<'a>, look: &RowLook, blocked: bool) -> El
                     .size(text_size(ctx))
                     .font(MEDIUM)
                     .color(theme.text)
-                    .height(AUTHOR_LINE),
+                    .height(author_height(ctx)),
             )
             .padding(Padding::ZERO.bottom(AUTHOR_GAP)),
         );
@@ -887,7 +953,7 @@ fn hidden_row<'a>(ctx: crate::ctx::Ctx<'a>, look: &RowLook, blocked: bool) -> El
                 .style(controls::ink_style(theme.link, theme.text)),
         ]
         .spacing(4)
-        .height(LINE_HEIGHT)
+        .height(line_height(ctx))
         .align_y(Alignment::Center),
     );
     container(row![container(gutter).width(avatar), content].spacing(16))
@@ -962,9 +1028,15 @@ fn gutter<'a>(
             .cosmetics
             .decoration(message.decoration.as_deref());
         let pointed = ctx.pointed.message.as_deref() == Some(message.item.as_str());
+        // The avatar and its decoration play while any message of the
+        // group is pointed at.
+        let group = ctx
+            .lanes
+            .group_pointed(index, ctx.pointed.message.as_deref());
         let face = ctx.face(
             Face::new(message.avatar.as_deref(), &message.author, avatar)
-                .decoration(decoration, pointed)
+                .decoration(decoration, group)
+                .animate(group)
                 .illuminated(pointed),
         );
         let face = mouse_area(face)
@@ -989,7 +1061,10 @@ fn gutter<'a>(
                     .size(theme.type_size("time", 12.0))
                     .font(theme.font("time", MEDIUM))
                     .color(theme.muted)
-                    .wrapping(text::Wrapping::None),
+                    .wrapping(text::Wrapping::None)
+                    // A clock too wide for the gutter, with seconds say,
+                    // grows to the left, never into the message.
+                    .align_x(Alignment::End),
             )
             .width(avatar)
             .align_x(Alignment::End),
@@ -1066,6 +1141,19 @@ fn reply_line<'a>(
                 ),
                 tag,
             ));
+        }
+        // When the original was sent, as Kairo's reply times show it.
+        if ctx.layout.kairo.reply_timestamps && reply.sent > 0 {
+            line = line.push(
+                text(yapfast_core::clock::time_on(
+                    reply.sent,
+                    ctx.layout.prefs.twelve_hour_clock,
+                ))
+                .size(theme.type_size("small", 12.0))
+                .font(theme.font("small", REGULAR))
+                .color(theme.faint)
+                .wrapping(text::Wrapping::None),
+            );
         }
     }
     line = line.push(
@@ -1169,12 +1257,24 @@ fn used_line<'a>(
         .into()
 }
 
-/// Messages' text size, as Messages' settings chose it.
+/// Messages' text size, as Accessibility's text size in chat chose it.
 pub fn text_size(ctx: crate::ctx::Ctx<'_>) -> f32 {
-    ctx.look.theme.type_size(
-        "body",
-        crate::settings::message_size(ctx.layout.prefs.text_size),
-    )
+    ctx.look
+        .theme
+        .type_size("body", crate::settings::message_size(&ctx.layout.prefs))
+}
+
+/// A line of message text: 19.5 px, or 1.3 times the text where that's
+/// taller (16 px text and up), so larger text doesn't run into its next
+/// line.
+pub fn line_height(ctx: crate::ctx::Ctx<'_>) -> f32 {
+    LINE_HEIGHT.max((text_size(ctx) * 1.3).round())
+}
+
+/// The author's line over a group's text: 20 px, or 1.3 times the name
+/// where that's taller.
+fn author_height(ctx: crate::ctx::Ctx<'_>) -> f32 {
+    AUTHOR_LINE.max((ctx.look.theme.type_size("names", text_size(ctx)) * 1.3).round())
 }
 
 /// When the message at `index` was sent, on the clock Messages'
@@ -1182,6 +1282,41 @@ pub fn text_size(ctx: crate::ctx::Ctx<'_>) -> f32 {
 fn sent_time<'a>(ctx: crate::ctx::Ctx<'a>, index: usize, message: &'a ChatMessage) -> &'a str {
     ctx.row_look(index)
         .map_or(message.time.as_str(), |look| &*look.time)
+}
+
+/// What the timeout clock's tooltip says, as Discord's client words it.
+pub const TIMED_OUT_TIP: &str =
+    "This is only visible to moderators and indicates this user is timed out.";
+
+/// A message's author line with Discord's timeout clock before the name,
+/// while the author is timed out and this account may time them out (the
+/// core leaves [`ChatMessage::author_timed_out_until`] empty otherwise).
+/// Its end is checked when the row is drawn, as Discord's client checks it
+/// when it renders the message: nothing wakes for it.
+fn timed_out_mark<'a>(
+    ctx: crate::ctx::Ctx<'a>,
+    message: &ChatMessage,
+    line: Element<'a, Message>,
+) -> Element<'a, Message> {
+    let now = yapfast_core::clock::now_ms();
+    if !message
+        .author_timed_out_until
+        .is_some_and(|until| until > now)
+    {
+        return line;
+    }
+    let theme = ctx.look.theme;
+    // The member list's clock, in its colour.
+    let clock = iced::widget::tooltip(
+        ctx.look.glyph(Icon::Clock, 14, theme.danger),
+        controls::tip(theme, TIMED_OUT_TIP),
+        iced::widget::tooltip::Position::Top,
+    )
+    .gap(6);
+    row![clock, line]
+        .spacing(4)
+        .align_y(Alignment::Center)
+        .into()
 }
 
 /// A message's author line: the name in its style's font (only the font, in
@@ -1246,7 +1381,7 @@ fn author_line<'a>(
             .size(name_size)
             .font(name_font)
             .color(color)
-            .line_height(AUTHOR_LINE)
+            .line_height(author_height(ctx))
             .light(crate::theme_effects::text_light(
                 ctx,
                 yapfast_core::themes::package::art::TextRole::Names,
@@ -1277,7 +1412,7 @@ fn author_line<'a>(
     };
     let mut name = Piece::new(spans, index, 0, Message::Link, Message::Select)
         .item(Some(ctx.row_item(index)))
-        .size(theme.type_size("names", text_size(ctx)), AUTHOR_LINE)
+        .size(theme.type_size("names", text_size(ctx)), author_height(ctx))
         .color(color)
         .light(crate::theme_effects::text_light(
             ctx,
@@ -1303,7 +1438,7 @@ fn author_line<'a>(
                 ctx,
                 &author,
                 theme.type_size("names", text_size(ctx)) * 0.85,
-                Some(AUTHOR_LINE + 2.0),
+                Some(author_height(ctx) + 2.0),
             )
         })
         .flatten()
@@ -1322,8 +1457,9 @@ fn author_line<'a>(
     } else {
         let under = column![
             // Under the name's letters, and within the line at any size.
-            Space::new()
-                .height(((AUTHOR_LINE + text_size(ctx)) / 2.0 + 1.0).min(AUTHOR_LINE - 1.0)),
+            Space::new().height(
+                ((author_height(ctx) + text_size(ctx)) / 2.0 + 1.0).min(author_height(ctx) - 1.0)
+            ),
             controls::bar(color, Length::Fill, 1),
         ];
         crate::widgets::Hover::new(name, under).into()
@@ -1331,6 +1467,18 @@ fn author_line<'a>(
     let mut line = row![person_menu(ctx, index, message, name)]
         .spacing(8)
         .align_y(Alignment::Center);
+    // Their username beside a nickname that isn't it, as Kairo shows it.
+    if ctx.layout.kairo.show_usernames
+        && let Some(username) = &message.username
+    {
+        line = line.push(
+            text(username.as_str())
+                .size(theme.type_size("small", 13.0))
+                .font(theme.font("small", REGULAR))
+                .color(theme.muted)
+                .wrapping(text::Wrapping::None),
+        );
+    }
     if let Some(tag) = cosmetics.tag(message.tag.as_ref()) {
         let size = text_size(ctx) * 0.72;
         let chip = ctx.tag_chip(
@@ -1386,7 +1534,7 @@ fn author_line<'a>(
         ctx.lanes.timeline.selecting,
         theme.token_colour("selection", theme.selection),
     );
-    line.push(time).height(AUTHOR_LINE).into()
+    line.push(time).height(author_height(ctx)).into()
 }
 
 /// A body that folds, when long messages fold: once it's a few lines past
@@ -1408,13 +1556,8 @@ fn folding<'a>(
     .padding(0)
     .on_press(Message::Timeline(crate::timeline::Event::Unfold(item)))
     .style(controls::ink_style(theme.link, theme.text));
-    Fold::new(
-        body,
-        more,
-        !whole,
-        (LINE_HEIGHT * 15.0, LINE_HEIGHT * 12.0, 3.0),
-    )
-    .into()
+    let line = line_height(ctx);
+    Fold::new(body, more, !whole, (line * 15.0, line * 12.0, 3.0)).into()
 }
 
 /// Before this thread (by its snowflake, July 2022), Discord counted a
@@ -1623,7 +1766,7 @@ fn delivery_line<'a>(
         chat::Delivery::Sending if message.attachments.is_empty() => return None,
         chat::Delivery::Sending => ("Sending...", false, true),
         chat::Delivery::Waiting => (
-            "Not sent yet. Yapfast sends it when the connection returns.",
+            "Not sent yet. Kairo sends it when the connection returns.",
             false,
             true,
         ),
@@ -1664,6 +1807,92 @@ fn delivery_line<'a>(
         );
     }
     Some(line.into())
+}
+
+/// A forwarded message's footer, as Discord's client words where the
+/// original came from: from this server, its channel (`#general`); from
+/// another server this account is in, or a channel of this one it doesn't
+/// list, that server's icon and name; then `•` and when the original was
+/// sent, and a chevron. Clicking it opens the original. A forward from a
+/// DM, or from a channel this account can't read, has none.
+fn forward_footer<'a>(
+    ctx: crate::ctx::Ctx<'a>,
+    look: &'a RowLook,
+    origin: &'a chat::ForwardOrigin,
+) -> Option<Element<'a, Message>> {
+    let theme = ctx.look.theme;
+    let state = ctx.state;
+    let room = state.rooms.iter().find(|room| room.id == origin.room);
+    if room.is_some_and(|room| room.direct) {
+        return None;
+    }
+    let server = match room {
+        Some(room) => state
+            .servers
+            .iter()
+            .find(|server| server.channels.contains(&room.id)),
+        None => yapfast_core::discord::parse_room(&origin.room)
+            .filter(|(guild, _)| *guild != yapfast_core::discord::DM_GUILD)
+            .and_then(|(guild, _)| {
+                let id = yapfast_core::discord::server_id(guild);
+                state.servers.iter().find(|server| server.id == id)
+            }),
+    }?;
+    let same_server = state
+        .selected
+        .as_ref()
+        .is_some_and(|open| server.channels.contains(open));
+    let (icon, label) = match room {
+        Some(room) if same_server => {
+            if room.locked {
+                return None;
+            }
+            let label = if room.parent.is_some() {
+                format!("\"{}\"", room.name)
+            } else if room.voice {
+                room.name.clone()
+            } else {
+                format!("#{}", room.name)
+            };
+            (None, label)
+        }
+        _ => (
+            Some(ctx.avatar(server.icon.as_deref(), &server.name, 16.0, 5.0, 1.0)),
+            server.name.clone(),
+        ),
+    };
+    let can_jump = match room {
+        Some(room) => !room.locked,
+        None => state.discord_online && !state.preview,
+    };
+    let label = match look.forward_time.as_deref() {
+        Some(time) => format!("{label}  \u{2022}  {time}"),
+        None => label,
+    };
+    let mut line = row![].spacing(6).align_y(Alignment::Center);
+    if let Some(icon) = icon {
+        line = line.push(icon);
+    }
+    let line = line
+        .push(
+            text(label)
+                .size(theme.type_size("small", 12.0))
+                .font(theme.font("small", MEDIUM))
+                .wrapping(text::Wrapping::None),
+        )
+        .push(ctx.look.glyph(Icon::ChevronRight, 14, theme.muted));
+    Some(
+        button(line)
+            .padding(0)
+            .on_press_maybe(can_jump.then(|| {
+                Message::Timeline(crate::timeline::Event::JumpInRoom {
+                    room: origin.room.clone(),
+                    item: origin.item.clone(),
+                })
+            }))
+            .style(controls::ink_style(theme.muted, theme.text))
+            .into(),
+    )
 }
 
 /// As Discord's client marks an answer only this account sees.

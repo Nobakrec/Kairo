@@ -326,7 +326,7 @@ const DOWNLOADS: usize = 8;
 impl Api {
     pub fn new(token: String) -> Result<Self> {
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-        let http = Client::builder()
+        let http = crate::net::with_proxy(Client::builder())
             .user_agent(client::user_agent())
             .cookie_provider(crate::cookies::jar())
             .connect_timeout(std::time::Duration::from_secs(15))
@@ -616,22 +616,7 @@ impl Api {
         if !uploads.is_empty() {
             body["attachments"] = attachments(uploads);
         }
-        if let Some(reply) = options.reply {
-            body["message_reference"] = json!({
-                "guild_id": guild,
-                "channel_id": channel,
-                "message_id": reply,
-                "type": 0,
-            });
-            // As Discord's client asks for a reply with its mention off:
-            // everyone the text mentions, but not the author replied to.
-            if !options.ping_reply {
-                body["allowed_mentions"] = json!({
-                    "parse": ["users", "roles", "everyone"],
-                    "replied_user": false,
-                });
-            }
-        }
+        reply_to(&mut body, guild, channel, &options);
         let path = format!("/channels/{channel}/messages");
         self.json(with_json(self.request(Method::POST, &path), &body))
             .await
@@ -647,10 +632,18 @@ impl Api {
     }
 
     /// Posts a sticker, a message with nothing else, as Discord's client
-    /// does when a sticker is clicked in its picker.
-    pub async fn send_sticker(&self, channel: &str, sticker: &str, nonce: &str) -> Result<Value> {
-        let mut body = message_body("", nonce);
+    /// does when a sticker is clicked in its picker: as a reply when
+    /// `options` names one, as its composer's send does.
+    pub async fn send_sticker(
+        &self,
+        guild: Option<&str>,
+        channel: &str,
+        sticker: &str,
+        options: Sending<'_>,
+    ) -> Result<Value> {
+        let mut body = message_body("", options.nonce);
         body["sticker_ids"] = json!([sticker]);
+        reply_to(&mut body, guild, channel, &options);
         let path = format!("/channels/{channel}/messages");
         self.json(with_json(self.request(Method::POST, &path), &body))
             .await
@@ -2081,7 +2074,7 @@ impl Api {
 
     /// A gift code, with the subscription plan it grants, as Discord's
     /// client asks for a gift link in a message: without the SKU's
-    /// application, which Yapfast doesn't show.
+    /// application, which Kairo doesn't show.
     pub async fn gift_code(&self, code: &str) -> Result<Value> {
         let path = format!(
             "/entitlements/gift-codes/{}?with_application=false&with_subscription_plan=true",
@@ -2682,7 +2675,7 @@ fn form_errors(body: &Value) -> Option<String> {
     (!found.is_empty()).then(|| found.join(" "))
 }
 
-/// Discord's error codes that Yapfast words itself.
+/// Discord's error codes that Kairo words itself.
 const REQUESTS_CLOSED: u64 = 80000;
 const UNKNOWN_USERNAME: u64 = 80004;
 const ALREADY_FRIENDS: u64 = 80007;
@@ -2717,6 +2710,31 @@ fn context(place: &str) -> String {
 fn encoded_context(context: &Value) -> String {
     use base64::Engine;
     base64::engine::general_purpose::STANDARD.encode(context.to_string())
+}
+
+/// Makes a message a reply when `options` names one, as Discord's client
+/// does for its composer's sends, text or sticker: the reference without
+/// a type (and without a server in a DM), and with the mention off, everyone the text mentions but not
+/// the author replied to.
+fn reply_to(body: &mut Value, guild: Option<&str>, channel: &str, options: &Sending<'_>) {
+    let Some(reply) = options.reply else {
+        return;
+    };
+    let mut reference = json!({
+        "channel_id": channel,
+        "message_id": reply,
+    });
+    // A DM's has no server, which the client leaves out.
+    if let Some(guild) = guild {
+        reference["guild_id"] = guild.into();
+    }
+    body["message_reference"] = reference;
+    if !options.ping_reply {
+        body["allowed_mentions"] = json!({
+            "parse": ["users", "roles", "everyone"],
+            "replied_user": false,
+        });
+    }
 }
 
 /// A new message's body as Discord's client sends it, before attachments

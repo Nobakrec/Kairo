@@ -40,6 +40,9 @@ pub struct Start {
     pub link: Option<String>,
     /// This start replaced one whose GPU failed to start.
     pub gpu_failed: bool,
+    /// The last themed start never finished, so this one turned the theme
+    /// off (`theme_guard`): the window says so.
+    pub theme_reset: bool,
     /// The window's size is the test display's, whatever the last was.
     pub fixed_size: bool,
 }
@@ -100,6 +103,8 @@ pub struct Shell {
     pub bar_under_frame: bool,
     /// That the GPU failed to start, until the banner is dismissed.
     pub gpu_notice: bool,
+    /// That the theme was turned off to open safely, until dismissed.
+    pub theme_notice: bool,
 }
 
 /// Something the desktop or the window's frame did.
@@ -129,6 +134,8 @@ pub enum Event {
     MonitorScaled(window::Id, Option<f32>),
     /// The banner that the GPU failed to start, dismissed.
     DismissGpuNotice,
+    /// The banner that the theme was turned off, dismissed.
+    DismissThemeNotice,
     /// The size iced laid out for the window.
     Resized(Size),
     /// Glass art baked for the window's new size, off its thread.
@@ -137,6 +144,23 @@ pub enum Event {
     Zoom(keyboard::Key, key::Physical),
     /// Ctrl and the wheel.
     ZoomStep(zoom::Step),
+    /// Whether the desktop asks for reduced motion, as read off the
+    /// window's thread; none where it doesn't say.
+    SystemMotion(Option<bool>),
+}
+
+/// Reads whether the desktop asks for reduced motion, off the window's
+/// thread, as its settings may take a moment over D-Bus.
+pub fn read_system_motion() -> Task<Message> {
+    Task::perform(
+        async {
+            tokio::task::spawn_blocking(|| desktop::desktop().reduced_motion())
+                .await
+                .ok()
+                .flatten()
+        },
+        |reduce| Message::Shell(Event::SystemMotion(reduce)),
+    )
 }
 
 impl App {
@@ -155,6 +179,7 @@ impl App {
         self.shell.tell = Some(tell);
         self.shell.pending_link = start.link;
         self.shell.gpu_notice = start.gpu_failed;
+        self.shell.theme_notice = start.theme_reset;
         self.shell.fixed_size = start.fixed_size;
         self.place_as_kept();
         if let Some(tray) = &self.shell.tray {
@@ -200,16 +225,24 @@ impl App {
             Event::CloseRequested(_) => Task::none(),
             Event::Focused(id, focused) if self.shell.window == Some(id) => {
                 self.focus_changed(focused);
-                if !focused {
-                    // Alt may be let go elsewhere.
-                    self.modifiers = iced::keyboard::Modifiers::default();
-                    return crate::peek::follow(self);
-                }
+                crate::call::stage::place_videos(self);
                 if focused {
-                    return window::request_user_attention(id, None);
+                    // The desktop's reduced motion may have changed while
+                    // Yapfast was in the background.
+                    let motion = if self.layout.sync_reduced_motion {
+                        read_system_motion()
+                    } else {
+                        Task::none()
+                    };
+                    return Task::batch([window::request_user_attention(id, None), motion]);
                 }
-                window::is_minimized(id)
-                    .map(|min| Message::Bar(crate::window_bar::Event::Minimized(min)))
+                // Alt may be let go elsewhere.
+                self.modifiers = iced::keyboard::Modifiers::default();
+                Task::batch([
+                    crate::peek::follow(self),
+                    window::is_minimized(id)
+                        .map(|min| Message::Bar(crate::window_bar::Event::Minimized(min))),
+                ])
             }
             Event::Focused(..) => Task::none(),
             Event::Closed(id) => {
@@ -226,6 +259,10 @@ impl App {
             }
             Event::DismissGpuNotice => {
                 self.shell.gpu_notice = false;
+                Task::none()
+            }
+            Event::DismissThemeNotice => {
+                self.shell.theme_notice = false;
                 Task::none()
             }
             Event::ZoomNoted(count) => {
@@ -299,6 +336,16 @@ impl App {
             Event::GlassBaked(baked) => {
                 if let Some(baked) = baked {
                     self.themes.glass_baked(baked);
+                }
+                Task::none()
+            }
+            Event::SystemMotion(reduce) => {
+                if let Some(reduce) = reduce
+                    && reduce != self.layout.system_reduced_motion
+                {
+                    tracing::info!(reduce, "the desktop's reduced motion");
+                    let mut cx = crate::ctx::cx!(self);
+                    crate::settings::system_motion(&mut cx, reduce);
                 }
                 Task::none()
             }
@@ -457,12 +504,12 @@ impl App {
                 Task::batch([open, closed, self.sync()])
             }
             Heard::Launched { token, link } => {
-                tracing::info!("Yapfast started again; showing the window");
+                tracing::info!("Kairo started again; showing the window");
                 if let Some(link) = link {
                     if yapfast_core::discord::discord_route(&link).is_some() {
                         self.shell.pending_link = Some(link);
                     } else {
-                        tracing::warn!("a later start handed Yapfast a link it can't open");
+                        tracing::warn!("a later start handed Kairo a link it can't open");
                     }
                 }
                 self.shell.token = token;
@@ -566,6 +613,11 @@ impl App {
         if self.shell.window != Some(id) {
             return Task::none();
         }
+        // The window is up, so the GPU (if chosen) started and the theme (if
+        // any) loaded: clear the markers those starts armed, so this start
+        // isn't taken for a crash.
+        crate::graphics::healthy();
+        crate::theme_guard::healthy();
         self.shell.minimized = false;
         self.focus_changed(true);
         let tell = self.shell.tell.clone();
@@ -808,8 +860,12 @@ impl App {
 
     /// A new message the core says to tell of: it sounds unless it's in the
     /// conversation in front (a call rings instead); while Yapfast isn't in
-    /// front, the taskbar flashes and a notification shows, as the settings
-    /// allow.
+    /// front, a notification shows, as the settings allow, and on Windows
+    /// the taskbar flashes with it, as Discord's client flashes only there
+    /// and only with a notification. Linux asks nothing of the desktop: on
+    /// Wayland, winit's attention request is an xdg-activation, which some
+    /// compositors answer by focusing the window and switching to its
+    /// workspace.
     fn alert(&self, alert: Alert) -> Task<Message> {
         let focused = self.shell.focused;
         let reading = focused && self.client.state().selected.as_ref() == Some(&alert.room);
@@ -825,17 +881,16 @@ impl App {
         }
         let prefs = &self.layout.prefs;
         let mut task = Task::none();
-        if !focused
-            && !alert.call
-            && prefs.flash_taskbar.unwrap_or(true)
-            && let Some(id) = self.shell.window
-        {
-            task = window::request_user_attention(id, Some(window::UserAttention::Informational));
-        }
         if prefs.notifications.unwrap_or(true)
             && !focused
             && let Some(notifier) = &self.shell.notifier
         {
+            if flashes(alert.call, prefs.flash_taskbar)
+                && let Some(id) = self.shell.window
+            {
+                task =
+                    window::request_user_attention(id, Some(window::UserAttention::Informational));
+            }
             notifier.show(alert, prefs.notification_text.unwrap_or(true));
         }
         task
@@ -902,9 +957,9 @@ impl App {
             .map(|room| room.mentions)
             .sum();
         match waiting {
-            0 => "Yapfast".to_owned(),
-            1..=99 => format!("({waiting}) Yapfast"),
-            _ => "(99+) Yapfast".to_owned(),
+            0 => "Kairo".to_owned(),
+            1..=99 => format!("({waiting}) Kairo"),
+            _ => "(99+) Kairo".to_owned(),
         }
     }
 
@@ -1016,4 +1071,11 @@ impl App {
             _ => None,
         })
     }
+}
+
+/// Whether a message's notification flashes the taskbar: on Windows, as
+/// "Flash the taskbar" has it (on unless turned off), never for a call,
+/// which rings; never elsewhere.
+fn flashes(call: bool, flash_taskbar: Option<bool>) -> bool {
+    cfg!(windows) && !call && flash_taskbar.unwrap_or(true)
 }

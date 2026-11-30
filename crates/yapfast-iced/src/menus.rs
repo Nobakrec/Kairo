@@ -233,6 +233,7 @@ pub enum MenuAct {
     /// A server of a folder's Servers list, by its row's `key`: it opens,
     /// as its icon on the rail does.
     GoServer,
+    ViewServerIcon,
     /// Close every open folder on the rail, as Discord's folder menu does.
     CloseFolders,
     /// A change to the notifications of the server in the row's `key`,
@@ -425,10 +426,24 @@ pub fn open_menu(app: &mut App, index: usize, at: Point) -> Task<Message> {
     let Some(message) = crate::timeline::row_message(app, index).cloned() else {
         return Task::none();
     };
+    let row = MenuRow::new;
+    // One the message logger kept offers only to go from the log.
+    if message.logged {
+        app.win.menu = Some(Menu {
+            item: Some(message.item.clone()),
+            ..Menu::new(
+                at,
+                vec![MenuRow {
+                    danger: true,
+                    ..row(MenuAct::DeleteNow, "Remove from Log", Icon::Trash)
+                }],
+            )
+        });
+        return operation::focus(NOBODY);
+    }
     if message.deleted {
         return Task::none();
     }
-    let row = MenuRow::new;
     let mut rows = Vec::new();
     let state = app.client.state();
     let writes = crate::composer::composer_look(app.ctx()).enabled;
@@ -463,6 +478,11 @@ pub fn open_menu(app: &mut App, index: usize, at: Point) -> Task<Message> {
     }
     if !message.body.is_empty() {
         rows.push(row(MenuAct::CopyText, "Copy text", Icon::Copy));
+    }
+    // What its author wrote, mentions and emoji as Discord keeps them, as
+    // Kairo offers it.
+    if !message.raw.is_empty() {
+        rows.push(row(MenuAct::CopyTextLink, "Copy Raw Text", Icon::Copy).key(message.raw.clone()));
     }
     if crate::timeline::selection::copied_selection(app).is_some() {
         rows.push(row(
@@ -820,6 +840,20 @@ fn carry_out(app: &mut App, row: &MenuRow, ticked: Option<bool>, stays: bool) ->
                 ));
             Task::batch([focus, app.sync()])
         }
+        MenuAct::ViewServerIcon => {
+            let server = app
+                .client
+                .state()
+                .servers
+                .iter()
+                .find(|server| Some(server.id.as_str()) == menu.place.as_deref());
+            let Some((name, icon)) =
+                server.and_then(|server| Some((server.name.clone(), server.icon.clone()?)))
+            else {
+                return focus;
+            };
+            app.image_event(crate::image_viewer::Event::OpenAvatar(name, icon))
+        }
         MenuAct::CloseFolders => {
             // A tree that opens one folder at a time keeps it apart from
             // the rail's open folders, as a click on a folder does.
@@ -999,6 +1033,7 @@ pub fn act(
         // A menu's own, which `carry_out` hands to `sub_act`.
         MenuAct::SearchSort
         | MenuAct::GoServer
+        | MenuAct::ViewServerIcon
         | MenuAct::CloseFolders
         | MenuAct::NotifyServer(_)
         | MenuAct::MentionsFilter

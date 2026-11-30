@@ -49,6 +49,8 @@ pub struct Ctx<'a> {
     pub tray: bool,
     /// That the GPU failed to start, until dismissed.
     pub gpu_notice: bool,
+    /// That the theme was turned off to open safely, until dismissed.
+    pub theme_notice: bool,
     /// Linking Discord's form, which the sign-in screen and Settings'
     /// Discord page show.
     pub sign_in: &'a crate::signin::SignIn,
@@ -136,6 +138,8 @@ pub enum Request {
     ThemeApplied,
     /// The window's title bar: the system's, or Yapfast's own.
     TitleBar(bool),
+    /// Discord's bar under the system's title bar, or none.
+    DiscordBar(bool),
     /// A look at the releases, telling of a newer one if `true`.
     LookForUpdates(bool),
     /// The pictures in view are asked for, as a list scrolls.
@@ -148,8 +152,7 @@ pub enum Request {
         near: Vec<String>,
         first: Vec<String>,
     },
-    /// Yapfast starts again, as Settings' Restart Yapfast does for the GPU
-    /// setting.
+    /// Kairo starts again, as Settings' Restart Kairo does for the proxy.
     Restart,
     /// An emoji picked, for where the picker was opened for.
     PlaceEmoji {
@@ -165,6 +168,9 @@ pub enum Request {
     /// The menu of the games detection has found, where the pointer was
     /// pressed, to choose one never to show.
     DetectedGamesMenu,
+    /// What the desktop says of reduced motion is read again, for
+    /// Accessibility's Sync with computer setting.
+    ReadSystemMotion,
 }
 
 /// Where the keys go.

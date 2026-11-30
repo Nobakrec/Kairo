@@ -531,12 +531,72 @@ fn compact(source: &Path, cache: Option<&Path>) -> Result<Catalog> {
     writer.flush()?;
     drop(writer);
     let file = match (output, cache) {
-        (Output::Named(file), Some(path)) => file.persist(path)?,
+        (Output::Named(file), Some(path)) => persist_over(file, path)?,
         (Output::Named(file), None) => file.into_file(),
         (Output::Unnamed(file), _) => file,
     };
     catalog.finish(file);
     Ok(catalog)
+}
+
+/// Puts the new list at `path`. The catalogue in use reads the list it
+/// learned from (`Catalog::finish`), so it holds the old file open, and
+/// Windows won't replace a file another handle has open: every refresh
+/// failed with "Access is denied" (os error 5), an hour apart, and the list
+/// never changed. Windows does let that file be renamed, as Rust opens it
+/// sharing deletion: the old list moves aside, the new takes its name, and
+/// the old goes once the old catalogue lets go of it.
+fn persist_over(file: tempfile::NamedTempFile, path: &Path) -> Result<File> {
+    let file = match file.persist(path) {
+        Ok(file) => return Ok(file),
+        Err(error) if cfg!(windows) && path.exists() => error.file,
+        Err(error) => return Err(error.into()),
+    };
+    sweep_aside(path);
+    let aside = aside_path(path);
+    std::fs::rename(path, &aside)?;
+    match file.persist(path) {
+        Ok(file) => {
+            // Pending until the old catalogue drops its handle; an earlier
+            // one left behind goes at the next refresh (`sweep_aside`).
+            let _ = std::fs::remove_file(&aside);
+            Ok(file)
+        }
+        Err(error) => {
+            let _ = std::fs::rename(&aside, path);
+            Err(error.into())
+        }
+    }
+}
+
+/// Where the old list moves aside to: beside it, named for the moment.
+fn aside_path(path: &Path) -> PathBuf {
+    let nanos = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos());
+    let name = path
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    path.with_file_name(format!("{name}.{nanos}.old"))
+}
+
+/// Removes old lists an earlier refresh set aside, whose catalogue has since
+/// let go of them. One still held stays for the next time.
+fn sweep_aside(path: &Path) {
+    let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
+        return;
+    };
+    let prefix = format!("{}.", name.to_string_lossy());
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let entry_name = entry.file_name();
+        let entry_name = entry_name.to_string_lossy();
+        if entry_name.starts_with(&prefix) && entry_name.ends_with(".old") {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 enum Output {

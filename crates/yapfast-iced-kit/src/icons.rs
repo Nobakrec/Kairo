@@ -276,6 +276,10 @@ pub enum Icon {
     Ellipsis,
     ChartBar,
     Search,
+    /// The magnifier with a plus and a minus: the picture viewer's Zoom In
+    /// and Zoom Out.
+    ZoomIn,
+    ZoomOut,
     /// Up and down arrows: a Sort menu.
     ArrowsUpDown,
     /// Two sliders: a Filter menu, as the inbox's Mentions tab has.
@@ -301,6 +305,8 @@ pub enum Icon {
     Chain,
     Eye,
     EyeOff,
+    /// Watching a stream beside those watched, as Discord's EyePlusIcon.
+    EyePlus,
     Gif,
     Sticker,
     Star,
@@ -334,6 +340,7 @@ pub enum Icon {
     NoiseBars,
     NoiseBarsOff,
     Palette,
+    Accessibility,
     Help,
     /// The window's own title bar: back and forward, minimize, restore.
     ArrowLeft,
@@ -343,6 +350,11 @@ pub enum Icon {
     Refresh,
     LogOut,
     UserPen,
+    /// A phone, a desktop screen and a globe: the devices someone is on,
+    /// as Vencord's PlatformIndicators shows them beside a name.
+    Smartphone,
+    Monitor,
+    Globe,
     Ban,
     GitHub,
     Image,
@@ -427,6 +439,7 @@ impl Icon {
             Icon::Chain => icon!("link.svg"),
             Icon::Eye => icon!("eye.svg"),
             Icon::EyeOff => icon!("eye-off.svg"),
+            Icon::EyePlus => icon!("eye-plus.svg"),
             Icon::Gif => icon!("gif.svg"),
             Icon::Sticker => icon!("sticker.svg"),
             Icon::Star => icon!("star.svg"),
@@ -446,6 +459,8 @@ impl Icon {
             Icon::Ellipsis => icon!("ellipsis.svg"),
             Icon::ChartBar => icon!("chart-bar.svg"),
             Icon::Search => icon!("search.svg"),
+            Icon::ZoomIn => icon!("zoom-in.svg"),
+            Icon::ZoomOut => icon!("zoom-out.svg"),
             Icon::ArrowsUpDown => icon!("arrows-up-down.svg"),
             Icon::FiltersHorizontal => icon!("filters-horizontal.svg"),
             Icon::ForumPost => icon!("message-square-text.svg"),
@@ -468,6 +483,15 @@ impl Icon {
             Icon::Gamepad => icon!("gamepad.svg"),
             Icon::Music => icon!("music.svg"),
             Icon::Tv => icon!("tv.svg"),
+            Icon::Smartphone => {
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M8.5 2h7A2.5 2.5 0 0 1 18 4.5v15a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 19.5v-15A2.5 2.5 0 0 1 8.5 2M8 5v12h8V5zm4 13.25a1 1 0 1 0 0 2 1 1 0 0 0 0-2"/></svg>"#
+            }
+            Icon::Monitor => {
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M4.5 3h15A2.5 2.5 0 0 1 22 5.5v9a2.5 2.5 0 0 1-2.5 2.5H14v2h3a1 1 0 1 1 0 2H7a1 1 0 1 1 0-2h3v-2H4.5A2.5 2.5 0 0 1 2 14.5v-9A2.5 2.5 0 0 1 4.5 3M4 5v10h16V5z"/></svg>"#
+            }
+            Icon::Globe => {
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.75 5.6 3.75 9S14.5 18.4 12 21M12 3c-2.5 2.6-3.75 5.6-3.75 9S9.5 18.4 12 21"/></svg>"#
+            }
             Icon::Video => icon!("video.svg"),
             Icon::Trophy => icon!("trophy.svg"),
             Icon::Logo => icon!("logo.svg"),
@@ -549,6 +573,7 @@ impl Icon {
             Icon::ScreenShareOff => icon!("screen-share-off.svg"),
             Icon::Soundboard => icon!("soundboard.svg"),
             Icon::Palette => icon!("palette.svg"),
+            Icon::Accessibility => icon!("accessibility.svg"),
             Icon::Help => icon!("help-circle.svg"),
             Icon::ArrowLeft => icon!("arrow-left.svg"),
             Icon::ArrowRight => icon!("arrow-right.svg"),

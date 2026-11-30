@@ -22,6 +22,8 @@ mod instance;
 #[cfg(feature = "desktop")]
 mod keybinds;
 #[cfg(feature = "desktop")]
+mod motion;
+#[cfg(feature = "desktop")]
 mod notify;
 #[cfg(feature = "desktop")]
 mod paste;
@@ -113,6 +115,16 @@ fn main() -> Result<()> {
     }
     #[cfg(not(all(windows, feature = "desktop")))]
     logging::init();
+    // A panic in the window — creating the renderer, loading a theme — is
+    // lost when Yapfast runs without a console, as from Explorer, so a start
+    // that dies there leaves no trace. Log it through the subscriber set
+    // above (the log file, without a console) before the default hook runs,
+    // so a silent death becomes a `panicked:` line in yapfast.log.
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        tracing::error!(target: "yapfast", "panicked: {info}");
+        default_hook(info);
+    }));
     if let Err(refused) = handed {
         tracing::warn!(
             refused,
@@ -235,7 +247,7 @@ fn help() -> String {
         "Without arguments, opens Yapfast's window and restores a saved session.\n\
          --renderer selects tiny-skia (software) or wgpu (gpu) for this start, over the setting.\n\
          If wgpu fails to start, Yapfast restarts with tiny-skia.\n\
-         --background starts in the system tray with a saved session, as starting at sign-in does.\n\
+         --background starts in the system tray with a saved session.\n\
          LINK opens a Discord server, channel, message, profile or invite link in Yapfast.\n\
          --release-discord-links gives discord:// links back to the app that had them, as uninstalling does.\n"
     } else {
@@ -457,6 +469,11 @@ fn launch(
     );
     shell.closed();
     let restart = start.restart_arguments();
+    // Returned from `main`, this would go to stderr, which a start from
+    // Explorer doesn't have: write it to the log first.
+    if let Err(error) = &ran {
+        tracing::error!(target: "yapfast", "Yapfast stopped: {error:#}");
+    }
     match ran? {
         yapfast_iced::Exit::Closed => Ok(()),
         yapfast_iced::Exit::Update => match shell.take_prepared() {

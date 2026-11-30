@@ -1,4 +1,4 @@
-//! About: the build, its updates and Yapfast's links.
+//! About: the build, its updates, its log and Kairo's links.
 
 use iced::{
     Element,
@@ -18,7 +18,10 @@ use crate::{
 /// About's links.
 pub(super) const WEBSITE: &str = "https://yapfast.com";
 
-pub(super) const GITHUB: &str = "https://github.com/yapfast/yapfast";
+pub(super) const GITHUB: &str = "https://github.com/Nobakrec/Kairo";
+
+/// Kairo's releases, every version's notes.
+pub(super) const RELEASES: &str = "https://github.com/Nobakrec/Kairo/releases";
 
 pub(super) const DISCORD: &str = "https://yapfast.com/discord-invite";
 
@@ -95,6 +98,30 @@ impl<'a> Page<'a> {
                 .description("Not available yet.")
                 .view(self.cx.look),
         );
+        parts.push(form::heading(theme, "TROUBLESHOOTING"));
+        parts.push(form::note(
+            theme,
+            "When something goes wrong, the log says what happened. Copy it into a bug report, or open the folder that holds it.",
+        ));
+        let copy_log: Element<'a, Message> = action(
+            theme,
+            if settings.log_copied {
+                "Copied"
+            } else {
+                "Copy log"
+            },
+            Kind::Plain,
+            Some(crate::app::settings(Event::CopyLog)),
+        )
+        .into();
+        let open_log: Element<'a, Message> = action(
+            theme,
+            "Open log folder",
+            Kind::Plain,
+            Some(crate::app::settings(Event::OpenLogFolder)),
+        )
+        .into();
+        parts.push(form::buttons([copy_log, open_log]));
         parts.push(form::heading(theme, "LINKS"));
         let ink = crate::theme::rgb(theme.text);
         let link = |label, icon, page| -> Element<'a, Message> {
@@ -108,9 +135,10 @@ impl<'a> Page<'a> {
             .into()
         };
         parts.push(form::buttons([
-            link("Website", Icon::Logo, WEBSITE),
-            link("GitHub", Icon::GitHub, GITHUB),
-            link("Discord", Icon::Discord, DISCORD),
+            link("Kairo on GitHub", Icon::GitHub, GITHUB),
+            link("Releases", Icon::Download, RELEASES),
+            link("Yapfast", Icon::Logo, WEBSITE),
+            link("Kairo's Discord", Icon::Discord, DISCORD),
         ]));
         form::page(parts)
     }

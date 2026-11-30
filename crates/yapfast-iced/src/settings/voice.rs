@@ -19,6 +19,7 @@ use yapfast_core::{
     noise::{Strength, Suppressor},
     picture::Feed,
     voice::Command,
+    volume::MAX_PERCENT,
 };
 
 use super::{Drop, Event as SettingsEvent, Page, Settings};
@@ -241,7 +242,7 @@ impl Settings {
                 return;
             }
             Event::Volume(input, value, done) => {
-                let value = value.min(200) as u8;
+                let value = value.min(u32::from(MAX_PERCENT)) as u16;
                 let (kept, key) = if input {
                     (&mut voice.microphone_volume, "microphone_volume")
                 } else {
@@ -388,18 +389,24 @@ impl<'a> Page<'a> {
                 form::group([
                     form::heading(theme, "MICROPHONE"),
                     device(Drop::Microphone, microphones, microphone),
-                    slider("Microphone volume", mic_volume, 200, |value| {
-                        voice_message(Event::Volume(true, value, false))
-                    })
+                    slider(
+                        "Microphone volume",
+                        mic_volume,
+                        u32::from(MAX_PERCENT),
+                        |value| voice_message(Event::Volume(true, value, false)),
+                    )
                     .on_release(voice_message(Event::Volume(true, mic_volume, true)))
                     .view(theme),
                 ]),
                 form::group([
                     form::heading(theme, "SPEAKERS"),
                     device(Drop::Speaker, speakers, speaker),
-                    slider("Speaker volume", speaker_volume, 200, |value| {
-                        voice_message(Event::Volume(false, value, false))
-                    })
+                    slider(
+                        "Speaker volume",
+                        speaker_volume,
+                        u32::from(MAX_PERCENT),
+                        |value| voice_message(Event::Volume(false, value, false)),
+                    )
                     .on_release(voice_message(Event::Volume(false, speaker_volume, true)))
                     .view(theme),
                 ]),
@@ -492,9 +499,9 @@ impl<'a> Page<'a> {
             form::note(
                 theme,
                 if push {
-                    "Yapfast sends your microphone only while you hold a key."
+                    "Kairo sends your microphone only while you hold a key."
                 } else {
-                    "Yapfast sends your voice when it hears you speak."
+                    "Kairo sends your voice when it hears you speak."
                 },
             ),
         ]));
@@ -587,20 +594,13 @@ impl<'a> Page<'a> {
                 ),
             ]));
         }
-        let state = self.cx.state;
-        let board = settings.voice.soundboard.unwrap_or_else(|| {
-            yapfast_core::volume::to_slider(state.soundboard_volume / 100.0)
-                .round()
-                .clamp(0.0, 100.0) as u32
-        });
         parts.push(form::group([
             form::heading(theme, "SOUNDBOARD VOLUME"),
-            slider("Soundboard volume", board, 100, |value| {
-                voice_message(Event::SoundboardVolume(value, false))
-            })
-            .mark(false)
-            .on_release(voice_message(Event::SoundboardVolume(board, true)))
-            .view(theme),
+            crate::call::popups::device::soundboard_slider(
+                self.cx,
+                settings.voice.soundboard,
+                |value, done| voice_message(Event::SoundboardVolume(value, done)),
+            ),
             form::note(
                 theme,
                 "How loud soundboard sounds play in Discord calls, yours and everyone else's. Discord keeps it for all your devices.",
@@ -625,7 +625,7 @@ impl<'a> Page<'a> {
                     effects,
                     Some(voice_message(Event::WindowsEffects(!effects))),
                 )
-                .description("Runs the effects Windows and your sound driver add to the microphone, such as their own noise suppression. Off, Yapfast skips them, as they can muffle your voice on top of Yapfast's. Turn it on if your microphone sounds worse without them, as some laptop microphones can.")
+                .description("Runs the effects Windows and your sound driver add to the microphone, such as their own noise suppression. Off, Kairo skips them, as they can muffle your voice on top of Kairo's. Turn it on if your microphone sounds worse without them, as some laptop microphones can.")
                 .view(self.cx.look),
             );
         }
@@ -862,9 +862,9 @@ impl<'a> Page<'a> {
             .as_ref()
             .is_some_and(|gate| gate.failed())
         {
-            "Yapfast can't read this microphone. Check that it's connected, or choose another."
+            "Kairo can't read this microphone. Check that it's connected, or choose another."
         } else {
-            "Yapfast sends your voice when it's louder than the handle, and other sounds when they're 18 dB louder still. The bar is your microphone after noise suppression and at its volume, as Yapfast hears it to decide."
+            "Kairo sends your voice when it's louder than the handle, and other sounds when they're 18 dB louder still. The bar is your microphone after noise suppression and at its volume, as Kairo hears it to decide."
         };
         form::group([
             form::heading(theme, "INPUT SENSITIVITY IN DISCORD CALLS"),
@@ -911,15 +911,15 @@ impl<'a> Page<'a> {
             match gate {
                 None => ("", ""),
                 Some(gate) if gate.failed() => (
-                    "Yapfast can't read this microphone.",
+                    "Kairo can't read this microphone.",
                     "Check that it's connected, or choose another.",
                 ),
                 Some(gate) if gate.playback_failed() => (
-                    "Yapfast can't play your voice back.",
+                    "Kairo can't play your voice back.",
                     "Check your speakers, or choose others.",
                 ),
                 Some(gate) if gate.no_input() => (
-                    "Yapfast isn't detecting any input from your mic.",
+                    "Kairo isn't detecting any input from your mic.",
                     "Please check that you've selected the right input device.",
                 ),
                 Some(_) => ("Playing back your beautiful voice", ""),
@@ -950,7 +950,7 @@ impl<'a> Page<'a> {
             form::heading(theme, "MIC TEST"),
             form::note(
                 theme,
-                "Having mic issues? Start a test and say something fun, and Yapfast plays your voice back to you, with your noise suppression and volumes. Wear headphones, or it echoes.",
+                "Having mic issues? Start a test and say something fun, and Kairo plays your voice back to you, with your noise suppression and volumes. Wear headphones, or it echoes.",
             ),
             row![
                 button,

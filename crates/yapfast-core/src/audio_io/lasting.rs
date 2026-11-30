@@ -71,11 +71,16 @@ impl<T> Lasting<T> {
         let (stream, on) = match (self.open)(self.device.as_deref()) {
             Ok(stream) => (stream, should),
             Err(error) if self.device.is_some() => {
-                tracing::warn!(
-                    error = format!("{error:#}"),
-                    stream = self.name,
-                    "using the default device"
-                );
+                let device = self.device.as_deref().unwrap_or_default();
+                if super::first_fallback(self.name, device) {
+                    tracing::warn!(
+                        error = format!("{error:#}"),
+                        stream = self.name,
+                        "using the default device"
+                    );
+                } else {
+                    tracing::debug!(stream = self.name, "using the default device again");
+                }
                 ((self.open)(None)?, (self.endpoint)(None, self.output))
             }
             Err(error) => return Err(error),

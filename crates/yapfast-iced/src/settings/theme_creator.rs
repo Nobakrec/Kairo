@@ -339,7 +339,7 @@ fn prepare_picture(generation: u64, path: PathBuf) -> Task<Message> {
         async move {
             tokio::task::spawn_blocking(move || {
                 let bytes = std::fs::read(path)
-                    .map_err(|_| "That file isn't a picture Yapfast can use".to_owned())?;
+                    .map_err(|_| "That file isn't a picture Kairo can use".to_owned())?;
                 PictureArrival::prepare(&bytes)
             })
             .await
@@ -484,7 +484,7 @@ fn based(spec: &Spec, mut derived: core::Derived) -> core::Derived {
 }
 
 fn palette_of(derived: &core::Derived) -> (&'static str, palette::Theme) {
-    let base = palette::find(derived.base).unwrap_or(&palette::BUILT_IN[0]);
+    let base = palette::find(derived.base).unwrap_or(&palette::YAP_BUILT_IN);
     let mut theme = base.theme;
     theme.dark = derived.dark;
     for (token, colour) in &derived.colours {
@@ -761,7 +761,7 @@ impl Settings {
                 custom.folder.clone(),
             )
         } else {
-            let built_in = &palette::BUILT_IN[0];
+            let built_in = &palette::YAP_BUILT_IN;
             (
                 built_in.id,
                 built_in.theme,
@@ -1471,7 +1471,7 @@ impl<'a> Page<'a> {
                 self.creator_preview(creator, width),
                 form::note(
                     theme,
-                    "Yapfast itself wears the theme while you make it, behind these settings.",
+                    "Kairo itself wears the theme while you make it, behind these settings.",
                 ),
             ];
             if let Some((note, moved)) = creator.readable() {
@@ -2073,7 +2073,7 @@ impl<'a> Page<'a> {
                 "OR FROM A PICTURE",
                 picture_controls,
                 bad.is_none().then(|| {
-                    "The picture goes behind Yapfast, and its colours become the theme's.".into()
+                    "The picture goes behind Kairo, and its colours become the theme's.".into()
                 }),
             ),
         ]
@@ -2550,7 +2550,7 @@ impl<'a> Page<'a> {
         .spacing(8);
         let corners_word = match spec.corners {
             0 => "Square",
-            50 => "Yapfast's own",
+            50 => "Kairo's own",
             100 => "Round",
             under if under < 50 => "Sharper",
             _ => "Rounder",

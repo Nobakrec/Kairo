@@ -49,6 +49,7 @@ mod control_file;
 use yapfast_iced_kit::controls;
 mod conversation;
 mod ctx;
+mod custom_sounds;
 use yapfast_iced_kit::custom_font;
 mod desktop;
 mod slot;
@@ -70,9 +71,11 @@ use yapfast_iced_kit::frames;
 mod friends;
 mod graphics;
 mod header;
+mod theme_guard;
 use yapfast_iced_kit::icons;
 mod image_viewer;
 mod info_cards;
+mod kairo;
 mod layout;
 mod link_dialogs;
 mod links;
@@ -81,6 +84,7 @@ mod bot_modal;
 mod looks;
 mod markdown;
 mod media;
+mod media_zoom;
 mod members;
 mod menus;
 mod message;
@@ -153,8 +157,8 @@ use yapfast_core::{application::Action, runtime::BackgroundRuntime};
 
 use crate::{app::App, client::Client};
 pub use desktop::{
-    Desktop, Drag, Heard, IconChoice, IconTarget, Notifier, Offered, PasteReader, PointerAt, Tell,
-    Toggled, Tray, TrayChoice, UpdateChoices, UpdateStatus, Updates, UpdatesShown,
+    Autostart, Desktop, Drag, Heard, IconChoice, IconTarget, Notifier, Offered, PasteReader,
+    PointerAt, Tell, Toggled, Tray, TrayChoice, UpdateChoices, UpdateStatus, Updates, UpdatesShown,
 };
 /// The window the desktop's parts act on, by its handles.
 pub use iced::window::Window;
@@ -173,8 +177,7 @@ pub struct Options {
     pub gpu_failure: Option<String>,
     /// Which build this is, as Settings shows it.
     pub build: settings::Build,
-    /// `--background`: start in the tray with a saved session, as starting
-    /// at sign-in does.
+    /// `--background`: start in the tray with a saved session.
     pub background: bool,
     /// `--default-theme`: this start shows the default look, keeping the
     /// theme chosen, a way back from a theme that makes the window hard to
@@ -196,8 +199,8 @@ pub enum Exit {
     Closed,
     /// An update was downloaded and checked; `main` finishes it.
     Update,
-    /// Restart Yapfast, in Settings for the GPU setting or in the tray:
-    /// `main` starts Yapfast again, which follows the setting.
+    /// Restart Kairo, in Settings for the proxy or in the tray: `main`
+    /// starts Kairo again, which takes the new setting.
     Restart,
     /// The GPU failed to start, for this reason: `main` starts Yapfast
     /// again on the CPU, which tells of it.
@@ -234,9 +237,18 @@ pub fn run(
 ) -> anyhow::Result<Exit> {
     // The renderer first: each picture is made in its format.
     let plan = graphics::plan(&root, options.renderer, options.gpu_failure);
+    // Kairo draws on the CPU only (`renderer::choose`): a GPU setting kept by
+    // an older version, or `--renderer gpu`, changes nothing, so the start
+    // neither arms the GPU's crash guard nor logs that the GPU draws.
+    let plan = graphics::Plan { gpu: false, ..plan };
     if options.default_theme {
         themes::default_this_run();
     }
+    // Guard against a theme that crashes or hangs before the window draws:
+    // if the last themed start left its marker, show the default look this
+    // run and turn the theme off; otherwise mark this themed start under way.
+    // `plan.failed` lets it blame the GPU, not the theme, when both failed.
+    let theme_reset = theme_guard::guard(&root, options.default_theme, plan.failed);
     if let Some(folder) = options.theme_dev.clone() {
         themes::develop(folder);
     }
@@ -247,8 +259,11 @@ pub fn run(
     video::install();
     frames::install();
     fonts::install(TWEMOJI);
+    let saved = layout::Layout::read(&root);
+    // The network settings before the client connects anywhere.
+    saved.network.apply_at_start();
     // The font the person chose to draw the window in, if any.
-    let own_font = layout::Layout::read(&root).prefs.ui_font_files;
+    let own_font = saved.prefs.ui_font_files;
     if !own_font.is_empty() {
         custom_font::set(&own_font);
     }
@@ -257,7 +272,7 @@ pub fn run(
         .ok();
     // It starts on the preview, a saved session, or the sign-in screen.
     let restore = !options.preview && yapfast_core::chat::can_restore(&root);
-    let mut client = Client::new(runtime, root);
+    let mut client = Client::new(runtime, root.clone());
     if options.preview {
         client.dispatch(Action::Preview);
     } else if restore {
@@ -276,6 +291,7 @@ pub fn run(
             && options.open_link.is_none(),
         link: options.open_link.filter(|_| !options.preview),
         gpu_failed: plan.failed,
+        theme_reset,
         fixed_size: test_size.is_some(),
     };
     let client = RefCell::new(Some((client, start)));
@@ -288,6 +304,11 @@ pub fn run(
         let shell = app.start_shell(start);
         (app, Task::batch([task, shell]))
     };
+    // A GPU start is under way: if it hangs or crashes before the window is
+    // up (`App::opened` clears it), the next start draws on the CPU.
+    if plan.gpu {
+        graphics::arm(&root);
+    }
     tracing::info!(
         background = options.background,
         gpu = plan.gpu,
@@ -302,6 +323,16 @@ pub fn run(
         .theme(|app: &App, _| app.theme())
         .scale_factor(App::scale_factor)
         .run();
+    // Without a console (opened from Explorer) an error returned from here
+    // is printed nowhere, so the log is the only place it can be seen.
+    match &ran {
+        Ok(()) => tracing::info!("the window loop ended"),
+        Err(error) => tracing::error!(%error, "the window loop failed"),
+    }
+    // The window returned control, so it didn't hang or crash before it: the
+    // markers go whether it drew or failed cleanly below.
+    graphics::disarm(&root);
+    theme_guard::disarm(&root);
     // What the window changed last is written before Yapfast ends.
     layout::flush_all();
     match ran {

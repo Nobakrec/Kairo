@@ -26,6 +26,9 @@ pub const PEEK_MESSAGES: usize = 6;
 /// costs at most about 9 MiB while it's open.
 pub const VIEW_WIDTH: u32 = 1920;
 pub const VIEW_HEIGHT: u32 = 1200;
+pub const VIEW_AVATAR_SIDE: u32 = 512;
+/// A larger avatar used only by the image viewer, like the marked profile effects.
+pub const VIEW_AVATAR: &str = "#avatar-view";
 
 /// What someone is doing on Discord: a game, music, a stream or a Hang
 /// status, shared as the gateway parsed it.
@@ -82,6 +85,8 @@ pub struct ChatRoom {
     pub name: String,
     pub direct: bool,
     pub voice: bool,
+    /// Maximum participants in a capped Discord voice channel.
+    pub voice_limit: Option<std::num::NonZeroU8>,
     pub encrypted: bool,
     pub members: u64,
     pub unread: u64,
@@ -340,7 +345,7 @@ impl Staged {
         let metadata = std::fs::metadata(&path)
             .ok()
             .filter(std::fs::Metadata::is_file)
-            .ok_or_else(|| format!("Yapfast could not read {name}."))?;
+            .ok_or_else(|| format!("Kairo could not read {name}."))?;
         if metadata.len() > limit {
             return Err(format!(
                 "{name} is {}; files here can be up to {}.",
@@ -562,6 +567,11 @@ pub struct ChatServer {
     pub banner: Option<String>,
     /// Verified or partnered, which its name carries a tick for.
     pub verified: bool,
+    /// When its paused invites resume, in Unix seconds ([`u64::MAX`] for
+    /// no end), for an account that may Manage Server, which its rail
+    /// tooltip tells while they're paused, as Discord's does. None for
+    /// anyone else, or invites that aren't paused.
+    pub invites_paused_until: Option<u64>,
     /// Its scheduled events that haven't ended, soonest first, which its
     /// channel list counts in an "N Events" row.
     pub events: Vec<ServerEvent>,
@@ -1259,6 +1269,9 @@ pub struct Reply {
     pub color: Option<u32>,
     /// The author's server tag, which Discord's quote shows after the name.
     pub tag: Option<ServerTag>,
+    /// When the original was sent, in seconds since the Unix epoch; zero
+    /// when unknown. Kairo's reply times show it.
+    pub sent: u64,
 }
 
 /// Who used which Discord app command a message answers, as the line
@@ -1836,6 +1849,9 @@ pub struct Attachment {
     /// A video that plays in place of its picture, which is its poster:
     /// [`Command::PlayVideo`].
     pub video: bool,
+    /// A sound file, such as an MP3 or a WAV, that plays in its card as a
+    /// video without pictures: [`Command::PlayVideo`].
+    pub audio: bool,
     /// A GIF that can be a favourite: a linked one, or an attached `.gif`.
     pub gif: Option<Gif>,
     /// Its address on the web, which Copy Link and Open Link give, and from
@@ -1873,8 +1889,14 @@ pub struct Video {
     pub item: String,
     /// Its attachment's index in the item's attachments.
     pub index: usize,
+    /// A sound file, which has no pictures: its time comes as `played_ms`
+    /// rather than with its frames.
+    pub audio: bool,
     /// Its pictures, while it plays.
     pub frames: Option<Arc<crate::frames::Frames>>,
+    /// How far a sound file has played, in milliseconds, as its worker
+    /// says a few times a second.
+    pub played_ms: Option<u64>,
     /// How long it plays, once the file says.
     pub duration_ms: Option<u64>,
     /// Its pictures' full width and height, once its file opens.
@@ -2070,6 +2092,17 @@ pub enum ButtonStyle {
     Premium,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ForwardOrigin {
+    /// The conversation the original message was sent in (its room id).
+    pub room: String,
+    /// The original message's timeline item (`d:{id}` on Discord).
+    pub item: String,
+    /// When the original message was sent, in seconds since the Unix epoch;
+    /// zero when unknown.
+    pub timestamp: u64,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ChatMessage {
     /// Stable row key across the local echo and its remote event.
@@ -2107,9 +2140,17 @@ pub struct ChatMessage {
     pub tag: Option<ServerTag>,
     /// Forwarded on Discord: its body, files and embeds are the original's.
     pub forwarded: bool,
+    /// Where a forwarded message came from, when known, so the timeline can
+    /// show its source and jump to the original.
+    pub forward_origin: Option<ForwardOrigin>,
     /// The author joined the server in the last week, which Discord marks
     /// by their name as a new member.
     pub new_member: bool,
+    /// When the author's Discord timeout ends, in Unix milliseconds, for an
+    /// account that may time them out: Moderate Members and a higher role,
+    /// as Discord's client asks before it marks their name with a clock.
+    /// None for anyone else; it may have ended since.
+    pub author_timed_out_until: Option<u64>,
     pub body: String,
     /// The body is Markdown source whose sender also sent formatting.
     pub formatted: bool,
@@ -2119,6 +2160,19 @@ pub struct ChatMessage {
     pub own: bool,
     pub edited: bool,
     pub deleted: bool,
+    /// Deleted, and kept by the message logger, which shows it in red with
+    /// what it said; see `yapfast_discord::message_log`.
+    pub logged: bool,
+    /// What it said before each edit, oldest first, as the message logger
+    /// keeps them.
+    pub edits: Vec<String>,
+    /// The author's username, where it isn't the name shown, which Kairo
+    /// shows beside it.
+    pub username: Option<String>,
+    /// What its author wrote, as Discord keeps it: Markdown with mentions
+    /// as `<@id>` and custom emoji as `<:name:id>`, which Kairo's Copy Raw
+    /// Text copies. Empty where there's none.
+    pub raw: String,
     /// From someone this account blocked: it shows collapsed until asked for.
     pub blocked: bool,
     /// From someone this account ignored: it shows collapsed until revealed.
@@ -2977,10 +3031,14 @@ pub enum DiscordCommand {
         url: String,
     },
     /// Post sticker `id` in `room` as a message of its own, as Discord's
-    /// client does; the gateway shows it.
+    /// client does, as a reply to timeline item `reply` when the composer
+    /// replies to one (`quiet_reply`: without notifying its author); the
+    /// gateway shows it.
     SendSticker {
         room: String,
         id: String,
+        reply: Option<String>,
+        quiet_reply: bool,
     },
     /// The members of a Discord role in the room's server, as far as they're known;
     /// [`Event::RoleMembers`] follows.
@@ -5576,7 +5634,7 @@ pub async fn run(
     #[cfg(not(feature = "matrix"))]
     {
         let refused = match start {
-            Start::Login { .. } => Some("This build of Yapfast has no Matrix sign-in."),
+            Start::Login { .. } => Some("This build of Kairo has no Matrix sign-in."),
             #[cfg(feature = "discord")]
             Start::Restore if discord.is_none() => Some(
                 discord_error
@@ -5584,7 +5642,7 @@ pub async fn run(
                     .unwrap_or("Link your Discord account to sign in."),
             ),
             #[cfg(not(feature = "discord"))]
-            Start::Restore => Some("This build of Yapfast has no networks."),
+            Start::Restore => Some("This build of Kairo has no networks."),
             #[allow(
                 unreachable_patterns,
                 reason = "reached in builds without one of the networks"
@@ -5604,7 +5662,7 @@ pub async fn run(
     };
     let Ok(mut voice) = voice::Controller::start_remembering(calls, Some(remembered)) else {
         let _ = events.send(Event::Error(
-            "Could not start the voice worker. Restart Yapfast and retry.".into(),
+            "Could not start the voice worker. Restart Kairo and retry.".into(),
         ));
         return;
     };
@@ -6265,9 +6323,9 @@ mod tests {
     fn reply_snippets_are_the_first_line_without_markdown() {
         assert_eq!(
             plain_snippet(
-                "Welcome to **Yapfast**, with `code` and a [link](https://matrix.org)\nsecond line"
+                "Welcome to **Kairo**, with `code` and a [link](https://matrix.org)\nsecond line"
             ),
-            "Welcome to Yapfast, with code and a link"
+            "Welcome to Kairo, with code and a link"
         );
         assert_eq!(plain_snippet("plain"), "plain");
         assert_eq!(plain_snippet(""), "");

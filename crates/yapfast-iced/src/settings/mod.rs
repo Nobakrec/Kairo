@@ -29,7 +29,7 @@ pub use theme_keys::ThemeKey;
 pub use theme_page::trial_banner;
 pub mod updates;
 
-pub use pages::{block_game, message_size, open_detected_games_menu};
+pub use pages::{block_game, message_size, open_detected_games_menu, system_motion};
 pub mod voice;
 
 use crate::widgets::scroll_view;
@@ -44,6 +44,7 @@ use crate::{
     app::Message,
     controls::{self, bar},
     ctx::{self, Ctx, Cx, Focus, Request, Screen},
+    desktop::Autostart,
     fonts::BOLD,
     form,
     pictures::Icon,
@@ -62,6 +63,14 @@ pub(crate) use font::FontEvent;
 pub fn appearance_event(event: ThemeEvent) -> Message {
     crate::app::settings(Event::Theme(event))
 }
+
+/// What a preference's change sends.
+#[cfg(test)]
+pub fn pref_message(pref: Pref) -> Message {
+    crate::app::settings(Event::Pref(pref))
+}
+#[cfg(test)]
+pub(crate) use pages::Pref;
 
 /// What a Font event sends.
 #[cfg(test)]
@@ -88,6 +97,7 @@ pub enum Section {
     Account,
     Voice,
     Messages,
+    Accessibility,
     Notifications,
     Discord,
     Sounds,
@@ -97,6 +107,7 @@ pub enum Section {
     Games,
     Keybinds,
     About,
+    Kairo,
 }
 
 impl Section {
@@ -114,6 +125,7 @@ impl Section {
             Section::Account => "My Account",
             Section::Voice => "Voice & Video",
             Section::Messages => "Messages",
+            Section::Accessibility => "Accessibility",
             Section::Notifications => "Notifications",
             Section::Discord => "Discord",
             Section::Sounds => "Sounds",
@@ -123,6 +135,7 @@ impl Section {
             Section::Games => "Game Activity",
             Section::Keybinds => "Keybinds",
             Section::About => "About",
+            Section::Kairo => "Kairo",
         }
     }
 
@@ -131,6 +144,7 @@ impl Section {
             Section::Account => Icon::User,
             Section::Voice => Icon::Mic,
             Section::Messages => Icon::MessageCircle,
+            Section::Accessibility => Icon::Accessibility,
             Section::Notifications => Icon::Bell,
             Section::Discord => Icon::Discord,
             Section::Sounds => Icon::Volume,
@@ -140,14 +154,16 @@ impl Section {
             Section::Games => Icon::Play,
             Section::Keybinds => Icon::Keyboard,
             Section::About => Icon::Help,
+            Section::Kairo => Icon::Gem,
         }
     }
 }
 
 /// The column's groups and their sections, as Discord's settings group
 /// them.
-const GROUPS: [(&str, &[Section]); 3] = [
+const GROUPS: [(&str, &[Section]); 4] = [
     ("Account", &[Section::Account]),
+    ("Kairo", &[Section::Kairo]),
     (
         "Experience",
         &[
@@ -156,6 +172,7 @@ const GROUPS: [(&str, &[Section]); 3] = [
             Section::Notifications,
             Section::Sounds,
             Section::Appearance,
+            Section::Accessibility,
         ],
     ),
     (
@@ -179,6 +196,7 @@ pub enum Drop {
     Camera,
     Entrance,
     Start,
+    ThemeImport,
     /// A keybind's action, by its row.
     Keybind(usize),
 }
@@ -189,8 +207,11 @@ pub struct Settings {
     pub section: Option<Section>,
     pub query: String,
     pub open: Option<Drop>,
+    theme_filter: appearance::ThemeFilter,
     /// The version was copied a moment ago, which the stamp and About say.
     pub copied: bool,
+    /// The log was copied a moment ago, which About's button says.
+    pub log_copied: bool,
     /// Themes' editor while it's open, and the theme as edited,
     /// which the window shows meanwhile.
     pub editor: Option<Editor>,
@@ -208,6 +229,8 @@ pub struct Settings {
     /// Voice's state while it shows: the push-to-talk key being recorded,
     /// the camera being tried, the gate's meter, the entrance sounds.
     pub voice: voice::Voice,
+    /// The source menu, file picker, and preview in Sounds.
+    sound_editor: pages::sounds::Editor,
     /// What Appearance's Font says of the files just chosen that didn't
     /// load, until the next change; none shows the standing note
     /// (`custom_font::note`).
@@ -227,7 +250,7 @@ pub struct Settings {
 /// the desktop can: none where they can't.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Platform {
-    pub autostart: Option<bool>,
+    pub autostart: Option<Autostart>,
     pub discord_links: Option<bool>,
 }
 
@@ -249,9 +272,15 @@ pub enum Event {
     Drop(Drop),
     CopyVersion,
     CopiedDone,
+    /// About's Open log folder: the data folder, which holds `yapfast.log`.
+    OpenLogFolder,
+    /// About's Copy log: the end of `yapfast.log`, to paste in a bug report.
+    CopyLog,
+    LogCopiedDone,
     EditProfile,
     /// A preference changed: see [`pages::Pref`].
     Pref(pages::Pref),
+    Sounds(pages::sounds::Event),
     /// My Account's and the Discord page's buttons.
     Account(pages::AccountEvent),
     Game(pages::GameEvent),
@@ -268,7 +297,7 @@ pub enum Event {
     /// recorded.
     Heard(keybinds::Heard),
     Keybind(keybinds::Event),
-    /// Advanced's Restart Yapfast, after the GPU setting changed.
+    /// Advanced's Restart Kairo, after the proxy changed.
     Restart,
     /// Tab, Shift+Tab, Enter or Space on Settings → Themes.
     ThemeKey(ThemeKey),
@@ -302,6 +331,9 @@ impl Settings {
         self.record = None;
         if let Some(before) = before.filter(|before| *before != section) {
             leave_new(cx, before);
+        }
+        if before == Some(Section::Sounds) && section != Section::Sounds {
+            self.sound_editor = Default::default();
         }
         if before == Some(Section::Themes) && section != Section::Themes {
             self.cancel_theme(cx);
@@ -356,10 +388,23 @@ impl Settings {
                 ]);
             }
             Event::CopiedDone => self.copied = false,
+            Event::OpenLogFolder => crate::browser::open_folder(cx.client.root()),
+            Event::CopyLog => {
+                self.log_copied = true;
+                return Task::batch([
+                    iced::clipboard::write(log_tail(cx.client.root())),
+                    crate::after(
+                        std::time::Duration::from_secs(2),
+                        crate::app::settings(Event::LogCopiedDone),
+                    ),
+                ]);
+            }
+            Event::LogCopiedDone => self.log_copied = false,
             // Settings close as the editor opens (`profile::editor::follow`).
             Event::EditProfile => cx.dispatch(Action::EditProfile),
             Event::Restart => cx.request(Request::Restart),
             Event::Pref(pref) => self.pref(pref, cx),
+            Event::Sounds(event) => return self.sound_event(event, cx),
             Event::Account(event) => self.account_event(event, cx),
             Event::Game(event) => self.game_event(event, cx),
             Event::Voice(event) => self.voice_event(event, cx),
@@ -444,13 +489,25 @@ impl Settings {
     }
 
     /// Reads what the desktop says of starting at sign-in and Discord's
-    /// links, for Advanced. A Discord build only offers the links.
-    fn read_platform_choices(&mut self, cx: &Cx<'_>) {
+    /// links, for Advanced. A Discord build only offers the links. A startup
+    /// entry that's on says whether Yapfast starts minimized, which is kept
+    /// for when it's turned on again, after Task Manager or the installer
+    /// changed it too.
+    fn read_platform_choices(&mut self, cx: &mut Cx<'_>) {
         let desktop = crate::desktop::desktop();
         self.platform = Platform {
             autostart: desktop.autostart(),
             discord_links: desktop.discord_links(cx.client.root()),
         };
+        let minimized = match self.platform.autostart {
+            Some(Autostart::Tray) => true,
+            Some(Autostart::Window) => false,
+            Some(Autostart::Off) | None => return,
+        };
+        if cx.layout.prefs.start_minimized != minimized {
+            cx.layout.prefs.start_minimized = minimized;
+            cx.keep("start_minimized", minimized);
+        }
     }
 }
 
@@ -462,6 +519,7 @@ impl Closes for Settings {
     /// and the key's recording go with its state, and linking Discord from
     /// its page stops.
     fn close(&mut self, cx: &mut Cx<'_>, why: Why) {
+        self.sound_editor = Default::default();
         // The mic test's call hears again, muted as it was.
         self.end_mic_test(cx);
         if let Some(section) = self.section {
@@ -531,6 +589,7 @@ impl<'a> Page<'a> {
             Section::Account => self.account_page(),
             Section::Voice => self.voice_page(),
             Section::Messages => self.messages_page(),
+            Section::Accessibility => self.accessibility_page(),
             Section::Notifications => self.notifications_page(),
             Section::Discord => self.discord_page(),
             Section::Sounds => self.sounds_page(),
@@ -540,6 +599,7 @@ impl<'a> Page<'a> {
             Section::Games => self.games_page(),
             Section::Keybinds => self.keybinds_page(),
             Section::About => self.about_page(),
+            Section::Kairo => self.kairo_page(),
         };
         let line = bar(theme.line, Length::Fill, 1);
         let header = column![
@@ -1017,4 +1077,38 @@ pub struct Build {
     pub summary: String,
     /// Its version, such as `0.4.1` or `0.5.0-nightly.20261107.12`.
     pub version: String,
+}
+
+/// How much of the log Copy log takes: its newest lines, as much as a bug
+/// report needs. The whole file can reach 4 MiB.
+const LOG_TAIL: u64 = 48 << 10;
+
+/// The end of `yapfast.log` in `root`, from a line's start, with the build
+/// on top so a report says which Kairo it came from. Started from a console,
+/// Kairo logs there instead, and the file may be missing or old.
+fn log_tail(root: &std::path::Path) -> String {
+    use std::io::{Read, Seek, SeekFrom};
+    let path = root.join("yapfast.log");
+    let read = std::fs::File::open(&path).and_then(|mut file| {
+        let length = file.metadata()?.len();
+        file.seek(SeekFrom::Start(length.saturating_sub(LOG_TAIL)))?;
+        // At most the tail, though the log grows as it's read.
+        let mut bytes = Vec::with_capacity(LOG_TAIL as usize);
+        file.take(LOG_TAIL).read_to_end(&mut bytes)?;
+        Ok((length > LOG_TAIL, bytes))
+    });
+    let summary = crate::build().summary;
+    match read {
+        Ok((cut, bytes)) => {
+            let text = String::from_utf8_lossy(&bytes);
+            // A cut lands mid-line: start at the next whole one.
+            let text = if cut {
+                text.split_once('\n').map_or(&*text, |(_, rest)| rest)
+            } else {
+                &text
+            };
+            format!("{summary}\n{text}")
+        }
+        Err(error) => format!("{summary}\nNo log at {}: {error}", path.display()),
+    }
 }
