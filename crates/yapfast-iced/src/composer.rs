@@ -643,6 +643,28 @@ pub fn field_menu(app: &mut App, which: Writing, edit: MenuEdit) -> Task<Message
 /// suggestions. A draft changed tells the room this account is typing (the
 /// core's).
 pub fn edited(app: &mut App, which: Writing, text: String, caret: usize) {
+    // A `:name:` just closed becomes its emoji, as in Discord's composer.
+    // The custom emoji are read only once a colon is typed.
+    let closed = text.get(..caret).is_some_and(|typed| typed.ends_with(':'));
+    let usable: Vec<_> = if closed {
+        app.client
+            .app
+            .usable_emoji()
+            .into_iter()
+            .flat_map(|set| set.emoji)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    if closed
+        && let Some((start, glyph)) = yapfast_core::emoji::typed_shortcode(&text, caret, &usable)
+    {
+        let text = format!("{}{glyph}{}", &text[..start], &text[caret..]);
+        let caret = start + glyph.len();
+        replace_text(app, which, text.clone(), caret);
+        crate::suggest::caret_moved(app, which, &text, caret);
+        return;
+    }
     keep_text(app, which, text.clone());
     // The core may have kept something else: the field shows that.
     let kept = writing(app.ctx(), which).text();

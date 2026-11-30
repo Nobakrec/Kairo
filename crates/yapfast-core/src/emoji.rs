@@ -345,6 +345,90 @@ pub fn matches(emoji: &emojis::Emoji, query: &str) -> bool {
     emoji.name().contains(query) || emoji.shortcodes().any(|code| code.contains(query))
 }
 
+/// The Unicode emoji a `:name:` stands for, as Discord's client turns one
+/// typed in the composer into the emoji itself: `:sob:` is 😭. None for a
+/// name a custom emoji in `custom` has (it goes out as that emoji), or one
+/// no emoji has.
+fn shortcode_glyph(name: &str, custom: &[CustomEmoji]) -> Option<String> {
+    let valid = name.len() >= 2
+        && name.len() <= MAX_QUERY
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'+' | b'-'));
+    if !valid
+        || custom
+            .iter()
+            .any(|emoji| emoji.text.trim_matches(':') == name)
+    {
+        return None;
+    }
+    discord_key(name, &HashMap::new())
+        .map(|(key, _)| key)
+        .filter(|key| !key.contains(':'))
+}
+
+/// Whether a `:name:` may start after `before`: at the start, or after a
+/// space or punctuation, not inside a word, a time (`10:30:45`) or a
+/// custom emoji's `<:name:id>`.
+fn starts_after(before: Option<char>) -> bool {
+    before.is_none_or(|c| !(c.is_alphanumeric() || matches!(c, ':' | '<' | '_')))
+}
+
+/// A `:name:` just typed, its closing colon at `caret`'s left: where it
+/// starts and the emoji to put there, as Discord's composer does as the
+/// colon goes in. Not in code, between backticks.
+pub fn typed_shortcode(
+    text: &str,
+    caret: usize,
+    custom: &[CustomEmoji],
+) -> Option<(usize, String)> {
+    let before = text.get(..caret)?.strip_suffix(':')?;
+    let open = before.rfind(':')?;
+    let name = &before[open + 1..];
+    let start_ok = starts_after(before[..open].chars().next_back());
+    let after_ok = text[caret..]
+        .chars()
+        .next()
+        .is_none_or(|c| !c.is_alphanumeric());
+    let in_code = before[..open].matches('`').count() % 2 == 1;
+    if !start_ok || !after_ok || in_code {
+        return None;
+    }
+    Some((open, shortcode_glyph(name, custom)?))
+}
+
+/// `text` with each `:name:` of a Unicode emoji, outside code, as the emoji
+/// itself, as Discord's client sends what it typed: other clients show
+/// `:sob:` as written. A custom emoji's name is left for
+/// [`crate::chat::wire_emoji`].
+pub fn unicode_shortcodes(text: &str, custom: &[CustomEmoji]) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut code = false;
+    let mut rest = text;
+    while let Some(next) = rest.chars().next() {
+        if next == '`' {
+            code = !code;
+        }
+        if !code
+            && next == ':'
+            && starts_after(out.chars().next_back())
+            && let Some(end) = rest[1..].find(':')
+            && rest[end + 2..]
+                .chars()
+                .next()
+                .is_none_or(|c| !c.is_alphanumeric())
+            && let Some(glyph) = shortcode_glyph(&rest[1..1 + end], custom)
+        {
+            out.push_str(&glyph);
+            rest = &rest[end + 2..];
+            continue;
+        }
+        out.push(next);
+        rest = &rest[next.len_utf8()..];
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -357,6 +441,31 @@ mod tests {
             usable,
             picture: String::new(),
         }
+    }
+
+    #[test]
+    fn a_typed_shortcode_becomes_its_emoji_as_discords_composer_does() {
+        let pog = [custom(":pog:", "5", true)];
+        let typed = |text: &str| typed_shortcode(text, text.len(), &pog);
+        assert_eq!(typed("so sad :sob:"), Some((7, "😭".into())));
+        assert_eq!(typed(":joy:"), Some((0, "😂".into())));
+        assert_eq!(typed(":+1:"), Some((0, "👍".into())));
+        assert_eq!(typed("at 10:30:"), None, "a time");
+        assert_eq!(typed(":pog:"), None, "a custom emoji's, sent as it");
+        assert_eq!(typed("`code :sob:"), None, "in code");
+        assert_eq!(typed(":nothing_by_this_name:"), None);
+        assert_eq!(typed("word:sob:"), None, "inside a word");
+        // Only where the colon was just typed.
+        assert_eq!(typed_shortcode(":sob: x", 7, &pog), None);
+    }
+
+    #[test]
+    fn a_sent_messages_shortcodes_go_as_their_emoji() {
+        let pog = [custom(":pog:", "5", true)];
+        assert_eq!(
+            unicode_shortcodes("gg :sob::joy: :pog: `:sob:` 10:30:45 <:sob:1> :nope:", &pog),
+            "gg 😭😂 :pog: `:sob:` 10:30:45 <:sob:1> :nope:"
+        );
     }
 
     #[test]

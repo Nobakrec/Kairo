@@ -230,6 +230,9 @@ impl Application {
                 .into_iter()
                 .flat_map(|set| set.emoji)
                 .collect();
+            // A `:sob:` pasted or typed without its colon turning it goes
+            // as 😭, as Discord's client sends it; custom emoji after.
+            let wired = crate::emoji::unicode_shortcodes(&wired, &usable);
             chat::wire_emoji(&wired, &usable)
         } else {
             wired

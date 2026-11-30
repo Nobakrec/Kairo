@@ -26,6 +26,9 @@ The same file ships next to Kairo's exe in the install folder.
   games, which Kairo can't run inside.
 - Fixed: with Tupperbox or PluralKit, every proxied message also showed
   its original in red as deleted. The message logger now lets those go.
+- Typing an emoji's name, like :sob:, turns it into the emoji (😭) as soon
+  as you type the closing colon, as Discord does, and one that's left as
+  text is sent as the emoji too, so everyone sees it.
 
 
 0.4.4
