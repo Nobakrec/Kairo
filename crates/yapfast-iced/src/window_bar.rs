@@ -97,7 +97,8 @@ pub enum Event {
     InboxScrolled(crate::sync::Scroll),
     CloseInbox,
     Help,
-    /// The bar pressed, the pointer moved on it, the button let go.
+    /// The bar pressed, the pointer moved anywhere while it was, the
+    /// button let go.
     Press,
     Moved(Point),
     Release,
@@ -290,6 +291,23 @@ pub struct MentionRow {
 #[derive(Default)]
 pub struct Drag {
     pub armed: Option<Option<Point>>,
+}
+
+/// While the bar is pressed, the pointer wherever it goes and the button
+/// let go wherever it is. Heard only on the bar, a quick flick up left its
+/// 32 px before moving far enough to count, and the window didn't move.
+pub fn drag_subscription(app: &App) -> Option<iced::Subscription<Message>> {
+    app.bar_drag.armed?;
+    Some(iced::event::listen_with(|event, _, _| {
+        use iced::mouse::{Button, Event as Mouse};
+        let event = match event {
+            iced::Event::Mouse(Mouse::CursorMoved { position }) => Event::Moved(position),
+            iced::Event::Mouse(Mouse::ButtonReleased(Button::Left))
+            | iced::Event::Window(iced::window::Event::Unfocused) => Event::Release,
+            _ => return None,
+        };
+        Some(Message::Bar(event))
+    }))
 }
 
 /// Alt+Left and Alt+Right, and the mouse's back and forward buttons, go
@@ -955,19 +973,15 @@ pub fn window_bar(app: &App) -> Option<Element<'_, Message>> {
             ..iced::Padding::ZERO
         });
     }
-    // The bar's ground moves the window; its buttons sit over it. Its
-    // moves are messages only once pressed: a pointer passing over it
-    // sends none.
+    // The bar's ground moves the window; its buttons sit over it. Once
+    // pressed, [`drag_subscription`] follows the pointer: a pointer passing
+    // over it sends nothing.
     let ground: Element<'_, Message> = if framed {
-        let mut ground = mouse_area(container(Space::new()).width(Length::Fill).height(HEIGHT))
+        mouse_area(container(Space::new()).width(Length::Fill).height(HEIGHT))
             .interaction(Interaction::Idle)
             .on_press(Message::Bar(Event::Press))
-            .on_release(Message::Bar(Event::Release))
-            .on_double_click(Message::Bar(Event::Maximize));
-        if app.bar_drag.armed.is_some() {
-            ground = ground.on_move(|at| Message::Bar(Event::Moved(at)));
-        }
-        ground.into()
+            .on_double_click(Message::Bar(Event::Maximize))
+            .into()
     } else {
         container(Space::new())
             .width(Length::Fill)

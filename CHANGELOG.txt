@@ -40,6 +40,8 @@ Merged from Yapfast (150 upstream changes, up to commit eb721f07):
 
 Kairo:
 - Settings: every Kairo setting is on the Kairo page.
+- Fixed: dragging the window by its top bar sometimes did nothing, when
+  the pointer left the bar before the drag started.
 - This changelog, in the repo and in the install folder.
 - Person volume sliders: upstream now goes to 400% for everyone; in Kairo
   they stay at 200% unless Volume booster is on, as before.
