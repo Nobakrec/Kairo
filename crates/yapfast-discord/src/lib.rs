@@ -35,6 +35,7 @@ pub mod member_list;
 pub mod message;
 pub mod message_log;
 pub mod mfa;
+pub mod net;
 pub mod notifications;
 pub mod oauth;
 pub mod opus;

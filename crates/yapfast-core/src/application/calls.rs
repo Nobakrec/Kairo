@@ -258,27 +258,26 @@ impl Application {
         }
     }
 
-    /// Watches `user`'s stream. Kairo watches one stream at a time: a new
-    /// one takes the place of any already watched, rather than playing
-    /// beside them, to keep memory down. (Upstream Yapfast can watch
-    /// several at once; `alongside` is ignored here.)
-    pub(super) fn watch(&mut self, user: String, _alongside: bool) -> Vec<Effect> {
-        // The streams to stop, taken now so the borrow ends before the
-        // mutable voice_command calls below.
-        let others: Vec<String> = self
-            .state
-            .voice
-            .watching
-            .iter()
-            .map(|watching| watching.user.clone())
-            .filter(|watched| *watched != user)
-            .collect();
-        let mut effects = Vec::new();
-        for other in others {
-            effects.extend(self.voice_command(voice::Command::StopWatching(other)));
-        }
-        effects.extend(self.voice_command(voice::Command::Watch(user)));
-        effects
+    /// Watches `user`'s stream as Discord's client does (`STREAM_WATCH`'s
+    /// `allowMultiple`): while none or one other is watched, in place of
+    /// it; `alongside` those watched, or while two or more are, beside
+    /// them.
+    pub(super) fn watch(&mut self, user: String, alongside: bool) -> Vec<Effect> {
+        let watching = &self.state.voice.watching;
+        let mut commands: Vec<voice::Command> = if alongside || watching.len() >= 2 {
+            Vec::new()
+        } else {
+            watching
+                .iter()
+                .filter(|watching| watching.user != user)
+                .map(|watching| voice::Command::StopWatching(watching.user.clone()))
+                .collect()
+        };
+        commands.push(voice::Command::Watch(user));
+        commands
+            .into_iter()
+            .flat_map(|command| self.voice_command(command))
+            .collect()
     }
 
     /// A call command, with the sound of muting or deafening in a call.

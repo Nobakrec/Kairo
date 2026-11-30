@@ -1,5 +1,5 @@
 //! How loud each person sounds in calls, and their stream's sound, as the
-//! gain they play at: 1.0 as they come, 0.0 silent, up to [`person_max`]. People are
+//! gain they play at: 1.0 as they come, 0.0 silent, up to [`MAX`]. People are
 //! named as their network does, by Discord user id or Matrix user id. The UI
 //! remembers the choices and sets them here; the calls' audio reads them as
 //! it plays. Its sliders show them on Discord's scale; see [`from_slider`].
@@ -17,21 +17,14 @@ use std::{
 
 use tokio::sync::watch;
 
-/// Twice as loud, as Discord allows: the microphone and the speakers.
-pub const MAX: f32 = 2.0;
+/// Highest percentage on a call volume slider.
+pub const MAX_PERCENT: u16 = 400;
 
-/// How far a person's voice and stream sliders go: 400 rather than
-/// Discord's 200, as Vencord's VolumeBooster allows, for someone too quiet
-/// even at 200. 400 plays about 8 times as loud; see [`from_slider`].
-pub const PERSON_SLIDER: u32 = 400;
+/// Maximum gain, about +18 dB at 400%.
+pub const MAX: f32 = 7.943283;
 
-/// The loudest a person's voice or stream plays: [`PERSON_SLIDER`]'s gain.
-pub fn person_max() -> f32 {
-    from_slider(PERSON_SLIDER as f32)
-}
-
-/// The gain of a slider at `value`, from 0 to 200, as Discord's volume
-/// sliders map it: below 100 on a power curve, `(value / 100)^2.8`, so 50 is
+/// The gain of a slider at `value`, extending Discord's volume curve to 400.
+/// Below 100 on a power curve, `(value / 100)^2.8`, so 50 is
 /// about -17 dB; above it 6 dB more for each 100, so 200 is about twice as
 /// loud. A linear slider made everything loud: 40 on Discord's is 0.077, not
 /// 0.4.
@@ -93,7 +86,7 @@ fn volumes(kind: Kind) -> &'static RwLock<HashMap<String, f32>> {
 
 /// Sets how loud `person` sounds; the default gain forgets the choice.
 pub fn set(kind: Kind, person: &str, volume: f32) {
-    let volume = volume.clamp(0.0, person_max());
+    let volume = volume.clamp(0.0, MAX);
     {
         let mut volumes = volumes(kind).write().unwrap();
         if (volume - kind.default_gain()).abs() < f32::EPSILON {
@@ -201,18 +194,15 @@ mod tests {
     fn remembers_each_persons_voice_and_stream() {
         let mut changes = changes();
         set(Kind::Voice, "volume-test-1", 0.5);
-        set(Kind::Stream, "volume-test-1", 3.0);
+        set(Kind::Stream, "volume-test-1", from_slider(400.0));
         assert!(changes.has_changed().unwrap());
         changes.mark_unchanged();
         assert_eq!(get(Kind::Voice, "volume-test-1"), 0.5);
-        assert_eq!(get(Kind::Stream, "volume-test-1"), 3.0, "boosted past 2");
-        set(Kind::Stream, "volume-test-1", 100.0);
         assert_eq!(
             get(Kind::Stream, "volume-test-1"),
-            person_max(),
-            "at most the top of the slider"
+            from_slider(400.0),
+            "the full stream boost is kept"
         );
-        assert!((person_max() - 7.943).abs() < 0.01, "400 is about 8 times");
         assert_eq!(
             get(Kind::Voice, "volume-test-2"),
             1.0,
@@ -280,7 +270,7 @@ mod tests {
         assert!(close(from_slider(50.0), 0.143), "about -17 dB");
         assert!(close(from_slider(40.0), 0.077));
         assert!(close(from_slider(200.0), 1.995), "6 dB louder");
-        for value in [1.0, 18.0, 40.0, 99.0, 100.0, 150.0, 200.0] {
+        for value in [1.0, 18.0, 40.0, 99.0, 100.0, 150.0, 200.0, 400.0] {
             assert!(close(to_slider(from_slider(value)), value), "{value}");
         }
         // A stream's default shows at about 54, as on Discord.

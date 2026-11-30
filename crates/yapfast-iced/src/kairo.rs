@@ -86,7 +86,7 @@ impl Kairo {
     /// How far a person's voice and stream sliders go.
     pub fn person_slider(&self) -> u32 {
         if self.volume_boost {
-            yapfast_core::volume::PERSON_SLIDER
+            u32::from(yapfast_core::volume::MAX_PERCENT)
         } else {
             200
         }

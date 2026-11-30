@@ -5,7 +5,9 @@ use iced::{
     Element, Point, Task,
     widget::{column, operation, text},
 };
-use yapfast_core::{application::MenuChoice, chat::MemberChange, voice::Command};
+use yapfast_core::{
+    application::MenuChoice, chat::MemberChange, voice::Command, volume::MAX_PERCENT,
+};
 
 use crate::call::Event;
 use crate::{
@@ -35,6 +37,7 @@ pub(in crate::call) fn person_volume(app: &mut App, stream: bool, value: u32, do
     let Some(volumes) = app.win.menu.as_mut().and_then(|menu| menu.volumes.as_mut()) else {
         return;
     };
+    let value = value.min(u32::from(MAX_PERCENT));
     if stream {
         volumes.stream = value;
     } else {

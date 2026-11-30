@@ -1,0 +1,89 @@
+Kairo changelog
+===============
+
+Kairo is a fork of Yapfast (github.com/yapfast/yapfast), a native Discord
+client, that adds Vencord-style features. Every release that goes out gets
+an entry here, newest first, written before the installer is built.
+
+The same file ships next to Kairo's exe in the install folder.
+
+
+0.4.4
+-----
+
+Merged from Yapfast (150 upstream changes, up to commit eb721f07):
+- Watch several streams at once, as Discord's client allows.
+- Streams: the preview is made at the size the window draws it, at most
+  30 fps, and pauses when its tile is off screen or the window isn't
+  focused. "Enhanced live preview quality" in Advanced lifts both limits.
+  GPU encoding gets a Higher quality preset. Watched streams nothing
+  shows stop decoding.
+- Network settings in Advanced: send packets before a call connects, and
+  use a proxy, for places that block Discord's voice.
+- Accessibility page with Scroll Speed (50% to 300%).
+- Custom sound set in Sounds: your own files for each sound and for the
+  DM call ring and ringback.
+- New themes: Void, Graphite, Lavender, One Dark/Light, Solarized,
+  Catppuccin; theme choices grouped in Appearance; a short crossfade when
+  a theme is applied.
+- Media: zoom as Discord's client has it, and avatar previews. This
+  replaces Kairo's own mouse-wheel zoom in the image viewer.
+- Chat: sound files play in their cards; forwarded messages show where
+  they came from with a jump to the original; New Unreads pill over the
+  channel list; Jump to present; quick reactions on the hover bar.
+- Calls: voice channel capacity in the sidebar; Soundboard volume in call
+  menus; calls recover after short voice failures; a DM call left alone
+  for 3 minutes is left, as Discord does.
+- Discord's bar under the system title bar can be turned off.
+- Task Manager now lists the app as "Kairo" with its version.
+- Many smaller fixes to forums, profiles, reactions and stickers.
+
+Kairo:
+- Settings: every Kairo setting is on the Kairo page.
+- This changelog, in the repo and in the install folder.
+- Person volume sliders: upstream now goes to 400% for everyone; in Kairo
+  they stay at 200% unless Volume booster is on, as before.
+
+
+0.4.3
+-----
+
+- About shows "Kairo v0.4.3 (commit)" and links to Kairo's GitHub and
+  Releases.
+- About > Troubleshooting: Open log folder, and Copy log (the end of
+  yapfast.log, ready to paste into a bug report).
+- A banner says so when the safety net turned a theme off after a crash.
+- The "Render with the GPU" switch is gone; Kairo always draws on the
+  CPU, which is what keeps it stable.
+- Fixed: the game list update failing with "Access is denied" on Windows.
+- Fixed: the log filling up with the same speaker warning.
+- Make Backup Key.cmd makes a second signing key to keep off the PC.
+- The app's visible text says Kairo instead of Yapfast.
+
+
+0.4.2
+-----
+
+- Fixed: a cold start crashing with heavy themes (such as Daydream from
+  the marketplace). The window gets an 8 MiB stack.
+- Crash guards: a theme or graphics setting that crashed the last start
+  is turned off on the next one.
+- Errors that stop the app are written to yapfast.log.
+- Look for updates installs Kairo's releases from GitHub, and a banner at
+  the top says when an update is available. 0.4.1 has to be updated by
+  hand once; from 0.4.2 on updates come by themselves.
+
+
+0.4.1
+-----
+
+First Kairo release.
+- Kairo settings page.
+- Message Logger: deleted messages stay in red, edits show what they
+  said before. Can ignore bots and tag deleted pictures and files.
+- Custom emoji and stickers you can't use are sent as links.
+- Person volume up to 400% with Volume booster.
+- Show usernames beside nicknames; reply timestamps; platform
+  indicators and member count in the member list.
+- Copy a message's raw text; profile inspector.
+- Windows installer (Make Installer.cmd) and kairo.ps1 for dev builds.

@@ -2,7 +2,8 @@
 # folder names of this computer in it, the licenses and notices the GPL and
 # Kairo's dependencies ask for, and Inno Setup's installer around them.
 # Double-click "Make Installer.cmd" to run it. The installer ends up in
-# target\dist\kairo, which opens when it's done.
+# target\dist\kairo, which opens when it's done. A version with no entry in
+# CHANGELOG.txt isn't built.
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 Set-Location $root
@@ -56,12 +57,18 @@ $exe = Join-Path $root 'target\release\yapfast.exe'
 $version = (Select-String -Path (Join-Path $root 'Cargo.toml') -Pattern '^version = "(.*)"$' |
     Select-Object -First 1).Matches[0].Groups[1].Value
 $commit = (git -C $root rev-parse --short HEAD).Trim()
+# Every release has its changes written in CHANGELOG.txt before it's built.
+if (-not (Select-String -Path (Join-Path $root 'CHANGELOG.txt') -Pattern "^$([regex]::Escape($version))$" -Quiet)) {
+    Write-Error "CHANGELOG.txt has no entry for $version. Add a '$version' heading with what changed, then build again."
+    exit 1
+}
 $dist = Join-Path $root 'target\dist\kairo'
 $package = Join-Path $dist 'package'
 if (Test-Path $package) { Remove-Item $package -Recurse -Force }
 New-Item -ItemType Directory -Path $package | Out-Null
 Copy-Item $exe (Join-Path $package 'yapfast.exe')
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $package 'LICENSE.txt')
+Copy-Item (Join-Path $root 'CHANGELOG.txt') (Join-Path $package 'CHANGELOG.txt')
 @"
 Kairo $version, built from commit $commit.
 

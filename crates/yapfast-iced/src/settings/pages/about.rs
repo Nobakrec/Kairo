@@ -138,7 +138,7 @@ impl<'a> Page<'a> {
             link("Kairo on GitHub", Icon::GitHub, GITHUB),
             link("Releases", Icon::Download, RELEASES),
             link("Yapfast", Icon::Logo, WEBSITE),
-            link("Yapfast's Discord", Icon::Discord, DISCORD),
+            link("Kairo's Discord", Icon::Discord, DISCORD),
         ]));
         form::page(parts)
     }

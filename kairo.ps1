@@ -57,6 +57,12 @@ if ($SetupOnly) { return }
 
 if ($EmojiLinks) { $env:YAPFAST_EMOJI_LINKS = 'always' }
 
+# The dev build keeps the changelog beside its exe, as an install does.
+$changelog = Join-Path $PSScriptRoot 'CHANGELOG.txt'
+$fast = Join-Path $PSScriptRoot 'target\fast'
+New-Item -ItemType Directory -Force -Path $fast | Out-Null
+Copy-Item $changelog (Join-Path $fast 'CHANGELOG.txt')
+
 if ($BuildOnly) {
     cargo build --locked --profile fast
 } else {

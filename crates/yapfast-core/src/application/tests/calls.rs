@@ -518,10 +518,11 @@ fn preview_and_voice_switching_need_no_backend_and_voice_survives_navigation() {
     assert!(!app.state.voice.active());
 }
 
-/// Kairo watches one stream at a time: a second always replaces the
-/// first, and "watch alongside" does too.
+/// As Discord's client: watching a stream while one other is watched
+/// takes its place; beside it when asked to, and once two are watched,
+/// every next one goes beside them.
 #[test]
-fn a_second_stream_replaces_the_first() {
+fn a_second_stream_replaces_the_first_unless_watched_alongside() {
     let mut app = connected();
     let watching = |users: &[&str]| -> Vec<voice::Watching> {
         users
@@ -555,10 +556,14 @@ fn a_second_stream_replaces_the_first() {
         commands(app.dispatch(watch("kim"))).as_slice(),
         [voice::Command::StopWatching(sam), voice::Command::Watch(kim)] if sam == "sam" && kim == "kim"
     ));
-    // "Watch alongside" also replaces rather than stacking.
     assert!(matches!(
         commands(app.dispatch(Action::WatchAlongside("kim".into()))).as_slice(),
-        [voice::Command::StopWatching(sam), voice::Command::Watch(kim)] if sam == "sam" && kim == "kim"
+        [voice::Command::Watch(kim)] if kim == "kim"
+    ));
+    app.state.voice.watching = watching(&["sam", "kim"]);
+    assert!(matches!(
+        commands(app.dispatch(watch("lee"))).as_slice(),
+        [voice::Command::Watch(lee)] if lee == "lee"
     ));
     app.state.voice.watching = watching(&[]);
     assert!(matches!(

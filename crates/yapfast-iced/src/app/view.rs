@@ -26,6 +26,9 @@ const ZOOM_NOTE_TOP: f32 = 12.0;
 
 impl App {
     pub fn view(&self) -> Element<'_, Message> {
+        crate::widgets::flick::set_scroll_speed(
+            f32::from(self.layout.prefs.scroll_speed()) / 100.0,
+        );
         // Whatever this returns, what it no longer shows goes at its end.
         let _viewing = self.win.pictures.view();
         if !crate::signin::workspace(self) {
@@ -664,6 +667,9 @@ impl App {
         if let Some(edges) = crate::window_bar::resize_edges(self) {
             layers = layers.push(edges);
         }
+        if let Some(fade) = self.theme_fade.view() {
+            layers = layers.push(fade);
+        }
         let frame =
             crate::widgets::CtrlWheel::new(layers, zoom_turn, yapfast_core::zoom::Wheel::reset);
         // A display change can alter the logical layout independently of
@@ -836,6 +842,7 @@ impl App {
     /// Shows the window in `theme` without keeping it, as the theme
     /// editor shows what's edited.
     pub fn show_theme(&mut self, theme: Theme) {
+        self.theme_fade = Default::default();
         self.win.icons.replace(self.themes.icons(&theme.id));
         self.themes.apply_sounds(&theme.id);
         // The CPU renderer keeps what lies under a changing layer only under art or glass (patch 32).
