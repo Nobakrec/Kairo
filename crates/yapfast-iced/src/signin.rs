@@ -621,7 +621,7 @@ fn matrix_form<'a>(cx: Ctx<'a>) -> Element<'a, Message> {
             .on_submit(Message::SignIn(Event::Login));
     }
     let mut form = column![
-        title(theme, "Sign in to Yapfast"),
+        title(theme, "Sign in to Kairo"),
         text("Use your existing Matrix account.")
             .color(theme.secondary)
             .align_x(Alignment::Center)

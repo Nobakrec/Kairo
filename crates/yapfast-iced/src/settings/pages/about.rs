@@ -122,6 +122,20 @@ impl<'a> Page<'a> {
         )
         .into();
         parts.push(form::buttons([copy_log, open_log]));
+        if crate::kairo::uninstaller().is_some() {
+            parts.push(form::heading(theme, "UNINSTALL"));
+            parts.push(form::note(
+                theme,
+                "Removes Kairo from this computer. The uninstaller asks first, and Kairo closes. Your settings and themes stay, in case you install it again.",
+            ));
+            parts.push(form::buttons([action(
+                theme,
+                "Uninstall Kairo",
+                Kind::Danger,
+                Some(crate::app::settings(Event::Uninstall)),
+            )
+            .into()]));
+        }
         parts.push(form::heading(theme, "LINKS"));
         let ink = crate::theme::rgb(theme.text);
         let link = |label, icon, page| -> Element<'a, Message> {

@@ -154,6 +154,8 @@ pub enum Request {
     },
     /// Kairo starts again, as Settings' Restart Kairo does for the proxy.
     Restart,
+    /// About's Uninstall Kairo: the uninstaller starts and Kairo quits.
+    Uninstall,
     /// An emoji picked, for where the picker was opened for.
     PlaceEmoji {
         target: crate::picker::Target,

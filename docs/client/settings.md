@@ -28,8 +28,13 @@ recording. Each change is kept at once in
   it in the image viewer.
 - Kairo (`pages/kairo.rs`, the switches in `crate::kairo`): every setting
   Kairo adds, together on one page and kept in `layout.json` under `kairo`.
-  Messages: Message Logger, Ignore bots, Tag deleted pictures and files,
-  Show reply times and Always send emoji as links. People: Show usernames,
+  Messages: Message Logger (which lets go of a message a proxy bot such
+  as Tupperbox or PluralKit took down after reposting it as a webhook, so
+  each proxied message shows once), Ignore bots, Tag deleted pictures and files,
+  Show reply times and Always send emoji as links. Server list: Read All
+  button, on by default, a short pill under the rail's home tile that marks
+  every unread server channel, thread and DM read (`Action::MarkAllRead`;
+  the acks go to Discord in batches). People: Show usernames,
   Platform indicators and Member count. Voice: Volume booster, which lets
   people's sliders reach 400% instead of 200%. A new Kairo setting goes
   here, not on the page of the same subject.
@@ -213,8 +218,12 @@ recording. Each change is kept at once in
   and a menu of the games detected now to choose one from
   (`Request::DetectedGamesMenu`, `MenuAct::BlockGame`).
 - About: the build with Copy version, the update switches, the releases
-  (Updates in [the window](window.md#the-window-and-the-desktop)), and
-  the links.
+  (Updates in [the window](window.md#the-window-and-the-desktop)),
+  Troubleshooting's Copy log and Open log folder, and the links. Installed
+  with Kairo's installer on Windows (`unins000.exe` beside the program,
+  `kairo::uninstaller`), it also has Uninstall Kairo, which starts the
+  uninstaller and quits; the uninstaller asks first and leaves the data
+  folder.
 
 A setting that came with an update has a NEW tag after its name, and its
 page's row in the list one too, until Settings leaves that page; what was

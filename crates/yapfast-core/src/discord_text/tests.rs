@@ -756,6 +756,45 @@ fn a_message_the_logger_kept_leaves_the_log_without_asking_discord() {
     assert!(open.shown.messages.keys().eq(&[1]));
 }
 
+/// A proxy bot (Tupperbox, PluralKit) reposts a message as a webhook and
+/// deletes the original: the logger lets that deletion go, whichever of
+/// the two comes first, so a proxied message shows once.
+#[test]
+fn the_logger_lets_a_proxy_bots_deletion_go() {
+    let said = |id: &str, content: &str| Message {
+        content: content.into(),
+        ..message(id, None)
+    };
+    let proxied = |id: &str, content: &str| Message {
+        author_id: "webhook".into(),
+        bot: true,
+        ..said(id, content)
+    };
+    let gone = |id: &str| Live::Deleted {
+        channel: "11".into(),
+        id: id.into(),
+    };
+    let mut open = OpenChannel::new("discord:10:11").unwrap();
+    open.loaded(Load::Latest, shown(page(1..=2)));
+    // The repost first, as Tupperbox sends it.
+    open.live(&Live::Created(said("10", "k: hello there")));
+    open.live(&Live::Created(proxied("11", "hello there")));
+    open.live(&gone("10"));
+    assert!(!open.shown.messages.contains_key(&10), "the original went");
+    assert!(open.shown.messages.contains_key(&11));
+    // The deletion first: the kept original goes once the repost comes.
+    open.live(&Live::Created(said("20", "[good morning]")));
+    open.live(&gone("20"));
+    assert!(open.shown.messages[&20].deleted);
+    open.live(&Live::Created(proxied("21", "good morning")));
+    assert!(!open.shown.messages.contains_key(&20));
+    // Anything else deleted stays, marked, as before.
+    open.live(&Live::Created(said("30", "something else")));
+    open.live(&Live::Created(proxied("31", "a bot's own reply")));
+    open.live(&gone("30"));
+    assert!(open.shown.messages[&30].deleted);
+}
+
 #[test]
 fn a_pin_marks_its_message_and_goes_to_disk() {
     let mut open = OpenChannel::new("discord:10:11").unwrap();

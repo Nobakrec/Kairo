@@ -299,6 +299,8 @@ pub enum Event {
     Keybind(keybinds::Event),
     /// Advanced's Restart Kairo, after the proxy changed.
     Restart,
+    /// About's Uninstall Kairo.
+    Uninstall,
     /// Tab, Shift+Tab, Enter or Space on Settings → Themes.
     ThemeKey(ThemeKey),
 }
@@ -403,6 +405,7 @@ impl Settings {
             // Settings close as the editor opens (`profile::editor::follow`).
             Event::EditProfile => cx.dispatch(Action::EditProfile),
             Event::Restart => cx.request(Request::Restart),
+            Event::Uninstall => cx.request(Request::Uninstall),
             Event::Pref(pref) => self.pref(pref, cx),
             Event::Sounds(event) => return self.sound_event(event, cx),
             Event::Account(event) => self.account_event(event, cx),

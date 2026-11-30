@@ -186,7 +186,16 @@ pub fn view<'a>(ctx: crate::ctx::Ctx<'a>) -> Option<Element<'a, Message>> {
     }
     let can_share = crate::call::stage::can_share(ctx);
     let sharing = voice.sharing.is_some();
-    if active && (voice.can_film || can_share || sharing || voice.soundboard.is_some()) {
+    // Kairo's Activities, for a call on Discord.
+    let activities = !ctx.state.preview
+        && voice
+            .room
+            .as_deref()
+            .and_then(crate::call::popups::activities::discord_page)
+            .is_some();
+    if active
+        && (voice.can_film || can_share || sharing || voice.soundboard.is_some() || activities)
+    {
         let mut buttons = row![].spacing(8).padding(Padding {
             left: 8.0,
             ..Padding::ZERO
@@ -258,6 +267,16 @@ pub fn view<'a>(ctx: crate::ctx::Ctx<'a>) -> Option<Element<'a, Message>> {
             buttons = buttons.push(ctx.spot(
                 gel(Icon::ScreenShare, label, sharing, message.clone()).unwrap_or_else(|| {
                     controls::dock_button(face(Icon::ScreenShare), label, sharing, theme, message)
+                }),
+            ));
+        }
+        if activities {
+            let label = "Activities";
+            let open = ctx.call.popup == Some(Popup::Activities);
+            let message = when(Message::Call(Event::Open(Popup::Activities)));
+            buttons = buttons.push(ctx.spot(
+                gel(Icon::Gamepad, label, open, message.clone()).unwrap_or_else(|| {
+                    controls::dock_button(face(Icon::Gamepad), label, open, theme, message)
                 }),
             ));
         }

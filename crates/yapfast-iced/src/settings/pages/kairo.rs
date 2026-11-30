@@ -51,6 +51,13 @@ impl<'a> Page<'a> {
                 kairo.emoji_links_always,
                 |on| Pref::Kairo(Switch::EmojiLinksAlways, on),
             ),
+            heading("SERVER LIST"),
+            self.flip(
+                "Read All button",
+                "A Read All button under the Direct Messages button marks every server and DM read at once.",
+                kairo.read_all_button,
+                |on| Pref::Kairo(Switch::ReadAllButton, on),
+            ),
             heading("PEOPLE"),
             self.flip(
                 "Show usernames",

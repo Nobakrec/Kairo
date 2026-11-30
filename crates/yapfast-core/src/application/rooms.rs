@@ -744,6 +744,31 @@ impl Application {
             .collect()
     }
 
+    /// Marks every conversation with messages to read as read: each
+    /// server's channels and threads, and the DMs. The backend sends
+    /// Discord's acks in batches (`read_acks`), so a long list costs a few
+    /// requests, not one each.
+    pub(super) fn mark_all_read(&mut self) -> Vec<Effect> {
+        let sync = self.state.sync_discord_reads;
+        let rooms: Vec<String> = self
+            .state
+            .rooms
+            .iter()
+            .filter(|room| unread(room))
+            .map(|room| room.id.clone())
+            .collect();
+        if rooms
+            .iter()
+            .any(|room| self.state.selected.as_deref() == Some(room.as_str()))
+        {
+            self.state.caught_up = true;
+        }
+        rooms
+            .into_iter()
+            .map(|room| Effect::Backend(Command::MarkRead { room, sync }))
+            .collect()
+    }
+
     /// Adds or removes one Discord reference in the account's Favorites.
     pub(super) fn favorite_channel(&self, room: String, favorite: bool) -> Vec<Effect> {
         let choice = if favorite {

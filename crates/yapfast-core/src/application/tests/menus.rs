@@ -2,6 +2,43 @@
 
 use super::*;
 
+/// Kairo's Read All marks every unread conversation read at once: the
+/// server's channels and the DMs, and nothing already read.
+#[test]
+fn read_all_marks_every_unread_conversation() {
+    let mut app = connected();
+    let mut rooms = owned(&app.state.rooms);
+    rooms.push(preview_room("standup", "standup", false, 3));
+    for room in &mut rooms {
+        match room.id.as_str() {
+            "dm" => room.mentions = 1,
+            "standup" => room.unread = 2,
+            _ => {}
+        }
+    }
+    let servers = owned(&app.state.servers);
+    app.apply(Event::Rooms(RoomIndex { rooms, servers }));
+    let mut marked: Vec<String> = app
+        .dispatch(Action::MarkAllRead)
+        .into_iter()
+        .filter_map(|effect| match effect {
+            Effect::Backend(Command::MarkRead { room, .. }) => Some(room),
+            _ => None,
+        })
+        .collect();
+    marked.sort();
+    let mut unread: Vec<String> = app
+        .state
+        .rooms
+        .iter()
+        .filter(|room| room.unread > 0 || room.mentions > 0)
+        .map(|room| room.id.clone())
+        .collect();
+    unread.sort();
+    assert!(marked.contains(&"standup".to_owned()) && marked.contains(&"dm".to_owned()));
+    assert_eq!(marked, unread, "every unread one, and only those");
+}
+
 #[test]
 fn a_folder_marks_its_servers_read() {
     let mut app = connected();

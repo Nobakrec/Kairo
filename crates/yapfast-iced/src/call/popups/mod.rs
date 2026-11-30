@@ -19,6 +19,7 @@ use crate::{
     widgets::{Anchor, Place},
 };
 
+pub mod activities;
 pub mod device;
 pub mod person;
 pub mod share;
@@ -50,7 +51,7 @@ pub(super) fn open_popup(app: &mut App, popup: Popup) -> Task<Message> {
             }
             app.call.popup = Some(popup);
         }
-        Popup::SoundboardVolume => app.call.popup = Some(popup),
+        Popup::SoundboardVolume | Popup::Activities => app.call.popup = Some(popup),
         Popup::Soundboard => {
             let pictures: Vec<String> = app
                 .client
@@ -140,6 +141,7 @@ pub fn call_popup_view<'a>(
             crate::call::popups::soundboard::soundboard(ctx),
             SOUNDBOARD_WIDTH,
         ),
+        Popup::Activities => (activities::menu(ctx), activities::WIDTH),
         // Under its signal, or above it without room.
         Popup::Link => {
             let spot = ctx.call.spot.get();
