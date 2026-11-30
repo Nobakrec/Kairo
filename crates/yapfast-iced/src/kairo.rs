@@ -25,6 +25,8 @@ pub struct Kairo {
     pub reply_timestamps: bool,
     /// People's voice and stream sliders go to 400.
     pub volume_boost: bool,
+    /// Read All under the DM home on the server rail.
+    pub read_all_button: bool,
 }
 
 impl Default for Kairo {
@@ -39,6 +41,7 @@ impl Default for Kairo {
             show_usernames: true,
             reply_timestamps: true,
             volume_boost: true,
+            read_all_button: true,
         }
     }
 }
@@ -55,6 +58,7 @@ pub enum Switch {
     ShowUsernames,
     ReplyTimestamps,
     VolumeBoost,
+    ReadAllButton,
 }
 
 impl Kairo {
@@ -78,6 +82,7 @@ impl Kairo {
             Switch::ShowUsernames => &mut self.show_usernames,
             Switch::ReplyTimestamps => &mut self.reply_timestamps,
             Switch::VolumeBoost => &mut self.volume_boost,
+            Switch::ReadAllButton => &mut self.read_all_button,
         };
         *field = on;
         self.apply();
@@ -91,6 +96,33 @@ impl Kairo {
             200
         }
     }
+}
+
+/// The uninstaller Kairo's installer leaves beside the program (Inno
+/// Setup's `unins000.exe`), for About's Uninstall Kairo. None for a build
+/// that wasn't installed with it: a dev build, a copied folder.
+pub fn uninstaller() -> Option<std::path::PathBuf> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let program = std::env::current_exe().ok()?;
+    let uninstaller = program.parent()?.join("unins000.exe");
+    uninstaller.is_file().then_some(uninstaller)
+}
+
+/// Starts the uninstaller, which asks before it removes anything and
+/// closes Kairo itself; the caller quits right after so nothing is in use.
+/// Settings, the login and themes stay in the data folder, as Discord's
+/// own uninstall keeps them.
+pub fn start_uninstaller() -> Result<(), String> {
+    let uninstaller = uninstaller().ok_or("Kairo wasn't installed with its installer.")?;
+    std::process::Command::new(&uninstaller)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(drop)
+        .map_err(|error| format!("Couldn't start the uninstaller: {error}"))
 }
 
 #[cfg(test)]

@@ -163,13 +163,13 @@ fn a_saved_account_restoring_at_start_shows_only_the_notice_until_it_fails() {
     app.sign_in.starting = true;
     let _ = app.sync();
     assert!(shows(&app, "Connecting to Discord..."));
-    assert!(!shows(&app, "Sign in to Yapfast"));
+    assert!(!shows(&app, "Sign in to Kairo"));
     let state = &mut app.client.app.state;
     state.busy = false;
     state.notice = Some("Discord said no.".into());
     let _ = app.sync();
     assert!(!app.sign_in.starting);
-    assert!(shows(&app, "Sign in to Yapfast"));
+    assert!(shows(&app, "Sign in to Kairo"));
 }
 
 #[test]
@@ -189,7 +189,7 @@ fn the_sign_in_screen_says_the_gpu_failed_until_dismissed() {
     assert!(!shows(&app, crate::graphics::NOTICE));
     app.shell.gpu_notice = true;
     assert!(shows(&app, crate::graphics::NOTICE));
-    assert!(shows(&app, "Sign in to Yapfast"), "over the card");
+    assert!(shows(&app, "Sign in to Kairo"), "over the card");
     interact(&mut app, |ui| {
         ui.click("Dismiss").expect("Dismiss");
     });

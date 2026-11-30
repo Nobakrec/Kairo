@@ -8,6 +8,20 @@ an entry here, newest first, written before the installer is built.
 The same file ships next to Kairo's exe in the install folder.
 
 
+0.4.5
+-----
+
+- Read All: a button under Direct Messages on the server list marks every
+  server and DM read at once. Settings > Kairo > Server list can hide it.
+- Uninstall Kairo in Settings > About, for copies installed with the
+  installer. The uninstaller asks first; your settings and themes stay.
+- Windows notifications say Kairo instead of Yapfast, and so do the
+  messages about font files.
+- Kairo no longer trusts a nightly signing key, since it makes no
+  nightlies.
+- Fixed tests that still expected Yapfast's names.
+
+
 0.4.4
 -----
 

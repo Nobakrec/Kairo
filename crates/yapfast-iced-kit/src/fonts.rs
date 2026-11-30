@@ -880,7 +880,7 @@ pub enum ThemeFontError {
 impl std::fmt::Display for ThemeFontError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(match self {
-            Self::NotAFont => "isn't a font Yapfast can draw with",
+            Self::NotAFont => "isn't a font Kairo can draw with",
             Self::Unnamed => "has no family name to draw it by",
         })
     }

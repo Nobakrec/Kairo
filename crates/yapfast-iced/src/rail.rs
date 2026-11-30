@@ -1,5 +1,6 @@
 //! The server rail down the window's left, with its Discord look: the DM
-//! home (the app's logo), a line, the DMs with unread messages, then each
+//! home (the app's logo), Kairo's Read All (Settings → Kairo), a line, the
+//! DMs with unread messages, then each
 //! server and folder, then the tile that adds a server. Each
 //! tile has its pill at the rail's edge (tall while open, half under the
 //! pointer, a dot while unread), its mentions in a red badge, a speaker
@@ -138,6 +139,10 @@ const ABOVE: f32 = (GAP + INSERTION_LINE) / 2.0;
 /// Room below the tile for its badge.
 const BELOW: f32 = 4.0;
 const LIST_TOP: f32 = TILE + 2.0 * GAP + 1.0;
+
+/// Kairo's Read All under the home tile, as Vencord's
+/// ReadAllNotificationsButton: a short pill, the gap below it its own.
+const READ_ALL: f32 = 20.0;
 const DROP_EDGE: f32 = 6.0;
 /// How opaque the dragged tile's face is.
 const DRAGGED: f32 = 0.5;
@@ -176,6 +181,8 @@ pub enum Event {
     /// A middle click on a server or a folder marks it all read, as its
     /// menu's Mark as read does.
     MarkRead(String),
+    /// Kairo's Read All: every server and DM read.
+    ReadAll,
 }
 
 /// The DM home's marks.
@@ -872,6 +879,9 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
             app.client
                 .dispatch(Action::Navigate(Navigation::DirectMessages));
         }
+        Event::ReadAll => {
+            app.client.dispatch(Action::MarkAllRead);
+        }
         Event::Server(id) => {
             app.client.dispatch(Action::Navigate(if id == "@favorites" {
                 Navigation::Favorites
@@ -927,8 +937,54 @@ impl<'a> View<'a> {
 
     fn destination(self) -> Option<Destination<'a>> {
         self.can_drag()
-            .then(|| self.s.destination(self.cx.above))
+            .then(|| self.s.destination(self.cx.above + self.read_all_height()))
             .flatten()
+    }
+
+    /// Whether Kairo's Read All shows under the home tile.
+    fn read_all(self) -> bool {
+        self.cx.layout.kairo.read_all_button
+    }
+
+    /// How far Read All pushes the list down: its pill and the gap below.
+    fn read_all_height(self) -> f32 {
+        if self.read_all() { READ_ALL + GAP } else { 0.0 }
+    }
+
+    /// Kairo's Read All, as Vencord's: a short pill in the rail's width
+    /// under the home tile, the accent under the pointer.
+    fn read_all_tile(self) -> Element<'a, Message> {
+        let theme = self.cx.look.theme;
+        let (rest, lit) = (theme.raised, theme.accent);
+        let (ink, lit_ink) = (theme.muted, theme.on_accent);
+        let label = |colour| {
+            text("Read All")
+                .size(11)
+                .font(crate::fonts::SEMIBOLD)
+                .color(colour)
+        };
+        let face = iced::widget::button(
+            container(label(ink))
+                .center_x(Length::Fill)
+                .center_y(READ_ALL),
+        )
+        .padding(0)
+        .width(TILE + 8.0)
+        .height(READ_ALL)
+        .on_press(Message::Rail(Event::ReadAll))
+        .style(move |_, status| {
+            let lights = controls::lights(status);
+            iced::widget::button::Style {
+                background: Some(if lights { lit } else { rest }.into()),
+                text_color: if lights { lit_ink } else { ink },
+                border: iced::Border {
+                    radius: 8.0.into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }
+        });
+        container(face).center_x(self.rail_width()).into()
     }
 
     fn tiles(self) -> Option<&'a RailTiles> {
@@ -1132,20 +1188,24 @@ impl<'a> View<'a> {
                         .height(1)
                         .into(),
                 };
-                column![
+                let mut items = column![
                     container(self.home_tile())
                         .center_y(tiles.height + 2.0 * tiles.pad + self.label_height()),
-                    divider,
-                    list
                 ]
                 .spacing(0)
-                .width(rail_width)
+                .width(rail_width);
+                if self.read_all() {
+                    items = items.push(self.read_all_tile());
+                }
+                items.push(divider).push(list)
             }
             None => {
                 let line = container(bar(theme.outline, 32, 1)).center_x(rail_width);
-                column![self.home_tile(), line, list]
-                    .spacing(GAP)
-                    .width(rail_width)
+                let mut items = column![self.home_tile()].spacing(GAP).width(rail_width);
+                if self.read_all() {
+                    items = items.push(self.read_all_tile());
+                }
+                items.push(line).push(list)
             }
         };
         // As Slint: a theme's art at the rail's foot (a power light). The

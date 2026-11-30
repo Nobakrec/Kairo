@@ -261,7 +261,8 @@ kinds of key sign, and the app takes each only for its own releases:
   behind a password, and never on GitHub. `stable-backup.pub` is a second key,
   kept offline apart from the first, for when that one is lost or has to be
   retired: without it, installs would have to be updated by hand.
-- **Nightly**, `nightly.pub`, for nightlies only. Its secret key, without a
+- **Nightly**, `nightly.pub`, for Yapfast's nightlies only; Kairo makes
+  none, and its builds trust no nightly key (`signature::KEYS`). Its secret key, without a
   password, is the `NIGHTLY_SIGNING_KEY` secret of the repository's `nightly`
   environment, which only runs from `main` may use. Whoever gets it can sign
   nightlies, which reach only the people who turned nightlies on.

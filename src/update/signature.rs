@@ -28,14 +28,15 @@ pub struct Keys {
 }
 
 /// The keys built in. The stable list has the key in use and a backup kept
-/// apart from it, for when the first is lost.
+/// apart from it, for when the first is lost. Kairo makes no nightlies, so
+/// no key signs one and a nightly is never installed.
 #[cfg(not(test))]
 pub const KEYS: Keys = Keys {
     stable: &[
         include_str!("../../packaging/keys/stable.pub"),
         include_str!("../../packaging/keys/stable-backup.pub"),
     ],
-    nightly: &[include_str!("../../packaging/keys/nightly.pub")],
+    nightly: &[],
 };
 
 /// The tests' own keys, which `testdata/sign` signs with.
@@ -134,18 +135,18 @@ mod tests {
         assert!(verify(&KEYS, SUMS, "", &release("v0.4.1")).is_err());
     }
 
-    /// The keys a release build carries, which the tests above don't use.
+    /// The keys a release build carries, which the tests above don't use:
+    /// the key in use and its backup, two different keys.
     #[test]
-    fn the_built_in_keys_are_keys_and_the_kinds_share_none() {
+    fn the_built_in_keys_are_keys_and_the_backup_is_another() {
         let built_in = [
             include_str!("../../packaging/keys/stable.pub"),
             include_str!("../../packaging/keys/stable-backup.pub"),
-            include_str!("../../packaging/keys/nightly.pub"),
         ];
         let keys: Vec<PublicKey> = built_in
             .iter()
             .map(|key| PublicKey::decode(key).expect("a minisign public key"))
             .collect();
-        assert!(keys[0] != keys[1] && keys[1] != keys[2] && keys[0] != keys[2]);
+        assert!(keys[0] != keys[1]);
     }
 }
