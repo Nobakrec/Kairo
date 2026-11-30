@@ -65,6 +65,14 @@ The call's views and what they do are in `call/`.
   as it's drawn, and the noise suppression kind. Right-clicking deafen
   opens the output menu, as Discord's does, and right-clicking the
   soundboard button opens Discord's Soundboard volume slider on its own.
+- Kairo's Activities (`call/popups/activities.rs`), the game button in
+  the dock beside Go Live while in a Discord call. Kairo has no browser
+  inside to run Discord's Activities in, so the menu offers what works
+  without one: each game with a website of its own that hosts a room for
+  a link (Gartic Phone), opened in the browser while the call stays here;
+  and Open this call in Discord, which leaves the call and opens its
+  channel on discord.com (not `discord://`, which Kairo may answer), where
+  any Activity can be started or joined.
 - Go Live's menu (`call/popups/share.rs`) lists what to share: screen and
   window previews two to a row, the system dialog where supported and the
   available cameras, which scroll past two rows of previews. The preview

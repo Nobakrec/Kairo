@@ -694,6 +694,9 @@ impl OpenChannel {
                 && message.channel_id == self.channel
             {
                 self.insert_latest(message.clone());
+                if let Some(latest) = &mut self.latest {
+                    forget_proxied(&mut latest.messages, message);
+                }
             } else if let Some(latest) = &mut self.latest {
                 self.dirty |= change(&mut latest.messages, &self.channel, event).is_some();
             }
@@ -722,6 +725,9 @@ impl OpenChannel {
                     return false;
                 }
                 self.insert(message.clone());
+                if let Some(order) = forget_proxied(&mut self.shown.messages, message) {
+                    self.rendered.remove(&order);
+                }
                 true
             }
             // Rendered with what Names has, which publishing checks.
@@ -2170,6 +2176,55 @@ const SPOILER: &str = "SPOILER_";
 
 /// Applies an edit, a deletion or a reaction in `channel` to the messages
 /// it changes; the snowflake of the one it changed, if any.
+/// How soon after a message a proxy bot reposts it: Tupperbox and PluralKit
+/// take a second or two, more when Discord is slow.
+const PROXY_WITHIN_MS: u64 = 15_000;
+
+/// Whether `proxy` is `original` posted again by a proxy bot (Tupperbox,
+/// PluralKit), which then deletes the original: a bot's or webhook's
+/// message just after it, whose text is the original's without the proxy
+/// tags, or with the same files when it has no text. The message logger
+/// lets such a deletion go, or every proxied message would show twice.
+fn proxies(original: &Message, proxy: &Message) -> bool {
+    // A snowflake's time, in milliseconds since Discord's epoch.
+    let at = |message: &Message| message.order() >> 22;
+    let (text, said) = (proxy.content.trim(), original.content.trim());
+    let same_text = if text.is_empty() {
+        said.len() <= 64
+    } else {
+        // The tags around it: a short prefix or suffix, or brackets.
+        said.contains(text) && said.len() - text.len() <= 64
+    };
+    let same_files = original.attachments.len() == proxy.attachments.len();
+    proxy.bot
+        && !original.bot
+        && original.channel_id == proxy.channel_id
+        && at(proxy) >= at(original)
+        && at(proxy) - at(original) <= PROXY_WITHIN_MS
+        && same_text
+        && same_files
+        && (!text.is_empty() || !proxy.attachments.is_empty())
+}
+
+/// A message the logger kept, marked deleted, that the newly arrived
+/// `proxy` reposts: it goes, as it would have had the repost come first.
+/// Returns its order, if one went.
+fn forget_proxied(messages: &mut BTreeMap<u64, Message>, proxy: &Message) -> Option<u64> {
+    if !proxy.bot {
+        return None;
+    }
+    let order = messages
+        .range(..proxy.order())
+        .rev()
+        .take_while(|(_, original)| {
+            (proxy.order() >> 22).saturating_sub(original.order() >> 22) <= PROXY_WITHIN_MS
+        })
+        .find(|(_, original)| original.deleted && proxies(original, proxy))
+        .map(|(order, _)| *order)?;
+    messages.remove(&order);
+    Some(order)
+}
+
 fn change(messages: &mut BTreeMap<u64, Message>, channel: &str, event: &Live) -> Option<u64> {
     match event {
         Live::Updated(message) if message.channel_id == channel => {
@@ -2227,10 +2282,14 @@ fn change(messages: &mut BTreeMap<u64, Message>, channel: &str, event: &Live) ->
         } if id == channel => {
             let order = message.parse().unwrap_or_default();
             // The message logger keeps it, marked deleted, unless this
-            // account deleted it.
+            // account deleted it, or a proxy bot (Tupperbox, PluralKit)
+            // took it down after posting it again as a webhook.
             if yapfast_discord::message_log::keeps(message)
                 && messages.get(&order).is_some_and(|known| {
                     !(known.bot && yapfast_discord::message_log::ignores_bots())
+                        && !messages
+                            .range(order + 1..)
+                            .any(|(_, later)| proxies(known, later))
                 })
             {
                 let known = messages.get_mut(&order)?;

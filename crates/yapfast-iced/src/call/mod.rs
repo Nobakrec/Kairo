@@ -130,6 +130,8 @@ pub enum Popup {
     SoundboardVolume,
     /// The connection's details, from the signal.
     Link,
+    /// Kairo's Activities: games in the browser, or the call in Discord.
+    Activities,
 }
 
 /// What's done to the call, or in it.
@@ -208,6 +210,11 @@ pub enum Event {
     Start(bool),
     /// Switching calls confirmed, or not.
     Switch(bool),
+    /// From Activities: a game's website opened, by its address.
+    PlayInBrowser(&'static str),
+    /// From Activities: the call left here and opened in Discord, whose
+    /// Activities Kairo can't run.
+    PlayInDiscord,
     /// The corner picture pressed, its grip's or elsewhere; the pointer
     /// moved to here in the window while it's held, and let go.
     Grab,
@@ -296,6 +303,26 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
             return Task::none();
         }
         Event::Open(popup) => return crate::call::popups::open_popup(app, popup),
+        Event::PlayInBrowser(page) => {
+            crate::call::popups::close_popup(app);
+            crate::browser::open(page);
+            return Task::none();
+        }
+        Event::PlayInDiscord => {
+            // Discord takes one voice connection an account, so the call
+            // goes here before it's joined there.
+            let page = voice
+                .room
+                .as_deref()
+                .and_then(crate::call::popups::activities::discord_page);
+            crate::call::popups::close_popup(app);
+            let Some(page) = page else {
+                return Task::none();
+            };
+            app.client.dispatch(Action::Voice(Command::Leave));
+            crate::browser::open(&page);
+            return app.sync();
+        }
         Event::Close => {
             crate::call::popups::close_popup(app);
             return Task::none();

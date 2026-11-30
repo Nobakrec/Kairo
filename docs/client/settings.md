@@ -28,7 +28,9 @@ recording. Each change is kept at once in
   it in the image viewer.
 - Kairo (`pages/kairo.rs`, the switches in `crate::kairo`): every setting
   Kairo adds, together on one page and kept in `layout.json` under `kairo`.
-  Messages: Message Logger, Ignore bots, Tag deleted pictures and files,
+  Messages: Message Logger (which lets go of a message a proxy bot such
+  as Tupperbox or PluralKit took down after reposting it as a webhook, so
+  each proxied message shows once), Ignore bots, Tag deleted pictures and files,
   Show reply times and Always send emoji as links. Server list: Read All
   button, on by default, a short pill under the rail's home tile that marks
   every unread server channel, thread and DM read (`Action::MarkAllRead`;

@@ -20,6 +20,12 @@ The same file ships next to Kairo's exe in the install folder.
 - Kairo no longer trusts a nightly signing key, since it makes no
   nightlies.
 - Fixed tests that still expected Yapfast's names.
+- Activities: a game button beside Go Live in a call. Gartic Phone opens
+  in your browser to host a room and share its link while you stay in the
+  call; "Open this call in Discord" moves you to Discord for its other
+  games, which Kairo can't run inside.
+- Fixed: with Tupperbox or PluralKit, every proxied message also showed
+  its original in red as deleted. The message logger now lets those go.
 
 
 0.4.4
