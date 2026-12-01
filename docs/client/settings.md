@@ -148,7 +148,11 @@ recording. Each change is kept at once in
   Visual Density, Color & Contrast, Always underline links, its separate
   GIF, emoji and sticker switches and Minimum notification duration aren't
   there; its Display Name Styles is Appearance's Show name styles.
-- Notifications, Sounds and Advanced. Sounds has the sound set (which
+- Notifications, Sounds and Advanced. Notifications ends with Kairo's
+  Sound group: Notification sound (on unless turned off; off silences the
+  message and mention sounds, not calls) and, while on, the sound set and
+  the message's and mention's rows from Sounds, with their menus and play
+  buttons. Sounds has the sound set (which
   plays a sound when chosen), Event volume, each sound's own volume with
   its play button, and Custom sound set, off until turned on. With it on,
   the incoming and outgoing DM call tones and each sound get a menu:

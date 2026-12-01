@@ -71,6 +71,9 @@ pub enum Event {
     Menu(String),
     Accept(String),
     Remove(String),
+    /// Kairo's View Profile on a request: their full profile, as Discord's
+    /// client opens it from the request.
+    Profile(String),
     /// A message request's conversation.
     Open(String),
     Spam,
@@ -131,6 +134,9 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
             );
         }
         Event::Accept(user) => app.client.dispatch(Action::Befriend(user)),
+        Event::Profile(user) => app
+            .client
+            .dispatch(Action::ShowProfile { user, large: true }),
         Event::Remove(user) => app.client.dispatch(Action::RemoveFriendRequest(user)),
         Event::Open(room) => {
             return app.update(Message::Side(crate::sidebar::Event::Select(room)));

@@ -249,6 +249,21 @@ pub(super) fn request_item<'a>(
     words = words.padding([2, 0]);
     let mut top = row![words].spacing(8).align_y(Alignment::Center);
     let id = request.id.to_owned();
+    // Kairo: who they are before saying yes, as Discord's client lets you.
+    // A group's message request has no one profile.
+    if request.group_icon.is_none() {
+        let user = ctx.look.icon(Icon::User, 16, rgb(theme.text));
+        top = top.push(
+            action(
+                theme,
+                "View Profile",
+                Kind::Plain,
+                Some(Message::Friends(Event::Profile(id.clone()))),
+            )
+            .icon(user)
+            .small(),
+        );
+    }
     if request.friend == Some(true) {
         let check = ctx.look.icon(Icon::Check, 16, rgb(theme.on_accent));
         top = top.push(

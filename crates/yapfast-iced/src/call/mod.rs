@@ -652,6 +652,10 @@ pub(crate) fn play(app: &App, sound: Sound) {
     if voice.active() && voice.deafened && !matches!(sound, Sound::Deafen | Sound::Undeafen) {
         return;
     }
+    // Kairo's Notifications → Notification sound.
+    if matches!(sound, Sound::Message | Sound::Mention) && !app.layout.kairo.notification_sound {
+        return;
+    }
     app.layout.voice.play_sound(sound, voice.speaker.as_deref());
 }
 

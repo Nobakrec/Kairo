@@ -1,13 +1,18 @@
 //! Notifications: desktop notifications, what they show, and on Windows
-//! the taskbar's flash.
+//! the taskbar's flash; then Kairo's sound for them, on or off, the sound
+//! set, and each one's own file (the Sounds page's rows).
 
-use iced::Element;
+use iced::{Element, widget::text};
+use yapfast_core::{sounds::Sound, themes::media::SoundSlot};
 
+use super::sounds::{self, SOUND_SETS};
 use super::{Pref, pref};
 use crate::settings::Page;
 use crate::{
     app::Message,
+    controls::{Kind, action},
     form::{self, switch},
+    kairo::Switch,
 };
 
 impl<'a> Page<'a> {
@@ -53,6 +58,67 @@ impl<'a> Page<'a> {
                 Pref::FlashTaskbar,
             ));
         }
+        parts.push(self.notification_sounds());
         form::page(parts)
+    }
+
+    /// Kairo's sound for notifications: on or off, the set it's from, and
+    /// the message's and mention's own files.
+    fn notification_sounds(self) -> Element<'a, Message> {
+        let theme = self.cx.look.theme;
+        let voice = &self.cx.layout.voice;
+        let sound_on = self.cx.layout.kairo.notification_sound;
+        let mut group = vec![
+            form::heading(theme, "SOUND"),
+            switch(
+                "Notification sound",
+                sound_on,
+                Some(pref(Pref::Kairo(Switch::NotificationSound, !sound_on))),
+            )
+            .description("A sound for new messages and mentions, as notifications come. Off is silent; call and voice sounds are on the Sounds page.")
+            .view(self.cx.look),
+        ];
+        if sound_on {
+            let set = yapfast_core::sounds::SoundSet::ALL
+                .iter()
+                .position(|set| *set == voice.sound_set)
+                .unwrap_or(0);
+            group.push(text("Sound").size(14).color(theme.text).into());
+            group.push(crate::controls::choices_within(
+                theme,
+                &SOUND_SETS,
+                set,
+                520.0,
+                |index| pref(Pref::SoundSet(index)),
+            ));
+            for (sound, name) in [(Sound::Message, "A message"), (Sound::Mention, "A mention")] {
+                group.push(self.sound_row(
+                    SoundSlot::of_sound(sound),
+                    text(name).size(14).color(theme.text).into(),
+                ));
+            }
+            if voice.uses_custom_sounds() {
+                group.push(form::note(
+                    theme,
+                    "Choose Custom in a sound's menu to use your own file: WAV, Ogg, Opus or MP3, up to 1 MiB and 4 seconds.",
+                ));
+            } else {
+                group.push(form::note(
+                    theme,
+                    "The sound set changes every sound. To use a file of your own for these, turn on your own sounds.",
+                ));
+                group.push(
+                    action(
+                        theme,
+                        "Use my own sound files",
+                        Kind::Plain,
+                        Some(sounds::message(sounds::Event::Enable(true))),
+                    )
+                    .small()
+                    .into(),
+                );
+            }
+        }
+        form::group(group)
     }
 }

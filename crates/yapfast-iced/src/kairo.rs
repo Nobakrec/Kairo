@@ -35,6 +35,8 @@ pub struct Kairo {
     /// Kairo's badge: the invisible mark on this account's About Me, so
     /// other Kairo users see a Kairo badge on its profile. Off until chosen.
     pub badge: bool,
+    /// Notifications' sound for new messages and mentions.
+    pub notification_sound: bool,
 }
 
 impl Default for Kairo {
@@ -53,6 +55,7 @@ impl Default for Kairo {
             connection_icons: true,
             readable_names: true,
             badge: false,
+            notification_sound: true,
         }
     }
 }
@@ -73,6 +76,7 @@ pub enum Switch {
     ConnectionIcons,
     ReadableNames,
     Badge,
+    NotificationSound,
 }
 
 impl Kairo {
@@ -100,6 +104,7 @@ impl Kairo {
             Switch::ConnectionIcons => &mut self.connection_icons,
             Switch::ReadableNames => &mut self.readable_names,
             Switch::Badge => &mut self.badge,
+            Switch::NotificationSound => &mut self.notification_sound,
         };
         *field = on;
         self.apply();

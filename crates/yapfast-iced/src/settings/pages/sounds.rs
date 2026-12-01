@@ -67,7 +67,7 @@ pub enum Event {
     Remove(SoundSlot),
 }
 
-fn message(event: Event) -> Message {
+pub(super) fn message(event: Event) -> Message {
     crate::app::settings(SettingsEvent::Sounds(event))
 }
 
@@ -279,7 +279,11 @@ impl<'a> Page<'a> {
         form::page(parts)
     }
 
-    fn sound_row(&self, slot: SoundSlot, label: Element<'a, Message>) -> Element<'a, Message> {
+    pub(super) fn sound_row(
+        &self,
+        slot: SoundSlot,
+        label: Element<'a, Message>,
+    ) -> Element<'a, Message> {
         let look = self.cx.look;
         let voice = &self.cx.layout.voice;
         let files = &self.s.sound_editor;
