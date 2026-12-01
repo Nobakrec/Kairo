@@ -71,7 +71,12 @@ pub const GAP: f32 = 12.0;
 /// for its own; its fade (an offline member's) kept.
 pub(crate) fn readable_name_colour(own: Color, theme: &crate::theme::Theme) -> Color {
     let ground = theme.package_colour("chat").unwrap_or(theme.chat);
-    let shown = unpack(readable(pack(color_rgb(own)), pack(color_rgb(ground)), 4.5));
+    let shown = unpack(readable_within(
+        pack(color_rgb(own)),
+        pack(color_rgb(ground)),
+        4.5,
+        20,
+    ));
     Color {
         r: (shown.0 / 255.0) as f32,
         g: (shown.1 / 255.0) as f32,
@@ -199,10 +204,16 @@ fn contrast(a: Rgb, b: Rgb) -> f64 {
 }
 
 fn readable(colour: u32, ground: u32, ratio: f64) -> u32 {
+    readable_within(colour, ground, ratio, 10)
+}
+
+/// `readable`, taking up to `steps` lightness steps of 5%: Kairo's
+/// readable names take as many as a very pale colour on white needs.
+fn readable_within(colour: u32, ground: u32, ratio: f64, steps: usize) -> u32 {
     let ground = unpack(ground);
     let lighter = luminance(ground) <= 0.5;
     let mut colour = unpack(colour);
-    for _ in 0..10 {
+    for _ in 0..steps {
         if contrast(colour, ground) >= ratio {
             break;
         }
