@@ -1074,6 +1074,7 @@ impl<'a> Page<'a> {
             .view(self.cx.look),
             self.desktop_icons(),
             self.title_bar_switch(),
+            self.see_through_section(),
             column![
                 form::heading(theme, "PROFILES"),
                 profile(
@@ -1549,8 +1550,9 @@ impl<'a> Page<'a> {
     }
 
     /// Appearance's "Use the system title bar", where Yapfast can draw its
-    /// own: the desktop's way until it's chosen. Under the desktop's,
-    /// "Show Discord's bar under it".
+    /// own: the desktop's way until it's chosen; then "Show Discord's bar
+    /// under it" under the desktop's, or "Show Discord's bar in it" in
+    /// Yapfast's own.
     pub(super) fn title_bar_switch(self) -> Element<'a, Message> {
         if !crate::window_bar::offered() {
             return Space::new().into();
@@ -1565,24 +1567,182 @@ impl<'a> Page<'a> {
         )
         .description("Your desktop draws the window's title bar and buttons, as on its other windows. Off, Kairo draws its own.")
         .view(self.cx.look);
-        if !system {
-            return title_bar;
-        }
-        // Under the desktop's bar, Discord's own may go, for the room it
-        // takes or the two bars it makes.
+        // Discord's own bar may go in either, for the room it takes or the
+        // two bars it makes; its Inbox and Help move to the channel's
+        // header.
         let discord_bar = self.cx.layout.discord_bar.unwrap_or(true);
+        let (label, off) = if system {
+            (
+                "Show Discord's bar under it",
+                "Off, the desktop's title bar alone, and the Inbox and Help in the channel's header.",
+            )
+        } else {
+            (
+                "Show Discord's bar in it",
+                "Off, a slim bar keeps only the window's buttons, and the Inbox and Help go to the channel's header.",
+            )
+        };
         let under = switch(
-            "Show Discord's bar under it",
+            label,
             discord_bar,
             Some(crate::app::settings(SettingsEvent::Pref(
                 super::pages::Pref::DiscordBar(!discord_bar),
             ))),
         )
-        .description("Back and Forward, where you are, the Inbox and Help, as Discord's app always shows them. Off, the desktop's title bar alone.")
+        .description(format!(
+            "Back and Forward, where you are, the Inbox and Help, as Discord's app always shows them. {off}"
+        ))
         .view(self.cx.look);
         iced::widget::column![title_bar, under]
             .spacing(form::GAP)
             .into()
+    }
+}
+
+impl<'a> Page<'a> {
+    /// SEE-THROUGH WINDOW: how much of the desktop shows through, and
+    /// whether it's blurred or frosted.
+    fn see_through_section(self) -> Element<'a, Message> {
+        use super::pages::{Pref, See};
+        use crate::see_through::{Backdrop, Look};
+        let theme = self.cx.look.theme;
+        let see = self.cx.layout.see_through;
+        let message =
+            |change: See| crate::app::settings(SettingsEvent::Pref(Pref::SeeThrough(change)));
+        let mut rows: Vec<Element<'a, Message>> = vec![form::heading(theme, "SEE-THROUGH WINDOW")];
+        if !crate::see_through::AVAILABLE {
+            rows.push(form::note(
+                theme,
+                "The window can't be see-through on Windows yet.",
+            ));
+            return form::group(rows);
+        }
+        if !crate::renderer::gpu() {
+            rows.push(form::note(
+                theme,
+                "The window can be see-through only while the GPU draws it. Turn on GPU rendering in Advanced.",
+            ));
+            return form::group(rows);
+        }
+        // The theme's look, or the person's own on every theme.
+        rows.push(controls::choices(
+            theme,
+            &["Follow the theme", "My own"],
+            usize::from(!see.follow_theme),
+            move |index| message(See::Follow(index == 0)),
+        ));
+        let themed = self
+            .cx
+            .themes
+            .window(&theme.id)
+            .filter(|_| see.follow_theme);
+        if let Some(window) = themed {
+            let look = match window.look {
+                Look::Clear => "clear",
+                Look::Blurred => "blurred",
+                Look::Frosted => "frosted glass",
+            };
+            rows.push(form::note(
+                theme,
+                if window.amount == 0 {
+                    "This theme keeps the window solid. Choose My own to set your own.".to_owned()
+                } else {
+                    format!(
+                        "This theme makes the window {}% see-through, {look}. Choose My own to set your own.",
+                        window.amount
+                    )
+                },
+            ));
+            return form::group(rows);
+        }
+        if see.follow_theme {
+            rows.push(form::note(
+                theme,
+                "This theme doesn't set a window look, so yours shows.",
+            ));
+        }
+        rows.push(
+            controls::slider("See-through", u32::from(see.amount), 100, move |at| {
+                message(See::Amount(at as u8))
+            })
+            .shown(format!("{}%", see.amount))
+            .on_release(message(See::Let))
+            .view(theme),
+        );
+        rows.push(form::note(
+            theme,
+            "How much of your desktop shows through the window's background. Text, menus and popouts stay solid. 0% is the solid window.",
+        ));
+        if see.amount == 0 {
+            return form::group(rows);
+        }
+        let look = Look::ALL.iter().position(|&at| at == see.look).unwrap_or(0);
+        rows.push(controls::choices(
+            theme,
+            &["Clear", "Blurred", "Frosted glass"],
+            look,
+            move |index| message(See::Look(index)),
+        ));
+        if see.look.blurs() {
+            match crate::see_through::blur_supported() {
+                Some(false) => rows.push(form::note(
+                    theme,
+                    "Your system doesn't support blur behind windows, so this is tint only.",
+                )),
+                Some(true) | None => rows.push(form::note(
+                    theme,
+                    "Your system blurs what's behind the window, as strongly as it blurs its own.",
+                )),
+            }
+        }
+        if cfg!(windows) && see.look.blurs() {
+            let backdrop = Backdrop::ALL
+                .iter()
+                .position(|&at| at == see.backdrop)
+                .unwrap_or(0);
+            rows.push(form::heading(theme, "BLUR"));
+            rows.push(controls::choices(
+                theme,
+                &["Acrylic (strong)", "Mica (light)", "Mica Alt"],
+                backdrop,
+                move |index| message(See::Backdrop(index)),
+            ));
+        }
+        if see.look == Look::Frosted {
+            rows.push(
+                controls::slider("Frost", u32::from(see.tint), 100, move |at| {
+                    message(See::Tint(at as u8))
+                })
+                .shown(format!("{}%", see.tint))
+                .on_release(message(See::Let))
+                .view(theme),
+            );
+            rows.push(form::note(theme, "The frost's light wash over the blur."));
+            rows.push(
+                switch(
+                    "Glass edges",
+                    see.edges,
+                    Some(message(See::Edges(!see.edges))),
+                )
+                .description("A light line along the top and left, and a soft shadow inside the edges, as themes' glass has.")
+                .view(self.cx.look),
+            );
+            rows.push(
+                switch("Grain", see.grain, Some(message(See::Grain(!see.grain))))
+                    .description("Fine noise in the frost, as on frosted glass.")
+                    .view(self.cx.look),
+            );
+            rows.push(
+                switch(
+                    "Frost each pane",
+                    see.each_pane,
+                    Some(message(See::EachPane(!see.each_pane))),
+                )
+                .description("The server list and channels, and the conversation, are each their own sheet of glass. Off, the whole window is one.")
+                .view(self.cx.look),
+            );
+        }
+        form::group(rows)
     }
 }
 

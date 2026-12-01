@@ -446,11 +446,12 @@ impl<'a> crate::ctx::Ctx<'a> {
             let color = content.map_or(own, |content| {
                 themed_name_colour(&content.names, ink.key, own, self.look.theme)
             });
-            if self.layout.kairo.readable_names {
+            let color = if self.layout.kairo.readable_names {
                 readable_name_colour(color, self.look.theme)
             } else {
                 color
-            }
+            };
+            self.look.theme.legible_name(color)
         };
         let shown = shown_name(&name, style.and_then(NameLook::font)).into_owned();
         let stock = style_font(style.and_then(NameLook::font), ink.weight);

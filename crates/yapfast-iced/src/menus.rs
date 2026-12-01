@@ -8,11 +8,12 @@
 
 use crate::widgets::scroll_view;
 use iced::{
-    Element, Length, Padding, Point, Rectangle, Task, Vector,
+    Element, Length, Padding, Point, Rectangle, Size, Task, Vector,
     advanced::widget::{Id, Operation, operation::Scrollable},
-    keyboard::key,
+    keyboard::{self, key},
     widget::{
         Space, column, container, mouse_area, opaque, operation, row, scrollable::AbsoluteOffset,
+        stack, text,
     },
 };
 use yapfast_core::application::{Action, MenuChoice, ThreadFrom};
@@ -83,6 +84,9 @@ pub struct Menu {
     /// How wide its rows need it, and each row's submenu, measured once
     /// as it first shows: the words don't change while it's open.
     pub fits: std::cell::OnceCell<Vec<f32>>,
+    /// The window it shows in and that window's room, for a menu opened
+    /// in a call's pop-out (`call::popout`); none in Yapfast's own.
+    pub window: Option<(iced::window::Id, Size)>,
 }
 
 impl Menu {
@@ -108,6 +112,7 @@ impl Menu {
             side_lit: None,
             scrolled: 0.0,
             fits: Default::default(),
+            window: None,
         }
     }
 
@@ -242,6 +247,9 @@ pub enum MenuAct {
     NotifyServer(yapfast_core::chat::NotificationChange),
     /// A box of the inbox's Mentions filter, by its row's `key`.
     MentionsFilter,
+    /// A call tile popped out into a window of its own, the tile by its
+    /// row's `key` (`call::popout::key`).
+    PopOut,
 }
 
 #[derive(Clone)]
@@ -270,6 +278,40 @@ pub struct MenuRow {
     /// What a right click on it opens beside its submenu: a folder's
     /// server's own choices. Empty for none.
     pub side: Vec<MenuRow>,
+    /// The key that chooses it while the menu is open, shown at its end.
+    pub shortcut: Option<Shortcut>,
+}
+
+/// A key that chooses a message menu's row, shown at the row's end as
+/// Slack's message menu shows its keys. They're the keys that act on a
+/// message stepped on with the keyboard (`timeline/keys.rs`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Shortcut {
+    /// A letter, lowercase.
+    Char(char),
+    /// Delete, or Backspace.
+    Delete,
+}
+
+impl Shortcut {
+    /// What the row shows.
+    pub fn label(self) -> String {
+        match self {
+            Self::Char(c) => c.to_uppercase().collect(),
+            Self::Delete => "Del".into(),
+        }
+    }
+
+    /// Whether `key` is this one.
+    pub fn pressed(self, key: &keyboard::Key) -> bool {
+        match (self, key.as_ref()) {
+            (Self::Delete, keyboard::Key::Named(named)) => {
+                matches!(named, key::Named::Delete | key::Named::Backspace)
+            }
+            (Self::Char(c), keyboard::Key::Character(text)) => text.to_lowercase().chars().eq([c]),
+            _ => false,
+        }
+    }
 }
 
 impl MenuRow {
@@ -303,12 +345,19 @@ impl MenuRow {
             submenu: Vec::new(),
             click: None,
             side: Vec::new(),
+            shortcut: None,
         }
     }
 
     /// The row with `key`.
     pub fn key(mut self, key: impl Into<String>) -> Self {
         self.key = key.into();
+        self
+    }
+
+    /// The row chosen by `shortcut` too.
+    fn shortcut(mut self, shortcut: Shortcut) -> Self {
+        self.shortcut = Some(shortcut);
         self
     }
 }
@@ -450,19 +499,22 @@ pub fn open_menu(app: &mut App, index: usize, at: Point) -> Task<Message> {
     let sent = message.delivery == yapfast_core::chat::Delivery::default();
     let reacts = message.can_react && adds_reactions(app, index);
     if reacts {
-        rows.push(row(MenuAct::AddReaction, "Add reaction", Icon::SmilePlus));
+        rows.push(
+            row(MenuAct::AddReaction, "Add reaction", Icon::SmilePlus)
+                .shortcut(Shortcut::Char('a')),
+        );
     }
     if !message.reactions.is_empty() {
         rows.push(row(MenuAct::ViewReactions, "View Reactions", Icon::Smile));
     }
     if message.can_edit && writes {
-        rows.push(row(MenuAct::Edit, "Edit message", Icon::Pencil));
+        rows.push(row(MenuAct::Edit, "Edit message", Icon::Pencil).shortcut(Shortcut::Char('e')));
     }
     if message.can_reply && writes {
-        rows.push(row(MenuAct::Reply, "Reply", Icon::Reply));
+        rows.push(row(MenuAct::Reply, "Reply", Icon::Reply).shortcut(Shortcut::Char('r')));
     }
     if message.can_forward && crate::forward::allowed(app.client.state()) {
-        rows.push(row(MenuAct::Forward, "Forward", Icon::Forward));
+        rows.push(row(MenuAct::Forward, "Forward", Icon::Forward).shortcut(Shortcut::Char('f')));
     }
     // A message someone wrote starts a thread, or leads to its own.
     if index < crate::timeline::ASIDE
@@ -471,13 +523,17 @@ pub fn open_menu(app: &mut App, index: usize, at: Point) -> Task<Message> {
         && sent
         && message.thread.is_none()
     {
-        rows.push(row(MenuAct::NewThread, "Create Thread", Icon::Thread));
+        rows.push(
+            row(MenuAct::NewThread, "Create Thread", Icon::Thread).shortcut(Shortcut::Char('t')),
+        );
     }
     if message.can_reply && message.thread.is_some() {
-        rows.push(row(MenuAct::ViewThread, "View Thread", Icon::Thread));
+        rows.push(
+            row(MenuAct::ViewThread, "View Thread", Icon::Thread).shortcut(Shortcut::Char('t')),
+        );
     }
     if !message.body.is_empty() {
-        rows.push(row(MenuAct::CopyText, "Copy text", Icon::Copy));
+        rows.push(row(MenuAct::CopyText, "Copy text", Icon::Copy).shortcut(Shortcut::Char('c')));
     }
     // What its author wrote, mentions and emoji as Discord keeps them, as
     // Kairo offers it.
@@ -496,9 +552,9 @@ pub fn open_menu(app: &mut App, index: usize, at: Point) -> Task<Message> {
     }
     if message.can_pin && sent {
         rows.push(if message.pinned {
-            row(MenuAct::Pin, "Unpin message", Icon::PinOff)
+            row(MenuAct::Pin, "Unpin message", Icon::PinOff).shortcut(Shortcut::Char('p'))
         } else {
-            row(MenuAct::Pin, "Pin message", Icon::Pin)
+            row(MenuAct::Pin, "Pin message", Icon::Pin).shortcut(Shortcut::Char('p'))
         });
     }
     // The apps' message commands, beside it as Discord's are; not in
@@ -512,17 +568,22 @@ pub fn open_menu(app: &mut App, index: usize, at: Point) -> Task<Message> {
     rows.extend(apps);
     // After Apps, as in Discord's menu.
     if app.client.app.marks_unread(&message.item) {
-        rows.push(row(MenuAct::MarkUnread, "Mark Unread", Icon::MessageCircle));
+        rows.push(
+            row(MenuAct::MarkUnread, "Mark Unread", Icon::MessageCircle)
+                .shortcut(Shortcut::Char('u')),
+        );
     }
     let link = state.message_link(&message.item);
     if link.is_some() {
-        rows.push(row(MenuAct::CopyLink, "Copy Message Link", Icon::Chain));
+        rows.push(
+            row(MenuAct::CopyLink, "Copy Message Link", Icon::Chain).shortcut(Shortcut::Char('l')),
+        );
     }
     if message.can_delete && writes {
         rows.push(MenuRow {
             danger: true,
             separated: true,
-            ..row(MenuAct::Delete, "Delete message", Icon::Trash)
+            ..row(MenuAct::Delete, "Delete message", Icon::Trash).shortcut(Shortcut::Delete)
         });
     }
     // Last, as Discord's client puts it.
@@ -876,6 +937,13 @@ fn carry_out(app: &mut App, row: &MenuRow, ticked: Option<bool>, stays: bool) ->
             }
             focus
         }
+        MenuAct::PopOut => match crate::call::popout::tile_of_key(&row.key) {
+            Some(tile) => Task::batch([
+                focus,
+                crate::call::update(app, crate::call::Event::PopOut(tile)),
+            ]),
+            None => focus,
+        },
         act => {
             let item = menu.item.clone().unwrap_or_default();
             self::act(app, act, item, menu.at, menu.place)
@@ -1037,6 +1105,7 @@ pub fn act(
         | MenuAct::CloseFolders
         | MenuAct::NotifyServer(_)
         | MenuAct::MentionsFilter
+        | MenuAct::PopOut
         | MenuAct::Notify(_)
         | MenuAct::MuteDm(_)
         | MenuAct::ShowAll
@@ -1054,11 +1123,31 @@ pub fn act(
     }
 }
 
+/// Which of a message menu's quick reactions a key picks, from 0: the
+/// digits 1 to 4 as typed, or the keys in their place where the layout
+/// types something else there (Czech's ě, š, č, ř).
+fn quick_pick(key: &keyboard::Key, physical: Option<key::Physical>) -> Option<usize> {
+    use key::Code::{Digit1, Digit2, Digit3, Digit4, Numpad1, Numpad2, Numpad3, Numpad4};
+    if let keyboard::Key::Character(text) = key.as_ref()
+        && let Ok(digit @ 1..=4) = text.parse::<usize>()
+    {
+        return Some(digit - 1);
+    }
+    match physical? {
+        key::Physical::Code(Digit1 | Numpad1) => Some(0),
+        key::Physical::Code(Digit2 | Numpad2) => Some(1),
+        key::Physical::Code(Digit3 | Numpad3) => Some(2),
+        key::Physical::Code(Digit4 | Numpad4) => Some(3),
+        _ => None,
+    }
+}
+
 /// The open menu's keys: the arrows, Tab, Home and End light a row
 /// (Shift+Tab the one before, as Up), Enter or Space chooses it, Right
 /// opens its submenu and Left leaves it, Escape closes the submenu, then
-/// the menu.
-pub fn menu_key(app: &mut App, named: Option<key::Named>) -> Task<Message> {
+/// the menu. A row's own key, shown at its end, chooses it while no
+/// submenu has the keys.
+pub fn menu_key(app: &mut App, key: &keyboard::Key, named: Option<key::Named>) -> Task<Message> {
     let named = match named {
         Some(key::Named::Tab) if app.modifiers.shift() => Some(key::Named::ArrowUp),
         named => named,
@@ -1066,6 +1155,26 @@ pub fn menu_key(app: &mut App, named: Option<key::Named>) -> Task<Message> {
     let Some(menu) = &mut app.win.menu else {
         return Task::none();
     };
+    let plain = !app.modifiers.command() && !app.modifiers.alt();
+    if plain
+        && app.layout.reaction_digits
+        && menu.side.is_none()
+        && menu.sub_lit.is_none()
+        && let Some(item) = menu.item.clone()
+        && let Some(pick) = quick_pick(key, app.pressed_physical)
+        && let Some(reaction) = menu.reactions.get(pick).cloned()
+    {
+        return update(app, Event::React(item, reaction));
+    }
+    if plain
+        && menu.side.is_none()
+        && menu.sub_lit.is_none()
+        && let Some(index) = menu.rows.iter().position(|row| {
+            !row.disabled && row.shortcut.is_some_and(|shortcut| shortcut.pressed(key))
+        })
+    {
+        return choose(app, index);
+    }
     // Beside a submenu, a row's own choices take the keys first.
     if let Some((_, rows)) = &menu.side {
         let count = rows.len();
@@ -1220,6 +1329,11 @@ struct View<'a> {
 }
 
 impl<'a> View<'a> {
+    /// The room the menu shows in: its own window's, or Yapfast's.
+    fn room(&self) -> Size {
+        self.s.window.map_or(self.cx.look.window, |(_, room)| room)
+    }
+
     fn view(self) -> Option<Element<'a, Message>> {
         let menu = self.s;
         let theme = self.cx.look.theme;
@@ -1242,15 +1356,32 @@ impl<'a> View<'a> {
             // The quick reactions: the field's ground, lifted under the
             // pointer.
             let (ground, lifted) = (theme.field, blend(theme.field, theme.wash(0.12)));
-            for key in &menu.reactions {
-                quick = quick.push(crate::suggest::emoji_button(
+            // Each with its key, 1 to 4, small in its corner, where
+            // Settings → Messages turned the keys on.
+            let digits = self.cx.layout.reaction_digits;
+            for (place, key) in menu.reactions.iter().enumerate() {
+                let button = crate::suggest::emoji_button(
                     self.cx,
                     key,
                     24,
                     44.0,
                     (Some(ground), lifted),
                     Message::Menu(Event::React(item.clone(), key.clone())),
-                ));
+                );
+                let digit = container(
+                    text((place + 1).to_string())
+                        .size(10.0)
+                        .font(crate::fonts::MEDIUM)
+                        .color(theme.muted),
+                )
+                .padding(Padding::ZERO.right(4).bottom(1))
+                .align_right(44.0)
+                .align_bottom(44.0);
+                quick = quick.push(if digits {
+                    stack![button, digit].into()
+                } else {
+                    button
+                });
             }
             rows = rows.push(quick);
         }
@@ -1269,8 +1400,9 @@ impl<'a> View<'a> {
                 (menu.lit == Some(index) && menu.sub_lit.is_none()) || menu.sub == Some(index);
             let light = Light::Lit(lit && !entry.disabled);
             rows = rows.push(
-                mouse_area(self.cx.look.context_item(
+                mouse_area(self.cx.look.context_item_keyed(
                     self.menu_entry(entry, slot),
+                    entry.shortcut.map(|shortcut| shortcut.label().into()),
                     light,
                     Message::Menu(Event::Choose(index)),
                 ))
@@ -1320,7 +1452,7 @@ impl<'a> View<'a> {
                 .on_scroll(|viewport| Message::Menu(Event::Scrolled(viewport.absolute_offset().y)))
                 .style(crate::style::scrollbar(theme)),
         )
-        .max_height(self.cx.look.window.height - 2.0 * MENU_MARGIN)
+        .max_height(self.room().height - 2.0 * MENU_MARGIN)
         .style(move |_| container::Style {
             shadow,
             ..Default::default()
@@ -1598,6 +1730,10 @@ fn fit(rows: &[MenuRow], slot: bool) -> f32 {
                 _ if !row.submenu.is_empty() => crate::controls::SUBMENU_ARROW as f32 + ROW_GAP,
                 _ => 0.0,
             };
+            let end = end
+                + row.shortcut.map_or(0.0, |shortcut| {
+                    words(&shortcut.label(), 12.0, crate::fonts::MEDIUM) + KEY_GAP
+                });
             2.0 * (ROW_PAD + PAD) + icon + label.max(subtitle) + end
         })
         .fold(MENU_NARROWEST, f32::max)
@@ -1612,6 +1748,8 @@ const MENU_NARROWEST: f32 = 188.0;
 const ROW_PAD: f32 = 8.0;
 const ROW_GAP: f32 = 8.0;
 const CHECKBOX: f32 = 18.0;
+/// At least this between a row's label and its key.
+const KEY_GAP: f32 = 24.0;
 
 /// The next row the keys can light from `from` on (wrapping), `step` at a
 /// time, past greyed ones.

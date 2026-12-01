@@ -199,6 +199,9 @@ pub struct App {
     /// push to talk keybind, which types nothing during a call.
     pub keybinds: crate::keybinds::Keybinds,
     pub talk_pressed: bool,
+    /// Where on the keyboard the key being handled is, while it's handled:
+    /// a menu's quick reactions take the digits' keys whatever they type.
+    pub pressed_physical: Option<keyboard::key::Physical>,
     /// The size the picture viewer opened at.
     pub viewer: crate::image_viewer::Viewed,
     /// The thread beside the channel, while it shows, the last message it
@@ -276,7 +279,9 @@ impl App {
         let (width, height) = (size.0 as f32, size.1 as f32);
         let layout = crate::layout::Layout::open(client.root(), &crate::build().version);
         let themes = Themes::at_start(client.root(), &layout, size);
-        let theme = themes.shown();
+        let shown = themes.shown();
+        let see = layout.see_through.with_theme(themes.window(&shown.id));
+        let theme = shown.see_through(see.clear());
         crate::fonts::set_default_family(view::body_family(&theme));
         let theme_icons = themes.icons(&theme.id);
         crate::themes::register_cue_handler();
@@ -383,6 +388,7 @@ impl App {
             build: crate::build(),
             keybinds: Default::default(),
             talk_pressed: false,
+            pressed_physical: None,
             viewer: Default::default(),
             aside: None,
             seen_aside: None,
@@ -623,8 +629,10 @@ impl App {
                     }
                     _ => key,
                 };
+                self.pressed_physical = Some(physical);
                 let task = self.key(key, modifiers, typed);
                 self.talk_pressed = false;
+                self.pressed_physical = None;
                 task
             }
             Message::Modifiers(modifiers) => {

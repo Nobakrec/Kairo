@@ -103,10 +103,11 @@ its tooltip. Clicking it goes to the channel without joining it. It comes from
 the voice states the channel list already keeps, so it shows only servers both
 share and channels this account sees. DM calls stay out, as in Discord.
 
-When the friends page is at least 1000px wide, Active Now sits in a 360px
-column at its right, as on Discord's friends page, and the list keeps to the
-left of it. Its cards follow Discord's NowPlayingViewStore: friends in one
-server's voice channel share a card, then those in one game party (the
+In a window wider than 1200px, Active Now sits in a column at the friends
+page's right, taking 30% of the page, from 360px to 420px, as on Discord's,
+and the list keeps to the left of it; in a narrower window it isn't shown.
+Its cards follow Discord's NowPlayingViewStore: friends in one server's voice
+channel share a card, then those in one game party (the
 activity's `party.id`), and every other friend has their own; two friends
 playing one game apart get two cards. Each counts by their first activity,
 which gives a card when Discord can name it: Spotify, a Twitch or YouTube
@@ -897,10 +898,9 @@ text draws no gradients or strokes.
 - **Fonts**, by `font_id`: 11 is the usual font, then Sakura 3, Jellybean 4,
   Modern 6, Medieval 7, 8Bit 8, Vampyre 10, Tempo 12, Monkey Bars 13,
   Mainframe 14, Headbang 15 and Journal 16, bundled in
-  `crates/yapfast-iced-kit/fonts` (see [its
-  README](../../crates/yapfast-iced-kit/fonts/README.md) for where each
-  came from and its
-  licence). A name in a script the font lacks shows in the usual font.
+  `assets/fonts/display-names`. See the [font attribution](../third-party/fonts.md)
+  for each font's source and licence. A name in a script the font lacks shows in
+  the usual font.
 - **Effects**, by `effect_id`: solid 1, gradient 2 (the colours across the
   name from 10% to 90%), neon 3 (white letters edged in a lighter shade of
   the colour, with a halo), toon 4 (light bands edged in the dark shade),
@@ -1021,7 +1021,7 @@ Toon, Pop, Gummy or Prism) and its colours, from Discord's presets or one's
 own, with the name on a profile card, a message and a member row, in light or
 dark, and Surprise Me. The window draws each name as names are drawn
 everywhere else (`looks::name_look`, `paint::styled_name`), and
-offers Discord's eleven fonts, bundled in `crates/yapfast-iced-kit/fonts`.
+offers Discord's eleven fonts, bundled in `assets/fonts`.
 The usual font in
 Discord's usual white is no style at all. The server tag's chip beside the
 pronouns lists the servers this account is in that offer a tag, from their
