@@ -26,6 +26,27 @@ The same file ships next to Kairo's exe in the install folder.
   games, which Kairo can't run inside.
 - Fixed: with Tupperbox or PluralKit, every proxied message also showed
   its original in red as deleted. The message logger now lets those go.
+- Profile connections show each service's icon (Steam, Spotify, GitHub
+  and more) instead of a plain link. Settings > Kairo > People can turn
+  them off.
+- Appearance and Themes are one page in Settings, with tabs: Appearance,
+  Installed, Marketplace, Add from URL and Create.
+- Custom images (Settings > Appearance): your own picture for the home
+  button, the Read All button, or any icon, over whichever theme you use.
+- The theme creator can give the server list and the channel list their
+  own background pictures, besides the one behind the chat.
+- Kairo badge (Settings > Kairo > People): other Kairo users see a Kairo
+  badge on your profile. It adds a few invisible characters to the end of
+  your About Me; nothing changes for anyone on Discord's own apps. People
+  listed in kairo-badges.json in Kairo's repository get badges of their own.
+- A live window on Appearance: a small Kairo with example servers,
+  channels and messages. Click any part to change its colour; Kairo makes
+  your own copy of the theme and the whole app follows as you change it.
+- Crop and zoom: a picture chosen for Custom images or the theme creator
+  opens in a frame first; drag to move it, zoom with the slider or wheel.
+- Readable name colours: role colours too pale for a light theme (or too
+  dark for a dark one) are shaded until they read, keeping their colour.
+  Settings > Kairo can turn it off.
 - Typing an emoji's name, like :sob:, turns it into the emoji (😭) as soon
   as you type the closing colon, as Discord does, and one that's left as
   text is sent as the emoji too, so everyone sees it.

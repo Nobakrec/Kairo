@@ -149,7 +149,7 @@ pub fn update_banner<'a>(ctx: crate::ctx::Ctx<'a>) -> Option<Element<'a, Message
 /// What a theme turned off by the safety net says (`theme_guard`): the last
 /// start with it never finished, so this one opened with the default look
 /// rather than not at all.
-pub const THEME_NOTICE: &str = "The last start with your theme didn't finish, so Kairo turned the theme off to open safely. You can turn it back on in Settings → Themes.";
+pub const THEME_NOTICE: &str = "The last start with your theme didn't finish, so Kairo turned the theme off to open safely. You can turn it back on in Settings → Appearance.";
 
 /// That the theme was turned off to open safely, until dismissed.
 pub fn theme_banner<'a>(ctx: crate::ctx::Ctx<'a>) -> Option<Element<'a, Message>> {

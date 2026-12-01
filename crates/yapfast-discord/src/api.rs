@@ -2860,6 +2860,7 @@ fn allowed(url: &str) -> Result<()> {
         && !test_file
         && !crate::gifs::provider_media(url)
         && !crate::activity::outside_picture(url)
+        && !url.starts_with(crate::profile::FAVICONS)
     {
         bail!("not a Discord file");
     }

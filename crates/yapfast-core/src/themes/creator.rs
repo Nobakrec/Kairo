@@ -25,6 +25,62 @@ pub const PICTURE: &str = "art/picture.jpg";
 /// The soft backdrop glass shows when there's no picture.
 pub const BACKDROP: &str = "art/backdrop.jpg";
 
+/// The areas Kairo's creator can give a picture of their own, beside the
+/// one behind the whole theme: the server list and the channel list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Area {
+    /// The server list down the window's side.
+    Rail,
+    /// The channel and DM list beside it.
+    Sidebar,
+}
+
+impl Area {
+    pub const ALL: [Self; 2] = [Self::Rail, Self::Sidebar];
+
+    /// Its picture's file in the theme's folder.
+    pub fn file(self) -> &'static str {
+        match self {
+            Self::Rail => "art/rail.jpg",
+            Self::Sidebar => "art/sidebar.jpg",
+        }
+    }
+
+    /// Its surface in a theme's `art.surfaces`.
+    fn surface(self) -> &'static str {
+        match self {
+            Self::Rail => "rail",
+            Self::Sidebar => "sidebar",
+        }
+    }
+
+    /// What the creator calls it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Rail => "Server list",
+            Self::Sidebar => "Channel list",
+        }
+    }
+
+    pub fn chosen(self, spec: &Spec) -> bool {
+        match self {
+            Self::Rail => spec.rail_picture,
+            Self::Sidebar => spec.sidebar_picture,
+        }
+    }
+
+    pub fn set(self, spec: &mut Spec, on: bool) {
+        match self {
+            Self::Rail => spec.rail_picture = on,
+            Self::Sidebar => spec.sidebar_picture = on,
+        }
+    }
+}
+
+/// How much of an area's picture shows over its ground: enough to see,
+/// little enough that the list's names stay readable on it.
+const AREA_OPACITY: f64 = 0.35;
+
 /// What the theme's ground is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -112,6 +168,10 @@ pub struct Spec {
     pub base: Option<String>,
     /// Every hairline outline's width in pixels, 0 to 4; 1 is Yapfast's own.
     pub outline: u8,
+    /// The server list has a picture of its own ([`Area::Rail`]).
+    pub rail_picture: bool,
+    /// The channel list has a picture of its own ([`Area::Sidebar`]).
+    pub sidebar_picture: bool,
 }
 
 impl Default for Spec {
@@ -132,6 +192,8 @@ impl Default for Spec {
             fonts: Vec::new(),
             base: None,
             outline: 1,
+            rail_picture: false,
+            sidebar_picture: false,
         }
     }
 }
@@ -1339,6 +1401,18 @@ pub fn manifest(spec: &Spec, name: &str, id: &str, derived: &Derived) -> String 
         }
         art.insert("surfaces".to_owned(), json!({ "chat": [layer] }));
     }
+    // An area's own picture, faint over its ground so its names read.
+    for area in Area::ALL.into_iter().filter(|area| area.chosen(spec)) {
+        let surfaces = art
+            .entry("surfaces")
+            .or_insert_with(|| json!({}))
+            .as_object_mut()
+            .expect("surfaces is an object");
+        surfaces.insert(
+            area.surface().to_owned(),
+            json!([{ "image": area.file(), "fit": "cover", "opacity": AREA_OPACITY }]),
+        );
+    }
     if !art.is_empty() {
         object.insert("art".to_owned(), Value::Object(art));
     }
@@ -1421,7 +1495,19 @@ pub fn licence(spec: &Spec) -> String {
             "\n{PICTURE}: chosen by the theme's maker; its rights are theirs to check.\n"
         );
     }
+    for area in Area::ALL.into_iter().filter(|area| area.chosen(spec)) {
+        let _ = write!(
+            text,
+            "\n{}: chosen by the theme's maker; its rights are theirs to check.\n",
+            area.file()
+        );
+    }
     text
+}
+
+/// Keeps a prepared picture as an area's own in a theme's folder.
+pub fn store_area_picture(folder: &Path, area: Area, jpeg: &[u8]) -> std::io::Result<()> {
+    write_file(&folder.join(area.file()), jpeg)
 }
 
 /// Writes a creator theme's folder: `theme.json`, `LICENSE`, the built-in

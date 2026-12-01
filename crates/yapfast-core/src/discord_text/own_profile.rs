@@ -238,6 +238,44 @@ pub(super) fn command(
                 let _ = events.send(Event::ProfileSaved { server, result });
             });
         }
+        DiscordCommand::KairoMark(on) => {
+            let Ok(discord) = discord else {
+                let _ = events.send(Event::KairoMarked(Err(NOT_DISCORD.into())));
+                return None;
+            };
+            let discord = discord.clone();
+            tokio::spawn(async move {
+                let result = async {
+                    let own = discord
+                        .own_profile(None)
+                        .await
+                        .map_err(|error| format!("Your profile couldn't be read: {error}"))?;
+                    let next = if on {
+                        crate::kairo_mark::with_mark(&own.bio)?
+                    } else {
+                        crate::kairo_mark::without_mark(&own.bio)
+                    };
+                    if next != own.bio {
+                        discord
+                            .save_main_profile(
+                                &Value::Null,
+                                &serde_json::json!({ "bio": next }),
+                                None,
+                            )
+                            .await
+                            .map_err(|error| {
+                                format!("Your About Me couldn't be changed: {error}")
+                            })?;
+                    }
+                    Ok(on)
+                }
+                .await;
+                if let Err(error) = &result {
+                    tracing::warn!(%error, "could not change the Kairo badge");
+                }
+                let _ = events.send(Event::KairoMarked(result));
+            });
+        }
         other => return Some(Command::Discord(other)),
     }
     None

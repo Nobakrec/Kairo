@@ -22,6 +22,11 @@ use crate::canvas::{self, handle};
 pub struct Icons {
     drawn: RefCell<HashMap<Drawn, Handle>>,
     replacements: HashMap<String, Replacement>,
+    /// Kairo's Custom images: pictures the person chose for icons, by the
+    /// icon's name, over any theme's, in their own colours.
+    pictures: HashMap<String, Arc<Picture>>,
+    /// Each picture whole, made once, for [`Self::picture`].
+    whole: HashMap<String, Handle>,
     /// The window's pixels to the view's units, which icons are drawn at.
     scale: Cell<f32>,
 }
@@ -30,6 +35,14 @@ impl Default for Icons {
     fn default() -> Self {
         Self::new(HashMap::new())
     }
+}
+
+/// A picture the person chose, decoded: straight RGBA, `width` by
+/// `height`.
+pub struct Picture {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
 }
 
 /// A checked installed-theme SVG and how it is coloured.
@@ -64,6 +77,8 @@ impl Icons {
         Self {
             drawn: RefCell::default(),
             replacements,
+            pictures: HashMap::new(),
+            whole: HashMap::new(),
             scale: Cell::new(1.0),
         }
     }
@@ -92,6 +107,26 @@ impl Icons {
         self.forget();
     }
 
+    /// Kairo's Custom images, by icon name, over the theme's icons; and
+    /// lets go of every icon drawn before.
+    pub fn set_pictures(&mut self, pictures: HashMap<String, Arc<Picture>>) {
+        self.whole = pictures
+            .iter()
+            .map(|(name, picture)| {
+                let handle = Handle::from_rgba(picture.width, picture.height, picture.rgba.clone());
+                (name.clone(), handle)
+            })
+            .collect();
+        self.pictures = pictures;
+        self.forget();
+    }
+
+    /// A Custom image by its name, whole, such as Read All's, which isn't
+    /// an icon.
+    pub fn picture(&self, name: &str) -> Option<Handle> {
+        self.whole.get(name).cloned()
+    }
+
     /// `icon` at `size` in `rgb`, drawn once.
     pub fn coloured(&self, icon: Icon, size: u32, rgb: u32) -> Handle {
         self.get(Drawn::Coloured(icon, size, rgb))
@@ -113,10 +148,16 @@ impl Icons {
         if let Some(handle) = self.drawn.borrow().get(&drawn) {
             return handle.clone();
         }
-        let replacement = drawn
-            .icon()
-            .name()
-            .and_then(|name| self.replacements.get(name.as_ref()));
+        let name = drawn.icon().name();
+        if let Some(picture) = name
+            .as_ref()
+            .and_then(|name| self.pictures.get(name.as_ref()))
+        {
+            let handle = handle(canvas::picture(picture, drawn.size()));
+            self.drawn.borrow_mut().insert(drawn, handle.clone());
+            return handle;
+        }
+        let replacement = name.and_then(|name| self.replacements.get(name.as_ref()));
         let canvas = match (drawn, replacement) {
             (Drawn::Coloured(_, size, rgb), Some(replacement)) => match replacement.colour {
                 ReplacementColour::Tint => canvas::svg_icon(&replacement.svg, size, rgb),
@@ -380,9 +421,179 @@ pub enum Icon {
 }
 
 impl Icon {
+    /// Every icon, in the enum's order: Kairo's Custom images lists them.
+    pub const ALL: [Self; 166] = [
+        Self::SmilePlus,
+        Self::Smile,
+        Self::Pencil,
+        Self::Reply,
+        Self::Copy,
+        Self::TextSelect,
+        Self::Trash,
+        Self::Thread,
+        Self::Bell,
+        Self::Pin,
+        Self::Users,
+        Self::X,
+        Self::Scissors,
+        Self::Paste,
+        Self::Plus,
+        Self::Crown,
+        Self::Gamepad,
+        Self::Music,
+        Self::Tv,
+        Self::Video,
+        Self::Trophy,
+        Self::Logo,
+        Self::TriangleAlert,
+        Self::Check,
+        Self::Lock,
+        Self::Folder,
+        Self::Speaker,
+        Self::ChevronDown,
+        Self::ChevronUp,
+        Self::ChevronRight,
+        Self::UserPlus,
+        Self::Calendar,
+        Self::CalendarFilled,
+        Self::MarkRead,
+        Self::NoticeNotch,
+        Self::SquarePen,
+        Self::Inbox,
+        Self::Hash,
+        Self::HashLock,
+        Self::HashWarning,
+        Self::Voice,
+        Self::VoiceLock,
+        Self::VoiceWarning,
+        Self::Forum,
+        Self::ForumLock,
+        Self::ForumWarning,
+        Self::Announcement,
+        Self::AnnouncementLock,
+        Self::AnnouncementWarning,
+        Self::Media,
+        Self::MediaLock,
+        Self::MediaWarning,
+        Self::Stage,
+        Self::StageLock,
+        Self::Rules,
+        Self::Dm,
+        Self::Phone,
+        Self::Mic,
+        Self::MicOff,
+        Self::Keyboard,
+        Self::Headphones,
+        Self::HeadphoneOff,
+        Self::Settings,
+        Self::Community,
+        Self::Verified,
+        Self::Scallop,
+        Self::CircleInfoFilled,
+        Self::EllipsisVertical,
+        Self::MessageCirclePlus,
+        Self::UserCheck,
+        Self::CaptionMin,
+        Self::CaptionMax,
+        Self::CaptionRestore,
+        Self::CaptionClose,
+        Self::Id,
+        Self::History,
+        Self::Forward,
+        Self::BellOff,
+        Self::User,
+        Self::Ellipsis,
+        Self::ChartBar,
+        Self::Search,
+        Self::ZoomIn,
+        Self::ZoomOut,
+        Self::ArrowsUpDown,
+        Self::FiltersHorizontal,
+        Self::ForumPost,
+        Self::ReplySpine,
+        Self::ThreadBranch,
+        Self::ThreadEnd,
+        Self::ThreadCap,
+        Self::File,
+        Self::Download,
+        Self::PlayMark,
+        Self::Play,
+        Self::Pause,
+        Self::Volume,
+        Self::VolumeOff,
+        Self::Link,
+        Self::Chain,
+        Self::Eye,
+        Self::EyeOff,
+        Self::EyePlus,
+        Self::Gif,
+        Self::Sticker,
+        Self::Star,
+        Self::StarFilled,
+        Self::Clock,
+        Self::Timer,
+        Self::MessageCircle,
+        Self::PinOff,
+        Self::CircleStop,
+        Self::CirclePlus,
+        Self::TrendingUp,
+        Self::Add,
+        Self::ChevronLeft,
+        Self::Square,
+        Self::Gem,
+        Self::Hand,
+        Self::Discord,
+        Self::PhoneOff,
+        Self::ScreenShare,
+        Self::ScreenShareOff,
+        Self::Soundboard,
+        Self::VideoOff,
+        Self::Maximize,
+        Self::Minimize,
+        Self::SignalHigh,
+        Self::SignalMedium,
+        Self::SignalLow,
+        Self::NoiseBars,
+        Self::NoiseBarsOff,
+        Self::Palette,
+        Self::Accessibility,
+        Self::Help,
+        Self::ArrowLeft,
+        Self::ArrowRight,
+        Self::Minus,
+        Self::Restore,
+        Self::Refresh,
+        Self::LogOut,
+        Self::UserPen,
+        Self::Smartphone,
+        Self::Monitor,
+        Self::Globe,
+        Self::Ban,
+        Self::GitHub,
+        Self::Image,
+        Self::Shop,
+        Self::Brush,
+        Self::Pen,
+        Self::ChevronsRight,
+        Self::Shield,
+        Self::Gavel,
+        Self::StickyNote,
+        Self::Slash,
+        Self::Send,
+        Self::Eyedropper,
+        Self::Moon,
+        Self::Sun,
+        Self::AtSign,
+        Self::UserMinus,
+        Self::UserX,
+        Self::UserCircle,
+        Self::FolderPlus,
+        Self::CopyPlus,
+    ];
+
     /// The public theme-icon name for this glyph. The two kit-only drawings
     /// have no package replacement.
-    fn name(self) -> Option<Cow<'static, str>> {
+    pub fn name(self) -> Option<Cow<'static, str>> {
         let special = match self {
             Self::PlayMark => "play",
             Self::Volume => "volume-2",

@@ -34,8 +34,24 @@ recording. Each change is kept at once in
   Show reply times and Always send emoji as links. Server list: Read All
   button, on by default, a short pill under the rail's home tile that marks
   every unread server channel, thread and DM read (`Action::MarkAllRead`;
-  the acks go to Discord in batches). People: Show usernames,
-  Platform indicators and Member count. Voice: Volume booster, which lets
+  the acks go to Discord in batches). People: Readable name colours, on
+  by default, which shades a role colour, hue and fade kept, until it reads
+  at 4.5:1 on the conversation's ground, in the timeline and every list
+  (`people::readable_name_colour`); Show usernames, Connection
+  icons (each profile connection with its service's site icon, from
+  Google's favicon service, asked only for the site;
+  `profile::connection_icon`),
+  Platform indicators, Kairo badge and Member count. Kairo badge, off by
+  default, puts `kairo_mark::MARK`, three invisible characters, at the end
+  of this account's About Me (`Action::KairoMark`, which reads the main
+  profile and saves its bio) and takes it off again when switched off,
+  with why under it when it couldn't (an About Me too full for it). A
+  profile whose About Me has the mark shows a Kairo badge, Kairo's logo
+  in the accent saying "Uses Kairo", before Discord's badges, and its bio
+  never shows the mark; `kairo-badges.json` in Kairo's repository, read
+  once a start from GitHub (`theme_remote::kairo_badge_list`), gives
+  people by Discord id badges of their own instead (`{"users": {"<id>":
+  ["Kairo Developer"]}}`, at most four, 40 characters each). Voice: Volume booster, which lets
   people's sliders reach 400% instead of 200%. A new Kairo setting goes
   here, not on the page of the same subject.
 - Voice & video (`voice.rs`): the microphone, speakers and camera, each a
@@ -154,7 +170,11 @@ recording. Each change is kept at once in
   `socks5://` or `socks5h://`, kept as `network` in `layout.json`), which
   takes a restart and shows Restart Yapfast until then; see
   [Voice](../discord/voice.md) and [linking](../discord/README.md#account-linking).
-- Appearance (`appearance.rs`): each theme as a small window in its own
+- Appearance (`appearance.rs`), in Kairo one page for Appearance and
+  Themes: the column lists Appearance alone (`Section::listed` lights it
+  while Themes shows), and both pages head a row of tabs, Appearance,
+  Installed, Marketplace, Add from URL and Create (`appearance_tabs`), the
+  last four being Themes' own. Appearance's tab: each theme as a small window in its own
   colours, as many 150 px or wider across as fit, grouped by family with
   a separate group for custom themes. Each group is sorted by name, with
   Yap pinned first.
@@ -178,7 +198,31 @@ recording. Each change is kept at once in
   that isn't a font is left out with the reason under the list, and Reset to
   default goes back to DM Sans. The paths are kept as `ui_font_files` in
   `layout.json` and loaded at startup; the rows are measured again as the
-  text size's change does. Application icon shows the colours of the
+  text size's change does. Before Font, Kairo's TRY IT live window
+  (`live_preview.rs`): a small Kairo in the shown theme's colours, made-up
+  servers, channels, two messages, the box to write in and two members,
+  each part a button ringed under the pointer. A click
+  (`Event::PreviewPick`, by the colour's token) opens the colour editor on
+  a copy of the theme, as New theme does, with that colour's picker open
+  under the editor's own live window (CLICK TO COLOUR, over EVERY COLOUR,
+  the part ringed) rather than in the list. Then Kairo's Custom images
+  (`custom_images.rs`, `kairo_images.rs`): Choose picture and Reset for the
+  home button (the `logo` icon) and Read All, and Change any icon, a grid
+  of every icon a click gives a picture of the person's own, ringed once
+  changed, with Reset all. The pictures are kept as PNGs at most 256 px
+  across in `<data>/kairo-images/`, named for what they replace, and drawn
+  over any theme's icons in their own colours (the kit's
+  `Icons::set_pictures`); the folder is the whole record. Read All with a
+  picture is 32 px tall. Pictures behind an area are the creator's: its
+  Start step's Pictures for each area gives the server list and the
+  channel list a picture of their own (`creator::Area`), faint over their
+  grounds. A picture chosen for any of these, or the creator's own, opens
+  first in Kairo's crop (`crop.rs`), shown in place of the page: a frame
+  of the shape it's for (square for an icon, 3:2 for Read All, 16:10 for
+  the theme's picture, tall for an area), the picture dragged to move it
+  and zoomed from 100% to 400% with the slider or the wheel, kept inside
+  the picture; Apply hands on what the frame shows, as a PNG, Cancel drops
+  it, and leaving the page drops it too. Application icon shows the colours of the
   built-in themes as preview tiles, with Yap selected by default. The tray
   uses the application icon's selection by default. Turning off “Use the
   application icon in the tray” reveals the tray's own choices. A previously

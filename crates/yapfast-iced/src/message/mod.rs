@@ -1352,6 +1352,9 @@ fn author_line<'a>(
     if let Some(names) = content.map(|content| &content.names) {
         color = crate::people::themed_name_colour(names, Some(&message.sender), color, theme);
     }
+    if ctx.layout.kairo.readable_names {
+        color = crate::people::readable_name_colour(color, theme);
+    }
     let author = ctx.themes.marked(
         &theme.id,
         yapfast_core::themes::chrome::Place::Author,

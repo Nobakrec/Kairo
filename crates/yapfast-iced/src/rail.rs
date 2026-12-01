@@ -143,6 +143,9 @@ const LIST_TOP: f32 = TILE + 2.0 * GAP + 1.0;
 /// Kairo's Read All under the home tile, as Vencord's
 /// ReadAllNotificationsButton: a short pill, the gap below it its own.
 const READ_ALL: f32 = 20.0;
+
+/// Read All as a picture from Custom images: room for one to be seen.
+const READ_ALL_PICTURE: f32 = 32.0;
 const DROP_EDGE: f32 = 6.0;
 /// How opaque the dragged tile's face is.
 const DRAGGED: f32 = 0.5;
@@ -948,7 +951,18 @@ impl<'a> View<'a> {
 
     /// How far Read All pushes the list down: its pill and the gap below.
     fn read_all_height(self) -> f32 {
-        if self.read_all() { READ_ALL + GAP } else { 0.0 }
+        if !self.read_all() {
+            0.0
+        } else if self.read_all_picture().is_some() {
+            READ_ALL_PICTURE + GAP
+        } else {
+            READ_ALL + GAP
+        }
+    }
+
+    /// Read All's picture, when Custom images has one.
+    fn read_all_picture(self) -> Option<iced::advanced::image::Handle> {
+        self.cx.look.icons.picture(crate::kairo_images::READ_ALL)
     }
 
     /// Kairo's Read All, as Vencord's: a short pill in the rail's width
@@ -963,27 +977,47 @@ impl<'a> View<'a> {
                 .font(crate::fonts::SEMIBOLD)
                 .color(colour)
         };
-        let face = iced::widget::button(
-            container(label(ink))
-                .center_x(Length::Fill)
-                .center_y(READ_ALL),
-        )
-        .padding(0)
-        .width(TILE + 8.0)
-        .height(READ_ALL)
-        .on_press(Message::Rail(Event::ReadAll))
-        .style(move |_, status| {
-            let lights = controls::lights(status);
-            iced::widget::button::Style {
-                background: Some(if lights { lit } else { rest }.into()),
-                text_color: if lights { lit_ink } else { ink },
-                border: iced::Border {
-                    radius: 8.0.into(),
+        let (face, height): (Element<'a, Message>, f32) = match self.read_all_picture() {
+            Some(picture) => (
+                iced::widget::image(picture)
+                    .content_fit(iced::ContentFit::Contain)
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .into(),
+                READ_ALL_PICTURE,
+            ),
+            None => (
+                container(label(ink))
+                    .center_x(Length::Fill)
+                    .center_y(READ_ALL)
+                    .into(),
+                READ_ALL,
+            ),
+        };
+        let pictured = height == READ_ALL_PICTURE;
+        let face = iced::widget::button(face)
+            .padding(0)
+            .width(TILE + 8.0)
+            .height(height)
+            .on_press(Message::Rail(Event::ReadAll))
+            .style(move |_, status| {
+                let lights = controls::lights(status);
+                let ground = match (pictured, lights) {
+                    (true, true) => Color { a: 0.25, ..lit },
+                    (true, false) => Color::TRANSPARENT,
+                    (false, true) => lit,
+                    (false, false) => rest,
+                };
+                iced::widget::button::Style {
+                    background: Some(ground.into()),
+                    text_color: if lights { lit_ink } else { ink },
+                    border: iced::Border {
+                        radius: 8.0.into(),
+                        ..Default::default()
+                    },
                     ..Default::default()
-                },
-                ..Default::default()
-            }
-        });
+                }
+            });
         container(face).center_x(self.rail_width()).into()
     }
 

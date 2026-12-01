@@ -1,4 +1,4 @@
-//! Settings → Themes' marketplace, GitHub URL and install-review flow.
+//! Settings → Appearance' marketplace, GitHub URL and install-review flow.
 //!
 //! This is deliberately a self-contained controller for the Settings host
 //! to map into its own message. Network work stays in iced [`Task`]s on the
@@ -141,7 +141,7 @@ pub struct Marketplace {
     pub focus: Option<Spot>,
 }
 
-/// A place on Settings → Themes the keys can be, by what it does.
+/// A place on Settings → Appearance the keys can be, by what it does.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Spot {
     Tab(Tab),
@@ -966,7 +966,7 @@ impl Marketplace {
                         Some(Event::ReviewInterface(!review.interface_on)),
                     )
                     .description(
-                        "Only while Kairo is in front. You can change both later in Settings → Themes.",
+                        "Only while Kairo is in front. You can change both later in Settings → Appearance.",
                     )
                     .view(look),
                 );
@@ -982,7 +982,7 @@ impl Marketplace {
                     Some(Event::ReviewContent(!review.content_on)),
                 )
                 .description(format!(
-                    "It can draw {content}. Off, everyone's own looks show. You can change it later in Settings → Themes."
+                    "It can draw {content}. Off, everyone's own looks show. You can change it later in Settings → Appearance."
                 ))
                 .view(look),
             ]));

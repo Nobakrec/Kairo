@@ -76,6 +76,7 @@ use yapfast_iced_kit::icons;
 mod image_viewer;
 mod info_cards;
 mod kairo;
+mod kairo_images;
 mod layout;
 mod link_dialogs;
 mod links;

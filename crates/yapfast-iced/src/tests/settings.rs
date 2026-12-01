@@ -362,17 +362,29 @@ fn ctrl_shift_t_lets_go_of_the_creators_preview() {
 
 #[test]
 fn themes_is_its_own_settings_section_while_appearance_keeps_shortcuts() {
+    // Kairo: Themes is Appearance's tabs, not a section of the column.
     let (mut app, _folder) = preview();
     open(&mut app, Section::Appearance);
     assert!(shows(&app, "Sakura"), "Appearance's shortcuts");
-    assert!(!shows(&app, "Marketplace"));
+    assert!(
+        shows(&app, "Marketplace"),
+        "Themes' tabs beside Appearance's"
+    );
     assert!(!shows(&app, "PERFORMANCE"));
     interact(&mut app, |ui| {
-        ui.click("Themes").expect("the Themes section");
+        ui.click("Installed").expect("the Installed tab");
     });
-    assert!(shows(&app, "Marketplace"), "the page's tabs");
+    assert_eq!(
+        app.win.settings.get().map(|settings| settings.section()),
+        Some(Section::Themes)
+    );
     assert!(shows(&app, "PERFORMANCE"));
     assert!(shows(&app, "No themes yet"), "what to do with none");
+    interact(&mut app, |ui| {
+        ui.click("Appearance")
+            .expect("back to Appearance's own tab");
+    });
+    assert!(shows(&app, "Sakura"));
 }
 
 /// Showing connections on profile cards is off until it's turned on in

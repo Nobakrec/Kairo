@@ -3517,6 +3517,10 @@ pub enum DiscordCommand {
     OwnProfile {
         server: Option<String>,
     },
+    /// Kairo's badge: puts the mark at the end of this account's About Me,
+    /// or takes it away (`crate::kairo_mark`); [`Event::KairoMarked`]
+    /// follows.
+    KairoMark(bool),
     /// Read the picture at `path` for a profile, as Discord takes it, with
     /// a preview; [`Event::ProfilePicture`] follows.
     ProfilePicture {
@@ -4660,6 +4664,9 @@ pub enum Event {
         server: Option<String>,
         result: Result<OwnProfile, String>,
     },
+    /// Whether [`DiscordCommand::KairoMark`] changed the About Me, or why
+    /// not.
+    KairoMarked(Result<bool, String>),
     /// The picture [`DiscordCommand::ProfilePicture`] read, from `path`, or
     /// why it can't be one.
     ProfilePicture {

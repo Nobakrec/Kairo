@@ -938,6 +938,8 @@ pub fn profile_pictures(ctx: crate::ctx::Ctx<'_>) -> Vec<String> {
         }
         let friends = profile.friends.iter();
         urls.extend(friends.take(3).filter_map(|friend| friend.avatar.clone()));
+        let connections = profile.connections.iter();
+        urls.extend(connections.filter_map(|connection| body::connection_icon(ctx, connection)));
         if !shown.look.view.large {
             continue;
         }

@@ -206,6 +206,31 @@ pub async fn fetch(
         .map_err(|_| STOPPED.to_owned())?
 }
 
+/// Reads Kairo's badge list (`kairo_mark::LIST_URL`) and keeps it, once a
+/// start. None, or one that doesn't read, is no list.
+pub async fn kairo_badge_list(runtime: Arc<BackgroundRuntime>) {
+    use yapfast_core::kairo_mark;
+    let read = runtime
+        .spawn(async {
+            let client = client().ok()?;
+            get(
+                &client,
+                kairo_mark::LIST_URL,
+                kairo_mark::MOST_LIST_BYTES,
+                None,
+                "",
+            )
+            .await
+            .ok()
+        })
+        .await
+        .ok()
+        .flatten();
+    if let Some(list) = read.and_then(|bytes| kairo_mark::read_list(&bytes).ok()) {
+        kairo_mark::set_list(list);
+    }
+}
+
 /// Reads and validates the marketplace catalog.
 pub async fn catalog(runtime: Arc<BackgroundRuntime>) -> Result<Catalog, String> {
     runtime

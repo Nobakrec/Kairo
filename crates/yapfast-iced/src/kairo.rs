@@ -27,6 +27,14 @@ pub struct Kairo {
     pub volume_boost: bool,
     /// Read All under the DM home on the server rail.
     pub read_all_button: bool,
+    /// Each profile connection with its service's icon.
+    pub connection_icons: bool,
+    /// Role colours made readable on the theme's ground: a pale name on a
+    /// light theme darker, a dark one on a dark theme lighter, its hue kept.
+    pub readable_names: bool,
+    /// Kairo's badge: the invisible mark on this account's About Me, so
+    /// other Kairo users see a Kairo badge on its profile. Off until chosen.
+    pub badge: bool,
 }
 
 impl Default for Kairo {
@@ -42,6 +50,9 @@ impl Default for Kairo {
             reply_timestamps: true,
             volume_boost: true,
             read_all_button: true,
+            connection_icons: true,
+            readable_names: true,
+            badge: false,
         }
     }
 }
@@ -59,6 +70,9 @@ pub enum Switch {
     ReplyTimestamps,
     VolumeBoost,
     ReadAllButton,
+    ConnectionIcons,
+    ReadableNames,
+    Badge,
 }
 
 impl Kairo {
@@ -83,6 +97,9 @@ impl Kairo {
             Switch::ReplyTimestamps => &mut self.reply_timestamps,
             Switch::VolumeBoost => &mut self.volume_boost,
             Switch::ReadAllButton => &mut self.read_all_button,
+            Switch::ConnectionIcons => &mut self.connection_icons,
+            Switch::ReadableNames => &mut self.readable_names,
+            Switch::Badge => &mut self.badge,
         };
         *field = on;
         self.apply();

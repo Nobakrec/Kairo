@@ -66,6 +66,20 @@ impl StatusInk {
 /// leave it.
 pub const GAP: f32 = 12.0;
 
+/// Kairo's Readable name colours: a role colour shaded, its hue kept, until
+/// it reads at 4.5:1 on the conversation's ground, as a theme's Clamp does
+/// for its own; its fade (an offline member's) kept.
+pub(crate) fn readable_name_colour(own: Color, theme: &crate::theme::Theme) -> Color {
+    let ground = theme.package_colour("chat").unwrap_or(theme.chat);
+    let shown = unpack(readable(pack(color_rgb(own)), pack(color_rgb(ground)), 4.5));
+    Color {
+        r: (shown.0 / 255.0) as f32,
+        g: (shown.1 / 255.0) as f32,
+        b: (shown.2 / 255.0) as f32,
+        a: own.a,
+    }
+}
+
 /// Applies an opted-in theme theme's name-colour policy to a person's own
 /// colour. `Clamp` keeps the name's hue while holding its saturation and
 /// lightness in the theme's ranges, then makes it readable on the chat
@@ -429,9 +443,14 @@ impl<'a> crate::ctx::Ctx<'a> {
         let color = if ink.fixed {
             ink.color
         } else {
-            content.map_or(own, |content| {
+            let color = content.map_or(own, |content| {
                 themed_name_colour(&content.names, ink.key, own, self.look.theme)
-            })
+            });
+            if self.layout.kairo.readable_names {
+                readable_name_colour(color, self.look.theme)
+            } else {
+                color
+            }
         };
         let shown = shown_name(&name, style.and_then(NameLook::font)).into_owned();
         let stock = style_font(style.and_then(NameLook::font), ink.weight);
@@ -535,6 +554,35 @@ mod tests {
         names.palette_len = 1;
         let shown = themed_name_colour(&names, Some("someone"), own, &theme(true, 0x121214));
         assert_eq!((shown.g, shown.a), (1.0, 0.5));
+    }
+
+    /// Kairo: a pale role colour darkens on a light theme until it reads,
+    /// a dark one lightens on a dark theme, each keeping its hue and fade.
+    #[test]
+    fn readable_name_colours_read_on_either_ground() {
+        let pale = Color {
+            a: 0.5,
+            ..crate::style::hex(0x9ff3ff)
+        };
+        for (dark, ground) in [(false, 0xf6f7f8), (true, 0x121214)] {
+            let own = if dark {
+                crate::style::hex(0x202060)
+            } else {
+                pale
+            };
+            let shown = readable_name_colour(own, &theme(dark, ground));
+            assert!(
+                contrast(color_rgb(shown), color_rgb(crate::style::hex(ground))) >= 4.4,
+                "dark {dark}"
+            );
+            let (hue, ..) = to_hsl(color_rgb(shown));
+            let (own_hue, ..) = to_hsl(color_rgb(own));
+            assert!((hue - own_hue).abs() < 2.0, "{hue} {own_hue}");
+            assert_eq!(shown.a, own.a);
+        }
+        let fine = crate::style::hex(0x1f2428);
+        let shown = readable_name_colour(fine, &theme(false, 0xf6f7f8));
+        assert!((shown.r - fine.r).abs() < 0.01, "already readable, left");
     }
 
     #[test]

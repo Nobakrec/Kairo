@@ -8,7 +8,8 @@ All, Dark and Light filter the groups and hide any that are empty. The current
 theme is named beside the filter and has an outline and a check in its
 preview. The Import menu opens a
 theme from a file or from the clipboard. Settings → Themes is the dedicated
-theme-management destination. It manages installed packages and custom themes, their
+theme-management destination; in Kairo it's Appearance's tabs, Installed,
+Marketplace, Add from URL and Create, beside Appearance's own. It manages installed packages and custom themes, their
 options, content permission, performance and reduced motion. Its Marketplace
 and Add from URL tabs fetch public GitHub themes through the core's bounded,
 verified package pipeline, show a stock-themed permission/cost review, and do
@@ -321,6 +322,11 @@ Create theme opens the guided creator on a copy of the theme shown. It
 fills the settings frame: a bar with the name, Undo, Start over, Cancel and
 Save; the steps; the controls scrolling beside a live preview of the window
 (above them where the frame is narrow); Export and Delete.
+Kairo's Start step also takes a picture of their own for the server list
+and the channel list (`creator::Area`, kept as `art/rail.jpg` and
+`art/sidebar.jpg`, drawn on the `rail` and `sidebar` surfaces at 35%
+opacity over their grounds so names stay readable), beside the picture
+behind the whole theme.
 Its Start, Colours, Shape, Fonts and Advanced steps derive the package through
 `yapfast_core::themes::creator`: accent, light/dark or a chosen picture,
 picture blur and dim, message layout, corners, density, outlines, glass and

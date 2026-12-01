@@ -17,9 +17,12 @@
 //! do.
 
 mod appearance;
+mod crop;
+mod custom_images;
 mod desktop_icons;
 mod font;
 pub mod keybinds;
+mod live_preview;
 mod pages;
 pub(crate) mod theme_creator;
 mod theme_keys;
@@ -111,6 +114,15 @@ pub enum Section {
 }
 
 impl Section {
+    /// The section the column lights for this one: Themes is Appearance's
+    /// tabs in Kairo.
+    pub fn listed(self) -> Self {
+        match self {
+            Section::Themes => Section::Appearance,
+            section => section,
+        }
+    }
+
     /// The page as NEW tags name it, for those with tagged settings.
     fn page(self) -> Option<NewPage> {
         match self {
@@ -161,6 +173,10 @@ impl Section {
 
 /// The column's groups and their sections, as Discord's settings group
 /// them.
+///
+/// Kairo lists no Themes of its own: Themes is Appearance's tabs
+/// (Installed, Marketplace, Add from URL, Create), and Appearance stays lit
+/// while one shows ([`Section::listed`]).
 const GROUPS: [(&str, &[Section]); 4] = [
     ("Account", &[Section::Account]),
     ("Kairo", &[Section::Kairo]),
@@ -180,7 +196,6 @@ const GROUPS: [(&str, &[Section]); 4] = [
         &[
             Section::Discord,
             Section::Games,
-            Section::Themes,
             Section::Keybinds,
             Section::Advanced,
             Section::About,
@@ -235,6 +250,10 @@ pub struct Settings {
     /// load, until the next change; none shows the standing note
     /// (`custom_font::note`).
     pub font_note: Option<String>,
+    /// Appearance's Custom images.
+    pub images: custom_images::Images,
+    /// A picture being cropped before it's used, shown in place of the page.
+    pub crop: Option<crop::Crop>,
     /// Game Activity's draft of a game.
     pub game: pages::GameDraft,
     /// The keybind being recorded, and the keys pressed so far.
@@ -290,6 +309,10 @@ pub enum Event {
     /// Appearance's Font: choosing the font files, removing one, going back
     /// to DM Sans.
     Font(FontEvent),
+    /// Appearance's Custom images.
+    Images(custom_images::ImagesEvent),
+    /// The crop and zoom shown for a picture just chosen.
+    Crop(crop::CropEvent),
     Marketplace(theme_marketplace::Event),
     /// Recording a keybind starts or stops: push to talk's or a row's.
     Record(keybinds::Target, bool),
@@ -330,6 +353,8 @@ impl Settings {
         let before = self.section;
         self.section = Some(section);
         self.open = None;
+        // A picture being cropped goes with the page it was chosen on.
+        self.crop = None;
         self.record = None;
         if let Some(before) = before.filter(|before| *before != section) {
             leave_new(cx, before);
@@ -345,6 +370,7 @@ impl Settings {
         }
         if section == Section::Appearance && before != Some(Section::Appearance) {
             self.icons = desktop_icons::Icons::new(cx.client.root(), &cx.layout.prefs);
+            self.images = custom_images::Images::read(cx.client.root());
         }
         if before == Some(Section::Voice) && section != Section::Voice {
             self.end_mic_test(cx);
@@ -442,6 +468,8 @@ impl Settings {
                 return task;
             }
             Event::Font(event) => return self.font_event(event, cx),
+            Event::Images(event) => return self.images_event(event, cx),
+            Event::Crop(event) => return self.crop_event(event, cx),
             Event::Record(target, on) => self.record(target, on),
             Event::Heard(heard) => self.heard(heard, cx),
             Event::Keybind(event) => self.keybind_event(event, cx),
@@ -588,21 +616,25 @@ impl<'a> Page<'a> {
         let settings = self.s;
         let theme = self.cx.look.theme;
         let section = settings.section();
-        let page = match section {
-            Section::Account => self.account_page(),
-            Section::Voice => self.voice_page(),
-            Section::Messages => self.messages_page(),
-            Section::Accessibility => self.accessibility_page(),
-            Section::Notifications => self.notifications_page(),
-            Section::Discord => self.discord_page(),
-            Section::Sounds => self.sounds_page(),
-            Section::Advanced => self.advanced_page(),
-            Section::Appearance => self.appearance_page(),
-            Section::Themes => self.themes_page(),
-            Section::Games => self.games_page(),
-            Section::Keybinds => self.keybinds_page(),
-            Section::About => self.about_page(),
-            Section::Kairo => self.kairo_page(),
+        let page = if let Some(crop) = &settings.crop {
+            self.crop_view(crop)
+        } else {
+            match section {
+                Section::Account => self.account_page(),
+                Section::Voice => self.voice_page(),
+                Section::Messages => self.messages_page(),
+                Section::Accessibility => self.accessibility_page(),
+                Section::Notifications => self.notifications_page(),
+                Section::Discord => self.discord_page(),
+                Section::Sounds => self.sounds_page(),
+                Section::Advanced => self.advanced_page(),
+                Section::Appearance => self.appearance_page(),
+                Section::Themes => self.themes_page(),
+                Section::Games => self.games_page(),
+                Section::Keybinds => self.keybinds_page(),
+                Section::About => self.about_page(),
+                Section::Kairo => self.kairo_page(),
+            }
         };
         let line = bar(theme.line, Length::Fill, 1);
         let header = column![
@@ -818,7 +850,8 @@ impl<'a> Page<'a> {
                 if !query.is_empty() && !section.title().to_lowercase().contains(&query) {
                     continue;
                 }
-                entries = entries.push(self.nav_row(section, settings.section() == section));
+                entries =
+                    entries.push(self.nav_row(section, settings.section().listed() == section));
             }
         }
         let list = scroll_view(container(entries).padding(iced::Padding {

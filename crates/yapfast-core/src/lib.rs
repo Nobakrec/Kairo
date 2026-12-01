@@ -49,6 +49,7 @@ pub mod encode;
 #[cfg(feature = "matrix")]
 pub mod experiment;
 pub mod frames;
+pub mod kairo_mark;
 pub mod keybinds;
 pub mod layout_file;
 pub mod leveling;

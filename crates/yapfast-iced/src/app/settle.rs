@@ -238,6 +238,12 @@ impl App {
                         crate::picker::keep_emoji(self, near, first);
                     }
                     Request::Restart => tasks.push(self.restart()),
+                    Request::KairoImages => {
+                        self.win
+                            .icons
+                            .set_pictures(crate::kairo_images::load(self.client.root()));
+                        self.dirty = true;
+                    }
                     Request::Uninstall => match crate::kairo::start_uninstaller() {
                         Ok(()) => tasks.push(self.quit()),
                         Err(error) => tracing::warn!(%error, "could not uninstall"),

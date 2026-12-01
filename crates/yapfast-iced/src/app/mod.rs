@@ -311,6 +311,7 @@ impl App {
             frame: Size::new(width / zoom, height / zoom),
             ..Default::default()
         };
+        let kairo_pictures = crate::kairo_images::load(client.root());
         let mut app = Self {
             client,
             window: Size::new(width, height),
@@ -323,7 +324,11 @@ impl App {
             mentions_seen: Default::default(),
             bar_drag: Default::default(),
             announce_updates: false,
-            win: Window::new(crate::pictures::Pictures::new(fitter), theme_icons),
+            win: {
+                let mut win = Window::new(crate::pictures::Pictures::new(fitter), theme_icons);
+                win.icons.set_pictures(kairo_pictures);
+                win
+            },
             pointed: Pointed::default(),
             layout,
             aside_drag: None,
@@ -428,9 +433,27 @@ impl App {
         } else {
             Task::none()
         };
+        // Kairo's badge list, from Kairo's repository; no test reaches it.
+        let badges = if cfg!(test) {
+            Task::none()
+        } else {
+            Task::future(crate::theme_remote::kairo_badge_list(
+                app.client.shared_runtime(),
+            ))
+            .discard()
+        };
         (
             app,
-            Task::batch([sync, frames, focus, away, talk, system_theme, motion]),
+            Task::batch([
+                sync,
+                frames,
+                focus,
+                away,
+                talk,
+                system_theme,
+                motion,
+                badges,
+            ]),
         )
     }
 

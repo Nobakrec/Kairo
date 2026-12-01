@@ -151,6 +151,50 @@ pub fn svg_drawn(svg: &str, size: u32) -> Canvas {
     canvas
 }
 
+/// A picture the person chose for an icon, `size` pixels square: the
+/// middle square of it, as Discord crops an avatar, scaled smoothly, in
+/// its own colours.
+pub fn picture(picture: &crate::icons::Picture, size: u32) -> Canvas {
+    let mut canvas = Canvas::new(size, size);
+    let premultiplied: Vec<u8> = picture
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|&[r, g, b, a]| {
+            let scale = |c: u8| ((u16::from(c) * u16::from(a) + 127) / 255) as u8;
+            [scale(r), scale(g), scale(b), a]
+        })
+        .collect();
+    let (Some(source), Some(mut pixmap)) = (
+        tiny_skia::IntSize::from_wh(picture.width, picture.height)
+            .and_then(|size| tiny_skia::Pixmap::from_vec(premultiplied, size)),
+        tiny_skia::Pixmap::new(size, size),
+    ) else {
+        return canvas;
+    };
+    let side = picture.width.min(picture.height).max(1) as f32;
+    let scale = size as f32 / side;
+    let left = (picture.width as f32 - side) / 2.0;
+    let top = (picture.height as f32 - side) / 2.0;
+    pixmap.draw_pixmap(
+        0,
+        0,
+        source.as_ref(),
+        &tiny_skia::PixmapPaint {
+            quality: tiny_skia::FilterQuality::Bicubic,
+            ..Default::default()
+        },
+        tiny_skia::Transform::from_translate(-left, -top).post_scale(scale, scale),
+        None,
+    );
+    canvas.pixels = pixmap.take();
+    for pixel in canvas.pixels.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
+    }
+    canvas
+}
+
 /// One of the kit's icons (`icons/`, a 24 by 24 view box) drawn whole by
 /// resvg, strokes, circles, groups and transforms included, in `rgb` at
 /// `size` pixels: premultiplied BGRA, as a `Canvas` is. resvg here has no

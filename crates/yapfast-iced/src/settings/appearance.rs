@@ -60,6 +60,9 @@ pub struct Editor {
     /// while open so hue isn't lost on grey or black.
     pub picker: Option<usize>,
     pub hsv: Hsv,
+    /// The open picker was opened from the live window, so it shows under
+    /// the window rather than in the list.
+    pub from_preview: bool,
 }
 
 impl Editor {
@@ -81,6 +84,7 @@ impl Editor {
             confirming: false,
             picker: None,
             hsv: [0.0; 3],
+            from_preview: false,
         };
         editor.fill();
         editor
@@ -196,6 +200,8 @@ pub enum Event {
     Filter(ThemeFilter),
     /// A tab of the page: leaving the creator or the editor cancels it.
     Tab(theme_marketplace::Tab),
+    /// One of Themes' tabs from Appearance's tab row: Themes shows it.
+    ThemesTab(theme_marketplace::Tab),
     TurnOff,
     Revert,
     Performance(i32),
@@ -241,6 +247,9 @@ pub enum Event {
     /// Lists people's connections on the floating profile card, or leaves
     /// them to the full profile.
     CardConnections(bool),
+    /// A part of Kairo's live window clicked, by its colour's token: its
+    /// colour opens, in the editor on a copy of the theme if none is open.
+    PreviewPick(&'static str),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -297,6 +306,11 @@ impl Settings {
                 choose(cx, &id);
             }
             Event::Filter(filter) => self.theme_filter = filter,
+            Event::ThemesTab(tab) => {
+                let shown = self.show(Section::Themes, cx);
+                let tab = self.update(SettingsEvent::Theme(Event::Tab(tab)), cx);
+                return Task::batch([shown, tab]);
+            }
             Event::Tab(tab) => {
                 self.cancel_theme(cx);
                 return self.update(
@@ -451,6 +465,7 @@ impl Settings {
                     return Task::none();
                 };
                 self.open = None;
+                editor.from_preview = false;
                 match which {
                     Some(index) if editor.picker != Some(index) => {
                         if let Some(colour) = editor.colour(index) {
@@ -461,6 +476,27 @@ impl Settings {
                     }
                     _ => editor.picker = None,
                 }
+            }
+            Event::PreviewPick(token) => {
+                if self.editor.is_none() {
+                    self.theme_note = None;
+                    self.new_theme(cx);
+                }
+                self.open = None;
+                let Some(editor) = self.editor.as_mut() else {
+                    return Task::none();
+                };
+                let Some(index) = editor.fields.iter().position(|(name, ..)| name == token) else {
+                    return Task::none();
+                };
+                let Some(colour) = editor.colour(index) else {
+                    return Task::none();
+                };
+                editor.picker = Some(index);
+                editor.from_preview = true;
+                editor.hsv = rgb_hsv(colour.rgb_part());
+                cx.touch();
+                return operation::focus(Id::new(COLOUR_CODE));
             }
             Event::Hsv(hsv) => {
                 let Some(editor) = self.editor.as_mut() else {
@@ -533,7 +569,7 @@ impl Settings {
 
     fn open_editor(&mut self, editor: Editor, cx: &mut Cx<'_>) {
         // As in the Slint build, New theme and Edit in Appearance lead to the
-        // creator inside Settings → Themes rather than turning Appearance
+        // creator inside Settings → Appearance rather than turning Appearance
         // into a second theme-management page.
         self.section = Some(Section::Themes);
         self.editor = Some(editor);
@@ -996,12 +1032,12 @@ impl<'a> Page<'a> {
                 form::note(
                     theme,
                     format!(
-                        "Showing {name}, an installed theme. Choose one above, or manage it in Themes."
+                        "Showing {name}, an installed theme. Choose one above, or manage it in Installed."
                     ),
                 )
             },
         );
-        let mut head = vec![form::title(theme, "Appearance")];
+        let mut head = vec![form::title(theme, "Appearance"), self.appearance_tabs()];
         head.extend(self.theme_note());
         head.extend([
             form::group([
@@ -1009,7 +1045,9 @@ impl<'a> Page<'a> {
                 filter_bar,
                 tiles,
             ]),
+            self.live_window(),
             self.font_section(),
+            self.images_section(),
             installed_note,
             theme_options,
             switch(
@@ -1320,6 +1358,19 @@ impl<'a> Page<'a> {
                 .description("Drop-down lists and scroll bars draw dark to match.")
                 .view(self.cx.look),
             );
+            let selected = editor
+                .picker
+                .filter(|_| editor.from_preview)
+                .and_then(|index| editor.fields.get(index))
+                .map(|(name, ..)| name.as_str());
+            let mut live = vec![
+                form::heading(theme, "CLICK TO COLOUR"),
+                super::live_preview::window(&editor.theme, selected),
+            ];
+            if let Some(index) = editor.picker.filter(|_| editor.from_preview) {
+                live.push(colour_cell(theme, editor, index, true));
+            }
+            parts.push(form::group(live));
             parts.push(form::group([
                 form::heading(theme, "EVERY COLOUR"),
                 form::note(
@@ -1475,6 +1526,28 @@ fn preview<'a>(palette: &palette::Theme, width: f32) -> Element<'a, Message> {
 }
 
 impl<'a> Page<'a> {
+    /// Kairo's live window in the theme shown, each part a click from its
+    /// colour.
+    fn live_window(self) -> Element<'a, Message> {
+        let chosen = self.cx.themes.chosen_id();
+        let shown = palette::starts(&self.cx.themes.custom)
+            .find(|start| start.id == chosen)
+            .or_else(|| palette::starts(&self.cx.themes.custom).next())
+            .map(|start| start.theme);
+        let Some(shown) = shown else {
+            return Space::new().height(0).into();
+        };
+        let theme = self.cx.look.theme;
+        form::group([
+            form::heading(theme, "TRY IT"),
+            form::note(
+                theme,
+                "Click any part of this window to change its colour. Kairo makes your own copy of the theme to change, and the whole app follows as you go.",
+            ),
+            super::live_preview::window(&shown, None),
+        ])
+    }
+
     /// Appearance's "Use the system title bar", where Yapfast can draw its
     /// own: the desktop's way until it's chosen. Under the desktop's,
     /// "Show Discord's bar under it".
@@ -1530,45 +1603,55 @@ fn picker_colour_rows<'a>(
         for column_index in 0..columns {
             let mut cells = column![];
             for index in column_index * per..((column_index + 1) * per).min(editor.fields.len()) {
-                let (name, hex, wrong) = &editor.fields[index];
-                let shown = editor.colour(index).map_or(Color::TRANSPARENT, color);
-                let open = editor.picker == Some(index);
-                let card = open.then(|| {
-                    let mut code = form::field(theme, COLOUR_CODE, "#rrggbb", hex)
-                        .on_input(move |text| theme_message(Event::Colour(index, text)))
-                        .on_submit(theme_message(Event::Picker(None)));
-                    if *wrong {
-                        code = code.style(controls::field_style(
-                            theme,
-                            Color {
-                                a: 0.16,
-                                ..theme.danger
-                            },
-                            true,
-                        ));
-                    }
-                    form::colour_card(
-                        theme,
-                        ColourPad::new(editor.hsv, |hsv| theme_message(Event::Hsv(hsv))),
-                        code,
-                    )
-                });
-                cells = cells.push(
-                    form::colour_row(theme, name, shown, hex, *wrong, move |text| {
-                        theme_message(Event::Colour(index, text))
-                    })
-                    .picker(
-                        open,
-                        theme_message(Event::Picker(Some(index))),
-                        card,
-                        theme_message(Event::Picker(None)),
-                    ),
-                );
+                let open = editor.picker == Some(index) && !editor.from_preview;
+                cells = cells.push(colour_cell(theme, editor, index, open));
             }
             line = line.push(container(cells).width(Length::FillPortion(1)));
         }
         line.into()
     })
     .height(Length::Shrink)
+    .into()
+}
+
+/// One colour's row in the editor: its name, swatch and code, and its
+/// picker card while `open`.
+fn colour_cell<'a>(
+    theme: &'a crate::theme::Theme,
+    editor: &'a Editor,
+    index: usize,
+    open: bool,
+) -> Element<'a, Message> {
+    let (name, hex, wrong) = &editor.fields[index];
+    let shown = editor.colour(index).map_or(Color::TRANSPARENT, color);
+    let card = open.then(|| {
+        let mut code = form::field(theme, COLOUR_CODE, "#rrggbb", hex)
+            .on_input(move |text| theme_message(Event::Colour(index, text)))
+            .on_submit(theme_message(Event::Picker(None)));
+        if *wrong {
+            code = code.style(controls::field_style(
+                theme,
+                Color {
+                    a: 0.16,
+                    ..theme.danger
+                },
+                true,
+            ));
+        }
+        form::colour_card(
+            theme,
+            ColourPad::new(editor.hsv, |hsv| theme_message(Event::Hsv(hsv))),
+            code,
+        )
+    });
+    form::colour_row(theme, name, shown, hex, *wrong, move |text| {
+        theme_message(Event::Colour(index, text))
+    })
+    .picker(
+        open,
+        theme_message(Event::Picker(Some(index))),
+        card,
+        theme_message(Event::Picker(None)),
+    )
     .into()
 }

@@ -591,6 +591,9 @@ pub struct AppState {
     /// The editor of this account's Discord profile, its main one or one
     /// server's, while it's open; its pictures go when it closes.
     pub profile_editor: Option<ProfileEditor>,
+    /// How the last change to Kairo's badge went, for Settings: on or off,
+    /// or why it couldn't change. None while it's changing.
+    pub kairo_mark: Option<Result<bool, String>>,
     /// Counts changes to [`Self::profile_editor`], its opening and closing
     /// too, so a client can tell when what it made of it is out of date.
     pub profile_editor_changes: u64,
@@ -1833,6 +1836,9 @@ pub enum Action {
     /// Mark every conversation read, servers and DMs, as Vencord's
     /// ReadAllNotificationsButton does: Kairo's Read All on the rail.
     MarkAllRead,
+    /// Kairo's badge switched on or off: the mark goes on this account's
+    /// About Me or comes off it (`crate::kairo_mark`).
+    KairoMark(bool),
     /// Go to wherever a conversation is listed and open it.
     Open(String),
     /// [`Action::Open`], showing the conversation's messages: a voice
@@ -3707,6 +3713,12 @@ impl Application {
             Action::SelectRoom(id) => self.select_room(id),
             Action::MarkRead(id) => self.mark_read(id),
             Action::MarkAllRead => self.mark_all_read(),
+            Action::KairoMark(on) => {
+                self.state.kairo_mark = None;
+                vec![Effect::Backend(Command::Discord(
+                    DiscordCommand::KairoMark(on),
+                ))]
+            }
             Action::EditLast => self.edit_last(),
             Action::OpenNewDm => self.open_new_dm(),
             Action::NewDmQuery(query) => {
@@ -4945,6 +4957,7 @@ impl Application {
                 self.profile_picture_read(kind, path, result);
             }
             Event::ProfileSaved { server, result } => return self.profile_saved(server, result),
+            Event::KairoMarked(result) => self.state.kairo_mark = Some(result),
             Event::MfaRequired { id, methods } => return self.mfa_required(id, methods),
             Event::MfaFinished { id, result } => return self.mfa_finished(id, result),
             Event::MfaTexted { id, result } => self.mfa_texted(id, result),

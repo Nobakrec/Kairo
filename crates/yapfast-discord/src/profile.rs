@@ -220,6 +220,54 @@ fn connection_url(kind: &str, id: &str, name: &str) -> Option<String> {
     })
 }
 
+/// Where Kairo gets a service's icon for a connection: the address of the
+/// service's own site icon, as a browser's tab shows it, from Google's
+/// favicon service, which answers every site with a PNG of one size. Only
+/// the service's site goes there, never whose account it is. None for a
+/// service Kairo doesn't know, which keeps the plain link icon.
+pub fn connection_icon(kind: &str, name: &str) -> Option<String> {
+    let site = match kind {
+        "steam" => "steampowered.com",
+        "twitch" => "twitch.tv",
+        "github" => "github.com",
+        "youtube" => "youtube.com",
+        "twitter" | "x" => "x.com",
+        "reddit" => "reddit.com",
+        "spotify" => "spotify.com",
+        "tiktok" => "tiktok.com",
+        "bluesky" => "bsky.app",
+        "xbox" => "xbox.com",
+        "playstation" => "playstation.com",
+        "battlenet" => "battle.net",
+        "epicgames" => "epicgames.com",
+        "riotgames" | "leagueoflegends" => "riotgames.com",
+        "roblox" => "roblox.com",
+        "instagram" => "instagram.com",
+        "facebook" => "facebook.com",
+        "paypal" => "paypal.com",
+        "ebay" => "ebay.com",
+        "crunchyroll" => "crunchyroll.com",
+        "bungie" => "bungie.net",
+        "amazon-music" => "music.amazon.com",
+        // A verified website: the account's name is its domain.
+        "domain" if is_domain(name) => name,
+        _ => return None,
+    };
+    Some(format!("{FAVICONS}{site}&sz=64"))
+}
+
+/// Google's favicon service, which [`connection_icon`] addresses.
+pub const FAVICONS: &str = "https://www.google.com/s2/favicons?domain=";
+
+/// Whether `name` is a plain domain, safe in [`connection_icon`]'s address.
+fn is_domain(name: &str) -> bool {
+    name.contains('.')
+        && name.len() <= 253
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+}
+
 /// One of the badges a profile shows: HypeSquad, Active Developer, a
 /// subscriber's Nitro tier and the like.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -528,6 +576,24 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_connection_shows_its_services_icon_by_its_site_alone() {
+        assert_eq!(
+            super::connection_icon("steam", "someone").as_deref(),
+            Some("https://www.google.com/s2/favicons?domain=steampowered.com&sz=64")
+        );
+        assert_eq!(
+            super::connection_icon("domain", "augustrec.straw.page").as_deref(),
+            Some("https://www.google.com/s2/favicons?domain=augustrec.straw.page&sz=64")
+        );
+        assert_eq!(
+            super::connection_icon("domain", "x&y=1"),
+            None,
+            "not a domain"
+        );
+        assert_eq!(super::connection_icon("somethingnew", "a"), None);
+    }
 
     #[test]
     fn a_frame_comes_from_its_collectible_with_the_back_layers_first() {

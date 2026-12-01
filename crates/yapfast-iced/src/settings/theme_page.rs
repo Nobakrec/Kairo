@@ -14,7 +14,7 @@ use yapfast_core::themes::{Mode, options};
 use yapfast_iced_kit::theme_page as kit;
 
 use super::{
-    Page,
+    Page, Section,
     appearance::{Event, marketplace_message, theme_message},
     theme_creator, theme_marketplace,
     theme_marketplace::{Spot, Tab},
@@ -68,12 +68,12 @@ impl<'a> Page<'a> {
                 .map(marketplace_message),
         };
         let mut parts = vec![
-            form::title(theme, "Themes"),
+            form::title(theme, "Appearance"),
+            self.appearance_tabs(),
             form::note(
                 theme,
                 "Themes restyle Kairo: its colours, fonts, shapes, art and sounds. A theme is data, never code, and you see what one changes before it's installed.",
             ),
-            self.theme_tabs(),
         ];
         // Always a slot, so the body keeps its place in the tree as an error
         // comes and goes: typing into Add from URL's field after an error
@@ -99,26 +99,37 @@ impl<'a> Page<'a> {
         form::page(parts)
     }
 
-    /// Installed, Marketplace, Add from URL, Create: the role editor's
-    /// underlined tabs.
-    pub(super) fn theme_tabs(self) -> Element<'a, Message> {
-        let current = if self.s.creator.is_some() || self.s.editor.is_some() {
-            Tab::Create
+    /// Kairo's one Appearance page: Appearance's own settings, then Themes'
+    /// tabs, the role editor's underlined tabs, in one row on both pages.
+    pub(super) fn appearance_tabs(self) -> Element<'a, Message> {
+        let on_themes = self.s.section() == Section::Themes;
+        let current = if !on_themes {
+            None
+        } else if self.s.creator.is_some() || self.s.editor.is_some() {
+            Some(Tab::Create)
         } else {
-            self.s.marketplace.tab
+            Some(self.s.marketplace.tab)
         };
         let tabs = [
-            ("Installed", Tab::Installed),
-            ("Marketplace", Tab::Marketplace),
-            ("Add from URL", Tab::AddFromUrl),
-            ("Create", Tab::Create),
+            ("Appearance", None),
+            ("Installed", Some(Tab::Installed)),
+            ("Marketplace", Some(Tab::Marketplace)),
+            ("Add from URL", Some(Tab::AddFromUrl)),
+            ("Create", Some(Tab::Create)),
         ];
-        let focused = tabs
-            .iter()
-            .position(|(_, tab)| self.s.marketplace.focus == Some(Spot::Tab(*tab)));
+        let focused = tabs.iter().position(|(_, tab)| {
+            tab.is_some_and(|tab| self.s.marketplace.focus == Some(Spot::Tab(tab)))
+        });
         kit::tabs_focused(
             self.cx.look.theme,
-            tabs.map(|(label, tab)| (label, current == tab, theme_message(Event::Tab(tab)))),
+            tabs.map(|(label, tab)| {
+                let message = match tab {
+                    None => crate::app::settings(super::Event::Open(Section::Appearance)),
+                    Some(tab) if on_themes => theme_message(Event::Tab(tab)),
+                    Some(tab) => theme_message(Event::ThemesTab(tab)),
+                };
+                (label, current == tab, message)
+            }),
             focused,
         )
     }

@@ -18,7 +18,7 @@ use iced::{
 };
 use yapfast_core::{
     theme::{self as palette, Colour, Custom},
-    themes::creator::{self as core, Background, Density, Messages, Spec},
+    themes::creator::{self as core, Area, Background, Density, Messages, Spec},
 };
 use yapfast_iced_kit::theme_page as kit;
 
@@ -85,6 +85,8 @@ struct Snapshot {
 #[derive(Clone, Default)]
 struct DraftAssets {
     picture: Option<Arc<[u8]>>,
+    /// Each area's own picture (Kairo's), as JPEG.
+    areas: BTreeMap<Area, Arc<[u8]>>,
     fonts: BTreeMap<String, Arc<[u8]>>,
 }
 
@@ -288,6 +290,12 @@ pub enum Event {
     PickPicture,
     PicturePicked(u64, Option<PathBuf>),
     PictureReady(u64, Result<PictureArrival, String>),
+    /// Kairo's area pictures: choose one for an area, the file chosen, the
+    /// picture made ready, or take it away.
+    PickArea(Area),
+    AreaPicked(u64, Area, Option<PathBuf>),
+    AreaReady(u64, Area, Result<Vec<u8>, String>),
+    RemoveArea(Area),
     Suggestions(u64, Vec<Suggested>),
     Suggested(usize),
     Blur(u8),
@@ -334,18 +342,30 @@ fn pick_picture(generation: u64) -> Task<Message> {
     )
 }
 
-fn prepare_picture(generation: u64, path: PathBuf) -> Task<Message> {
+fn pick_area(generation: u64, area: Area) -> Task<Message> {
+    Task::perform(
+        async {
+            rfd::AsyncFileDialog::new()
+                .set_title("Choose a picture for this area")
+                .add_filter("Pictures", &["jpg", "jpeg", "png", "webp", "bmp", "gif"])
+                .pick_file()
+                .await
+                .map(|file| file.path().to_owned())
+        },
+        move |path| message(Event::AreaPicked(generation, area, path)),
+    )
+}
+
+fn prepare_area(generation: u64, area: Area, bytes: Vec<u8>) -> Task<Message> {
     Task::perform(
         async move {
             tokio::task::spawn_blocking(move || {
-                let bytes = std::fs::read(path)
-                    .map_err(|_| "That file isn't a picture Kairo can use".to_owned())?;
-                PictureArrival::prepare(&bytes)
+                core::prepare_picture(&bytes).map(|prepared| prepared.jpeg)
             })
             .await
             .unwrap_or_else(|_| Err("That picture couldn't be read".to_owned()))
         },
-        move |arrival| message(Event::PictureReady(generation, arrival)),
+        move |jpeg| message(Event::AreaReady(generation, area, jpeg)),
     )
 }
 
@@ -615,13 +635,30 @@ impl Settings {
                 let Some(path) = path else {
                     return Task::none();
                 };
-                return prepare_picture(generation, path);
+                // Cropped first; what the frame keeps comes back as bytes.
+                return super::crop::open(super::crop::Target::CreatorPicture(generation), path);
             }
             Event::PictureReady(generation, arrival) => {
                 if self.creator_is(generation) {
                     self.creator_picture(arrival, cx);
                 }
             }
+            Event::PickArea(area) => {
+                return self
+                    .creator
+                    .as_ref()
+                    .map_or_else(Task::none, |creator| pick_area(creator.generation, area));
+            }
+            Event::AreaPicked(generation, area, Some(path)) if self.creator_is(generation) => {
+                return super::crop::open(super::crop::Target::CreatorArea(generation, area), path);
+            }
+            Event::AreaPicked(..) => {}
+            Event::AreaReady(generation, area, jpeg) => {
+                if self.creator_is(generation) {
+                    self.creator_area(area, jpeg.map(Some), cx);
+                }
+            }
+            Event::RemoveArea(area) => self.creator_area(area, Ok(None), cx),
             Event::Suggestions(generation, suggestions) => {
                 if let Some(creator) = self
                     .creator
@@ -638,7 +675,10 @@ impl Settings {
                 let Some(suggestion) = creator.suggestions.get(index) else {
                     return Task::none();
                 };
-                return prepare_picture(creator.generation, suggestion.path.clone());
+                return super::crop::open(
+                    super::crop::Target::CreatorPicture(creator.generation),
+                    suggestion.path.clone(),
+                );
             }
             Event::Blur(blur) => self.creator_change(cx, false, |spec| spec.blur = blur.min(100)),
             Event::Dim(dim) => self.creator_change(cx, false, |spec| spec.dim = dim.min(100)),
@@ -952,6 +992,21 @@ impl Settings {
                 }
             }
         }
+        let chosen: Vec<Area> = Area::ALL
+            .into_iter()
+            .filter(|area| area.chosen(spec))
+            .collect();
+        for area in chosen {
+            let bytes = source
+                .as_ref()
+                .and_then(|source| std::fs::read(source.join(area.file())).ok());
+            match bytes {
+                Some(bytes) => {
+                    assets.areas.insert(area, Arc::from(bytes));
+                }
+                None => area.set(spec, false),
+            }
+        }
         spec.fonts.retain(|font| {
             let safe = Path::new(&font.file)
                 .components()
@@ -992,6 +1047,9 @@ impl Settings {
         if let Some(picture) = creator.assets.picture.as_deref() {
             core::store_picture(&draft, picture)?;
         }
+        for (area, picture) in &creator.assets.areas {
+            core::store_area_picture(&draft, *area, picture)?;
+        }
         for (file, bytes) in &creator.assets.fonts {
             let path = draft.join(file);
             if let Some(parent) = path.parent() {
@@ -1000,6 +1058,84 @@ impl Settings {
             std::fs::write(path, bytes)?;
         }
         Ok(())
+    }
+
+    /// The theme's picture as the crop kept it, made ready off the window's
+    /// thread.
+    pub(super) fn creator_picture_cropped(
+        &self,
+        generation: u64,
+        bytes: Result<Vec<u8>, String>,
+    ) -> Task<Message> {
+        if !self.creator_is(generation) {
+            return Task::none();
+        }
+        let bytes = match bytes {
+            Ok(bytes) => bytes,
+            Err(reason) => {
+                return Task::done(message(Event::PictureReady(generation, Err(reason))));
+            }
+        };
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || PictureArrival::prepare(&bytes))
+                    .await
+                    .unwrap_or_else(|_| Err("That picture couldn't be read".to_owned()))
+            },
+            move |arrival| message(Event::PictureReady(generation, arrival)),
+        )
+    }
+
+    /// An area's picture as the crop kept it, made ready off the window's
+    /// thread.
+    pub(super) fn creator_area_cropped(
+        &self,
+        generation: u64,
+        area: Area,
+        bytes: Result<Vec<u8>, String>,
+    ) -> Task<Message> {
+        if !self.creator_is(generation) {
+            return Task::none();
+        }
+        match bytes {
+            Ok(bytes) => prepare_area(generation, area, bytes),
+            Err(reason) => Task::done(message(Event::AreaReady(generation, area, Err(reason)))),
+        }
+    }
+
+    /// An area's own picture chosen (`Some`) or taken away (`None`), or why
+    /// it couldn't be read.
+    fn creator_area(&mut self, area: Area, jpeg: Result<Option<Vec<u8>>, String>, cx: &mut Cx<'_>) {
+        let Some(creator) = self.creator.as_mut() else {
+            return;
+        };
+        let jpeg = match jpeg {
+            Ok(jpeg) => jpeg,
+            Err(reason) => {
+                creator.note = Some((reason, true));
+                return;
+            }
+        };
+        creator.remember();
+        area.set(&mut creator.spec, jpeg.is_some());
+        match jpeg {
+            Some(jpeg) => {
+                creator.assets.areas.insert(area, Arc::from(jpeg));
+                creator.note = Some((
+                    format!("Added the {} picture.", area.label().to_lowercase()),
+                    false,
+                ));
+            }
+            None => {
+                creator.assets.areas.remove(&area);
+                creator.note = None;
+            }
+        }
+        creator.refresh(false);
+        if let Err(error) = Self::sync_draft(cx.client.root(), creator) {
+            creator.note = Some((format!("The picture couldn't be kept: {error}"), true));
+        }
+        self.show_creator(cx);
     }
 
     fn creator_picture(&mut self, arrival: Result<PictureArrival, String>, cx: &mut Cx<'_>) {
@@ -1630,7 +1766,7 @@ impl<'a> Page<'a> {
                 .into()
             }
         });
-        let mut head = column![self.theme_tabs(), bar].spacing(16);
+        let mut head = column![self.appearance_tabs(), bar].spacing(16);
         if let Some(steps) = steps {
             head = head.push(steps);
         }
@@ -2076,9 +2212,46 @@ impl<'a> Page<'a> {
                     "The picture goes behind Kairo, and its colours become the theme's.".into()
                 }),
             ),
+            section(
+                theme,
+                "PICTURES FOR EACH AREA",
+                Area::ALL
+                    .into_iter()
+                    .map(|area| self.area_row(creator, area))
+                    .collect(),
+                Some("A picture of its own behind the server list or the channel list, faint enough that names stay readable. The chat takes the picture above.".into()),
+            ),
         ]
         .spacing(SECTIONS)
         .into()
+    }
+
+    /// An area's picture: Choose (or Change) and Remove.
+    fn area_row(self, creator: &'a Creator, area: Area) -> Element<'a, Message> {
+        let theme = self.cx.look.theme;
+        let chosen = area.chosen(&creator.spec);
+        let mut buttons = row![
+            action(
+                theme,
+                if chosen { "Change" } else { "Choose a picture" },
+                Kind::Plain,
+                Some(message(Event::PickArea(area))),
+            )
+            .small()
+        ]
+        .spacing(8);
+        if chosen {
+            buttons = buttons.push(
+                action(
+                    theme,
+                    "Remove",
+                    Kind::Plain,
+                    Some(message(Event::RemoveArea(area))),
+                )
+                .small(),
+            );
+        }
+        form::beside(text(area.label()).size(14).color(theme.text), buttons)
     }
 
     /// A theme to start from: its colours as a window the size of a

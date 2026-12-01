@@ -70,6 +70,9 @@ pub struct Look {
     pub thought: Status,
     pub activities: Vec<ActivityLook>,
     pub bio: Option<Arc<Body>>,
+    /// Kairo's badges for them (`yapfast_core::kairo_mark`): the list's, or
+    /// Uses Kairo for the mark in their About Me.
+    pub kairo: Vec<String>,
     pub offer: Offer,
     pub own: bool,
     pub bot: bool,
@@ -175,8 +178,11 @@ impl Look {
         if discord && !own {
             tabs.push(Tab::Servers);
         }
-        let bio = (!profile.bio.trim().is_empty()).then(|| {
-            let mut body = crate::markdown::parse(&profile.bio, &[], link, "bio", |_| true);
+        let kairo = yapfast_core::kairo_mark::badges(&profile.id, &profile.bio);
+        // Kairo's mark is never shown.
+        let plain_bio = yapfast_core::kairo_mark::without_mark(&profile.bio);
+        let bio = (!plain_bio.trim().is_empty()).then(|| {
+            let mut body = crate::markdown::parse(&plain_bio, &[], link, "bio", |_| true);
             crate::markdown::with_emoji(&mut body, &profile.bio_emoji);
             Arc::new(body)
         });
@@ -207,6 +213,7 @@ impl Look {
                 .and_then(|live| live.presence)
                 .or(profile.presence),
             bio,
+            kairo,
             offer: if !discord {
                 Offer::None
             } else {

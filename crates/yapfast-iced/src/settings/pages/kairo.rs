@@ -72,6 +72,32 @@ impl<'a> Page<'a> {
                 |on| Pref::Kairo(Switch::PlatformIndicators, on),
             ),
             self.flip(
+                "Readable name colours",
+                "Role colours too pale for a light theme, or too dark for a dark one, are shaded until they read, keeping their colour.",
+                kairo.readable_names,
+                |on| Pref::Kairo(Switch::ReadableNames, on),
+            ),
+            self.flip(
+                "Connection icons",
+                "Each account in a profile's Connections shows its service's icon, from Google's favicon service, which is only asked for the service's site.",
+                kairo.connection_icons,
+                |on| Pref::Kairo(Switch::ConnectionIcons, on),
+            ),
+            self.flip(
+                "Kairo badge",
+                "Other Kairo users see a Kairo badge on your profile. It works by adding a few invisible characters to the end of your About Me; turning this off takes them away. Discord and its apps show nothing different.",
+                kairo.badge,
+                |on| Pref::Kairo(Switch::Badge, on),
+            ),
+            match &self.cx.state.kairo_mark {
+                Some(Err(why)) => text(why.clone()).size(13).color(theme.danger).into(),
+                Some(Ok(true)) => text("Your profile shows the Kairo badge to other Kairo users.")
+                    .size(13)
+                    .color(theme.muted)
+                    .into(),
+                _ => iced::widget::Space::new().height(0).into(),
+            },
+            self.flip(
                 "Member count",
                 "How many members are online, and how many a server has, over its member list.",
                 kairo.member_count,

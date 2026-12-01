@@ -311,6 +311,10 @@ impl Settings {
             Pref::Kairo(switch, on) => {
                 cx.layout.kairo.set(switch, on);
                 cx.keep("kairo", cx.layout.kairo);
+                // The badge is a mark on this account's About Me.
+                if switch == crate::kairo::Switch::Badge {
+                    cx.dispatch(Action::KairoMark(on));
+                }
             }
             Pref::DeveloperMode(on) => {
                 cx.layout.developer_mode = on;

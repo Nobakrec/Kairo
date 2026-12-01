@@ -661,3 +661,44 @@ fn hovers_are_washes_that_keep_text_readable_on_every_ground() {
     }
     assert!(tried >= 700);
 }
+
+/// Kairo's area pictures: the server list and the channel list each show
+/// their own picture, faint over their grounds, with or without glass, and
+/// the theme still installs.
+#[test]
+fn the_server_and_channel_lists_take_pictures_of_their_own() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let picture = jpeg(&solid(64, 48, |x, _| [x as u8 * 3, 40, 90]));
+    for area in Area::ALL {
+        store_area_picture(folder.path(), area, &picture).expect("kept");
+    }
+    for glass in [false, true] {
+        let spec = Spec {
+            rail_picture: true,
+            sidebar_picture: true,
+            glass,
+            ..Spec::default()
+        };
+        assert_eq!(
+            refused_in(folder.path(), &spec, &derive(&spec)),
+            None,
+            "glass {glass}"
+        );
+        let files = Files::read(folder.path()).expect("read back");
+        let value: Value = serde_json::from_str(&files.manifest).expect("JSON");
+        assert_eq!(
+            value["art"]["surfaces"]["rail"][0]["image"],
+            json!(Area::Rail.file())
+        );
+        assert_eq!(
+            value["art"]["surfaces"]["sidebar"][0]["image"],
+            json!(Area::Sidebar.file())
+        );
+        assert!(licence(&spec).contains(Area::Sidebar.file()));
+    }
+    let plain = Spec::default();
+    let value: Value =
+        serde_json::from_str(&manifest(&plain, "Plain", "custom:3", &derive(&plain)))
+            .expect("JSON");
+    assert!(value.get("art").is_none(), "no pictures, no art");
+}

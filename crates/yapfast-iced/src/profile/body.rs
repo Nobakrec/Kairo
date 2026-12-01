@@ -213,13 +213,14 @@ pub(super) fn profile_body<'a>(
     // them (any number in the DM's panel); more go under the name, 2 px
     // below it, and the panel's own keep to their row below.
     let badges = ctx.state.cosmetics.badges;
+    // Kairo's badges count as Discord's do.
+    let badge_count = profile.badges.len() + look.kairo.len();
     let beside = badges
         && !mode.large()
         && !profile.handle.is_empty()
-        && !profile.badges.is_empty()
-        && (mode == Mode::Docked || profile.badges.len() <= 6);
-    let under =
-        badges && mode == Mode::Card && !ctx.state.preview && !beside && !profile.badges.is_empty();
+        && badge_count > 0
+        && (mode == Mode::Docked || badge_count <= 6);
+    let under = badges && mode == Mode::Card && !ctx.state.preview && !beside && badge_count > 0;
     let mut names = column![name].spacing(2);
     if let Some(line) = handle_line(ctx, shown, &inks, mode, beside) {
         names = names.push(line);
@@ -233,7 +234,7 @@ pub(super) fn profile_body<'a>(
     {
         body = body.push(actions);
     }
-    if badges && !profile.badges.is_empty() && !beside && !under {
+    if badges && badge_count > 0 && !beside && !under {
         body = body.push(badge_rows(ctx, shown));
     }
     // Discord's card shows the first activity on its own tile, with the
@@ -1024,33 +1025,52 @@ fn profile_actions<'a>(
 pub(crate) fn badge_rows<'a>(ctx: crate::ctx::Ctx<'a>, shown: &'a Shown) -> Element<'a, Message> {
     let profile = shown.look.profile();
     let mut rows = column![].spacing(4);
-    for chunk in profile.badges.chunks(12) {
+    // Kairo's badges first: Kairo's logo in the accent, its words on hover.
+    let kairo = shown
+        .look
+        .kairo
+        .iter()
+        .map(|badge| -> Element<'a, Message> {
+            let logo = ctx.look.glyph(Icon::Logo, 18, ctx.look.theme.accent);
+            tooltip(
+                container(logo).center_x(20).center_y(20),
+                controls::tip(ctx.look.theme, badge.as_str()),
+                tooltip::Position::Top,
+            )
+            .gap(6)
+            .delay(BADGE_TIP_DELAY)
+            .into()
+        });
+    let discords = profile.badges.iter().map(|badge| -> Element<'a, Message> {
+        let picture: Element<'a, Message> =
+            match crate::profile::profile_picture(ctx, shown, &badge.icon, 20, 20, false) {
+                Some(picture) => Pic::square(picture, 20.0).into(),
+                None => Space::new().width(20).height(20).into(),
+            };
+        let face: Element<'a, Message> = match &badge.link {
+            Some(link) => button(picture)
+                .padding(0)
+                .on_press(Message::Link(link.clone(), Point::ORIGIN))
+                .style(|_, _| iced::widget::button::Style::default())
+                .into(),
+            None => picture,
+        };
+        // A badge that levels up has Discord's card for a tooltip,
+        // after the pointer rests on it, as Discord's waits.
+        let tip = match &badge.level {
+            Some(level) => badge_level_tip(ctx, shown, level),
+            None => controls::tip(ctx.look.theme, badge.description.as_str()),
+        };
+        tooltip(face, tip, tooltip::Position::Top)
+            .gap(6)
+            .delay(BADGE_TIP_DELAY)
+            .into()
+    });
+    let mut faces = kairo.chain(discords).peekable();
+    while faces.peek().is_some() {
         let mut pill = row![].spacing(2);
-        for badge in chunk {
-            let picture: Element<'a, Message> =
-                match crate::profile::profile_picture(ctx, shown, &badge.icon, 20, 20, false) {
-                    Some(picture) => Pic::square(picture, 20.0).into(),
-                    None => Space::new().width(20).height(20).into(),
-                };
-            let face: Element<'a, Message> = match &badge.link {
-                Some(link) => button(picture)
-                    .padding(0)
-                    .on_press(Message::Link(link.clone(), Point::ORIGIN))
-                    .style(|_, _| iced::widget::button::Style::default())
-                    .into(),
-                None => picture,
-            };
-            // A badge that levels up has Discord's card for a tooltip,
-            // after the pointer rests on it, as Discord's waits.
-            let tip = match &badge.level {
-                Some(level) => badge_level_tip(ctx, shown, level),
-                None => controls::tip(ctx.look.theme, badge.description.as_str()),
-            };
-            pill = pill.push(
-                tooltip(face, tip, tooltip::Position::Top)
-                    .gap(6)
-                    .delay(BADGE_TIP_DELAY),
-            );
+        for face in faces.by_ref().take(12) {
+            pill = pill.push(face);
         }
         let (ground, edge) = (
             crate::style::MEMBER_HOVER,
@@ -1375,9 +1395,13 @@ fn connections<'a>(
                     .color(inks.ink3),
             );
         }
-        let entry = row![ctx.look.glyph(Icon::Chain, 24, inks.ink2), words]
-            .spacing(8)
-            .align_y(Alignment::Center);
+        let icon = connection_icon(ctx, connection)
+            .and_then(|url| crate::profile::profile_picture(ctx, shown, &url, 24, 24, false))
+            .map_or_else(
+                || ctx.look.glyph(Icon::Chain, 24, inks.ink2),
+                |handle| Pic::square(handle, 24.0),
+            );
+        let entry = row![icon, words].spacing(8).align_y(Alignment::Center);
         list = list.push(match &connection.url {
             Some(url) => Element::from(
                 button(entry)
@@ -1389,6 +1413,24 @@ fn connections<'a>(
         });
     }
     list.into()
+}
+
+/// A connection's service icon, when Settings → Kairo shows them: the
+/// service's own site icon, or none for the plain link icon.
+pub(crate) fn connection_icon(
+    ctx: crate::ctx::Ctx<'_>,
+    connection: &chat::ProfileConnection,
+) -> Option<String> {
+    ctx.layout
+        .kairo
+        .connection_icons
+        .then(|| {
+            yapfast_core::yapfast_discord::profile::connection_icon(
+                &connection.kind,
+                &connection.name,
+            )
+        })
+        .flatten()
 }
 
 /// The note this account keeps on them, saved on Enter or as the full

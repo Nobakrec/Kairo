@@ -156,6 +156,8 @@ pub enum Request {
     Restart,
     /// About's Uninstall Kairo: the uninstaller starts and Kairo quits.
     Uninstall,
+    /// Appearance's Custom images changed: the icons read them again.
+    KairoImages,
     /// An emoji picked, for where the picker was opened for.
     PlaceEmoji {
         target: crate::picker::Target,
