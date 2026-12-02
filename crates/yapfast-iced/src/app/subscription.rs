@@ -107,6 +107,13 @@ impl App {
                     .map(|_| Message::Updates(crate::updates::Event::Due)),
             );
         }
+        // Kairo: an update waiting to install itself looks again each minute.
+        if self.auto_update_waiting {
+            subscriptions.push(
+                iced::time::every(Duration::from_secs(60))
+                    .map(|_| Message::Updates(crate::updates::Event::AutoInstall)),
+            );
+        }
         if crate::updates::updates_installing(self) {
             subscriptions.push(iced::time::every(Duration::from_millis(200)).map(|_| {
                 Message::Shell(crate::shell::Event::Heard(crate::desktop::Heard::Updates))

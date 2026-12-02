@@ -32,7 +32,7 @@ use crate::{
         ProfileConnection, ProfileFriend, ProfileRole, ProfileServer, Reaction, Reply, Role,
         SearchHit, ThreadLink, Topic, Video, VideoCommand, VoicePlayback,
     },
-    discord::{self, KEPT_CHANNELS, KEPT_MESSAGES},
+    discord::{self, KEPT_MESSAGES},
     mention::{Mentioned, Target},
     network::Network,
 };

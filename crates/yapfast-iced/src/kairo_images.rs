@@ -29,7 +29,7 @@ pub const READ_ALL: &str = "read-all";
 pub const SIDE: u32 = 256;
 
 /// The biggest file read as a picture.
-const MOST_BYTES: u64 = 40 << 20;
+pub const MOST_BYTES: u64 = 40 << 20;
 
 /// Each icon that can be replaced, by its name, once (two of Kairo's icons
 /// can share a drawing and so a name), in the order the kit lists them.

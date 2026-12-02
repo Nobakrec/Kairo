@@ -991,6 +991,14 @@ impl AppState {
             .map_or("", String::as_str)
     }
 
+    /// Whether anything is written and not sent, in any room, or waiting to
+    /// go with the next message: what a restart would lose.
+    pub fn unsent(&self) -> bool {
+        self.drafts.values().any(|draft| !draft.trim().is_empty())
+            || self.staged.values().any(|files| !files.is_empty())
+            || self.edit.is_some()
+    }
+
     /// The draft of the room with this id, such as the thread beside's.
     pub fn draft_in(&self, room: &str) -> &str {
         self.drafts.get(room).map_or("", String::as_str)
@@ -2943,6 +2951,8 @@ const LISTED_PICTURES: usize = 150;
 /// decoded, and the window keeps a copy of each it shows. The rail, the DMs
 /// listed, a member list and a timeline show a few hundred at most.
 const KEPT_PICTURES: usize = 400;
+/// [`KEPT_PICTURES`] with Kairo's Memory saver on.
+const SAVER_PICTURES: usize = 250;
 /// Timeline rows either side of those on screen whose avatars stay when
 /// pictures go.
 const PICTURED_AROUND: usize = 30;
@@ -3659,7 +3669,12 @@ impl Application {
         }
         self.state.picture_changes += 1;
         let others = self.state.pictures.len() - self.emoji_pictures;
-        if others <= KEPT_PICTURES.max(2 * self.pictures_kept) {
+        let kept_pictures = if discord::memory_saver() {
+            SAVER_PICTURES
+        } else {
+            KEPT_PICTURES
+        };
+        if others <= kept_pictures.max(2 * self.pictures_kept) {
             return;
         }
         let aside = self
@@ -5907,7 +5922,8 @@ impl Application {
             messages: Arc::new(shelved(&self.state.messages)),
             members: self.state.members.clone(),
         });
-        if self.shown.len() > SHOWN {
+        // Kairo's Memory saver may keep fewer, and may have just come on.
+        while self.shown.len() > discord::kept_channels().min(SHOWN) {
             self.shown.remove(0);
         }
     }

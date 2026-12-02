@@ -372,6 +372,10 @@ impl yapfast_iced::Desktop for Shell {
         release_memory();
     }
 
+    fn compact_memory(&self) {
+        compact_memory();
+    }
+
     fn reduced_motion(&self) -> Option<bool> {
         crate::motion::reduced()
     }
@@ -456,6 +460,30 @@ fn watch_wayland_drops(window: &dyn yapfast_iced::Window, tell: Tell) {
             tell(Heard::Drag(drag));
         });
     }
+}
+
+/// Kairo's Memory saver, a while into the background: the heap's free
+/// memory given back (glibc's on Linux, the process heap compacted on
+/// Windows), leaving what's in use where it is.
+pub fn compact_memory() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        unsafe extern "C" {
+            fn malloc_trim(pad: usize) -> std::ffi::c_int;
+        }
+        // SAFETY: malloc_trim only returns free memory to the system.
+        unsafe { malloc_trim(0) };
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Memory::{GetProcessHeap, HeapCompact};
+        // SAFETY: compacts this process's own heap, which only gives free
+        // blocks back.
+        unsafe {
+            HeapCompact(GetProcessHeap(), 0);
+        }
+    }
+    tracing::debug!("memory compacted");
 }
 
 /// Gives back memory freed with the window: glibc's free heap on Linux; the

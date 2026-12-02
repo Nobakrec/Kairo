@@ -26,6 +26,8 @@ pub const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 pub enum Event {
     /// Six hours went by.
     Due,
+    /// Kairo: a minute went by with an update waiting to install itself.
+    AutoInstall,
     CheckNow,
     Install,
     Cancel,
@@ -123,19 +125,82 @@ pub fn updates_heard(app: &mut App) -> Task<Message> {
         app.announce_updates = false;
         // Kairo: install it now instead of telling of it, unless a call
         // is on (the next check, six hours on, tries again).
-        if app.layout.kairo.auto_update
-            && shown.status == UpdateStatus::Available
-            && shown.can_install
-            && !shown.installing
-            && !app.client.state().voice.active()
-        {
-            tracing::info!(release = %shown.latest, "installing the update by itself");
-            updates.install(&choices);
-            return Task::none();
+        match auto_install(app, updates, &choices) {
+            Auto::Installing => return Task::none(),
+            // It installs once Kairo is left alone; nothing to tell yet.
+            Auto::Waiting => {
+                app.auto_update_waiting = true;
+                return Task::none();
+            }
+            Auto::No => {}
         }
         announce_update(app, updates.offered(&choices));
     }
     Task::none()
+}
+
+/// How long after starting an update may install itself with the window
+/// open.
+const STARTING: Duration = Duration::from_secs(90);
+
+/// The update installing itself began in the tray, so Kairo starts there
+/// again (`main` adds `--background`).
+static RESTART_IN_TRAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the update `main` is finishing should start Kairo in the tray.
+pub fn restart_in_tray() -> bool {
+    RESTART_IN_TRAY.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// What Install updates automatically does with what the check found.
+enum Auto {
+    Installing,
+    /// Later: a restart now would lose something, or interrupt someone.
+    Waiting,
+    No,
+}
+
+/// Kairo's Install updates automatically: installs a release the check
+/// found, and restarts, once a restart loses nothing and interrupts no
+/// one: not in a call, not with a message written and not sent (drafts
+/// aren't kept across a restart), and either just after starting or while
+/// the window is closed to the tray. A release
+/// it installed once and still sees offered didn't take (the installer
+/// failed or was stopped), so it isn't tried again by itself, which would
+/// restart Kairo over and over; it's told of instead.
+fn auto_install(
+    app: &mut App,
+    updates: &dyn desktop::Updates,
+    choices: &desktop::UpdateChoices,
+) -> Auto {
+    let shown = updates.shown(choices);
+    if !app.layout.kairo.auto_update
+        || !app.layout.prefs.check_for_updates
+        || shown.status != UpdateStatus::Available
+        || !shown.can_install
+        || shown.installing
+    {
+        return Auto::No;
+    }
+    if app.layout.prefs.auto_installed_update.as_deref() == Some(&shown.latest) {
+        tracing::warn!(release = %shown.latest, "an update installed by itself didn't take; telling of it instead");
+        return Auto::No;
+    }
+    let state = app.client.state();
+    // Just started, before anything's written, a restart costs nothing, as
+    // Discord's updater restarts as it starts. Later, only from the tray,
+    // and back into it: never over a game or a page someone's reading.
+    let starting = app.started.elapsed() < STARTING;
+    let in_tray = app.shell.window.is_none();
+    if state.voice.active() || state.unsent() || !(starting || in_tray) {
+        return Auto::Waiting;
+    }
+    RESTART_IN_TRAY.store(in_tray, std::sync::atomic::Ordering::Relaxed);
+    tracing::info!(release = %shown.latest, in_tray, "installing the update by itself");
+    app.layout.prefs.auto_installed_update = Some(shown.latest.clone());
+    crate::layout::store(app.client.root(), "auto_installed_update", &shown.latest);
+    updates.install(choices);
+    Auto::Installing
 }
 
 /// Tells of the newest release in a notification, once for each release,
@@ -177,6 +242,16 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
         Event::Due => {
             if app.layout.prefs.check_for_updates {
                 look_for_updates(app, true);
+            }
+        }
+        Event::AutoInstall => {
+            if app.auto_update_waiting {
+                match auto_install(app, updates, &choices) {
+                    Auto::Waiting => {}
+                    // Installing, or no longer to install (turned off, or
+                    // already current): either way the wait ends.
+                    Auto::Installing | Auto::No => app.auto_update_waiting = false,
+                }
             }
         }
         Event::CheckNow => look_for_updates(app, false),

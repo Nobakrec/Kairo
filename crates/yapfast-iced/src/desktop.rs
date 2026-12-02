@@ -322,6 +322,10 @@ pub trait Desktop: Send + Sync {
     }
     /// Gives back memory freed with the window.
     fn release_memory(&self) {}
+    /// Kairo's Memory saver: gives back the heap's free memory, without
+    /// emptying the working set as [`Desktop::release_memory`] does, so
+    /// coming back to the window is as quick as ever.
+    fn compact_memory(&self) {}
     fn updates(&self) -> Option<&dyn Updates> {
         None
     }

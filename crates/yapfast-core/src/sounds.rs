@@ -437,11 +437,18 @@ pub fn gain(percent: u8) -> f32 {
 /// or the default output, at `volume` from [`gain`]. It's made and played on a
 /// thread of its own, and overlaps any sound still playing.
 pub fn play(set: SoundSet, sound: Sound, volume: f32, speaker: Option<&str>) {
+    use std::sync::atomic::Ordering;
     if volume <= 0.0 {
         return;
     }
     if let Some((samples, themed_volume)) = themed(sound) {
         play_decoded(samples, volume * themed_volume, speaker);
+        return;
+    }
+    // As the decoded sounds: a burst of messages (a raid of pings) mustn't
+    // open a thread and an audio stream for each.
+    if PLAYING.fetch_add(1, Ordering::AcqRel) >= MOST_AT_ONCE {
+        PLAYING.fetch_sub(1, Ordering::AcqRel);
         return;
     }
     let speaker: Option<Arc<str>> = speaker.map(Into::into);
@@ -456,8 +463,10 @@ pub fn play(set: SoundSet, sound: Sound, volume: f32, speaker: Option<&str>) {
                     "could not play a sound"
                 );
             }
+            PLAYING.fetch_sub(1, Ordering::AcqRel);
         });
     if let Err(error) = started {
+        PLAYING.fetch_sub(1, Ordering::AcqRel);
         tracing::warn!(%error, "could not start a sound");
     }
 }

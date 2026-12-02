@@ -828,11 +828,11 @@ fn closed_channels_follow_live_events_and_open_again() {
     assert_eq!(ids(&again), [3, 5, 7]);
     assert!(again.loaded);
     assert!(channels.reopen("discord:10:11").is_none(), "taken out");
-    for channel in 0..=KEPT_CHANNELS as u64 {
+    for channel in 0..=discord::KEPT_CHANNELS as u64 {
         channels.open = OpenChannel::new(&format!("discord:10:{channel}"));
         channels.close();
     }
-    assert_eq!(channels.recent.len(), KEPT_CHANNELS);
+    assert_eq!(channels.recent.len(), discord::KEPT_CHANNELS);
     assert!(
         channels.get_mut("discord:10:0").is_none(),
         "the oldest went"

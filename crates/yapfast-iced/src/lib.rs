@@ -169,6 +169,8 @@ pub use desktop::{
 pub use iced::window::Window;
 pub use see_through::Backdrop;
 pub use settings::Build;
+/// Kairo: whether an update installed by itself restarts Kairo in the tray.
+pub use updates::restart_in_tray as update_restarts_in_tray;
 
 /// How the window starts.
 pub struct Options {

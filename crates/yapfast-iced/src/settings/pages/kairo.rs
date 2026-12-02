@@ -64,6 +64,13 @@ impl<'a> Page<'a> {
                 kairo.read_all_button,
                 |on| Pref::Kairo(Switch::ReadAllButton, on),
             ),
+            heading("PERFORMANCE"),
+            self.flip(
+                "Memory saver",
+                "Keeps 15 closed channels ready instead of 40, and fewer pictures off screen, and gives back the memory Kairo isn't using once it's been in the background for half a minute. A channel past them opens from this device's copy and catches up, as after a restart.",
+                kairo.memory_saver,
+                |on| Pref::Kairo(Switch::MemorySaver, on),
+            ),
             heading("LAYOUT"),
             self.flip(
                 "Show profiles in DMs",

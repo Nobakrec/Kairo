@@ -9,7 +9,15 @@ use std::{
 };
 
 /// Opens `page` in the default browser, and logs why if it couldn't.
+/// Only a web page: on Windows the opener hands any other address to
+/// whatever program claims its scheme (`file:`, `search-ms:`, `ms-msdt:`),
+/// which a link from a message, an embed or a profile must never reach.
+/// Every caller is checked here, whatever checked it before.
 pub fn open(page: &str) {
+    if !yapfast_core::links::openable(page) {
+        tracing::warn!("not opening an address that isn't a web page");
+        return;
+    }
     if cfg!(test) || std::env::var("YAPFAST_FRAMEWORK_ISOLATED_DISPLAY").as_deref() == Ok("1") {
         tracing::info!(page, "not opening a page from the test display");
         return;

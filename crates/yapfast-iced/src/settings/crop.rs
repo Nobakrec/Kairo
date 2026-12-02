@@ -111,6 +111,14 @@ pub fn open(target: Target, path: std::path::PathBuf) -> Task<Message> {
     Task::perform(
         async move {
             let read = tokio::task::spawn_blocking(move || {
+                // Before reading it whole: a wrong file chosen (a video, a
+                // disk image) mustn't fill the memory first.
+                let size = std::fs::metadata(&path)
+                    .map_err(|_| "That file couldn't be read".to_owned())?
+                    .len();
+                if size > crate::kairo_images::MOST_BYTES {
+                    return Err("That picture is over 40 MB".to_owned());
+                }
                 let bytes =
                     std::fs::read(path).map_err(|_| "That file couldn't be read".to_owned())?;
                 let picture = ::image::load_from_memory(&bytes).map_err(|_| {

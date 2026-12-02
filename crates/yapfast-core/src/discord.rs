@@ -40,6 +40,36 @@ pub(crate) const PREFIX: &str = "discord:";
 pub const KEPT_CHANNELS: usize = 40;
 pub const KEPT_MESSAGES: usize = 200;
 
+/// Kairo's Memory saver (Settings → Kairo, on unless turned off): fewer
+/// closed channels kept than [`KEPT_CHANNELS`], and fewer pictures off
+/// screen. A channel past them opens from the disk's copy of its newest
+/// messages as before, then catches up; a picture comes back from disk.
+static MEMORY_SAVER: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(!cfg!(test));
+/// The closed channels Memory saver keeps.
+pub const SAVER_CHANNELS: usize = 15;
+
+/// Turns Kairo's Memory saver on or off; the next channel closed or
+/// picture kept follows it.
+pub fn set_memory_saver(on: bool) {
+    MEMORY_SAVER.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether Kairo's Memory saver is on.
+pub fn memory_saver() -> bool {
+    MEMORY_SAVER.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// How many closed channels are kept, so going back to one shows it at
+/// once: [`KEPT_CHANNELS`], or [`SAVER_CHANNELS`] with Memory saver on.
+pub fn kept_channels() -> usize {
+    if memory_saver() {
+        SAVER_CHANNELS
+    } else {
+        KEPT_CHANNELS
+    }
+}
+
 /// The games this device names itself: an executable, by file name or full
 /// path, and the game to show for it. Detection running takes them at once.
 pub fn set_custom_games(games: &[(String, String)]) {

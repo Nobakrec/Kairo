@@ -8,6 +8,60 @@ an entry here, newest first, written before the installer is built.
 The same file ships next to Kairo's exe in the install folder.
 
 
+0.5.0
+-----
+
+Merged from Yapfast 0.5.0 (63 upstream changes, up to commit 0d9b811f):
+- Joining a server by invite opens it in your browser, then Kairo takes
+  over with the server's onboarding (pick roles and channels) and its
+  rules screening.
+- Profiles: the card shows the call someone's in, mutual friends can be
+  searched (right-click one for their menu), games show their icon and
+  play streak, a status of only emoji shows big, and a profile without a
+  banner takes its colour from the avatar, as Discord does.
+- Names: gradient and holographic role colours run across names, and
+  people in voice and call tiles wear their name style's font and server
+  tag. Voice channels show how long each person has been in the call.
+- Forums: Sort & View, tag filters and the gallery layout.
+- Camera and stream failures say what happened in a sentence (such as
+  "Screen sharing stopped.") instead of a library's error; the details go
+  to the log.
+- Without Attach Files or Add Reactions in a channel, Kairo no longer
+  offers them. Submenus open beside their menu, as Discord's do
+  (Appearance can fold them down instead).
+- For server owners: the soundboard's sounds, and the per-server privacy
+  settings.
+
+Kairo:
+- Uses less memory:
+  - Windows gives Kairo its newer "segment" heap (the one Edge and Chrome
+    use), which hands freed memory back sooner.
+  - A minimized window gives its memory back after two seconds, as one
+    closed to the tray already did.
+  - The message logger keeps a message's first version and its 9 newest
+    edits, not every one: a bot editing a progress bar every few seconds
+    grew without end.
+- Safer:
+  - Only web pages (http and https) ever open from a link, anywhere in
+    Kairo. Windows would otherwise hand another kind of address (file:,
+    search-ms:, ms-msdt:) to whatever program claims it.
+  - A burst of messages (a raid of pings) shows at most 5 desktop
+    notifications in 10 seconds, and plays at most 4 sounds at once; the
+    built-in sound sets had no limit. Calls always ring.
+  - The message logger skips bots' edits too when it's set to let bots go.
+  - The crop tool checks a file's size before reading it.
+- Install updates automatically:
+  - Waits while you're in a call or have a message written and not sent
+    (drafts don't survive a restart).
+  - After Kairo has been open a minute and a half, installs only while
+    it's closed to the tray, and starts back in the tray, never over a
+    game.
+  - Tries each version once: if an installer failed, Kairo tells you
+    instead of restarting over and over.
+- Readable name colours shade a gradient's other colours too, not just
+  its first.
+
+
 0.4.6
 -----
 

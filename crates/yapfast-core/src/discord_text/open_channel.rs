@@ -2252,8 +2252,10 @@ fn change(messages: &mut BTreeMap<u64, Message>, channel: &str, event: &Live) ->
                 && !known.content.is_empty()
                 && !message.content.is_empty()
                 && known.content != message.content
+                && !(known.bot && yapfast_discord::message_log::ignores_bots())
             {
                 history.push(std::mem::take(&mut known.content));
+                yapfast_discord::message_log::trim_history(&mut history);
             }
             *known = Message {
                 reactions,

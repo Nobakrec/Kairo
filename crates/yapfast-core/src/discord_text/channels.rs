@@ -96,7 +96,8 @@ impl Channels {
         if let Some(mut channel) = channel {
             channel.shelve();
             self.recent.push(channel);
-            if self.recent.len() > KEPT_CHANNELS {
+            // Kairo's Memory saver may keep fewer, and may have just come on.
+            while self.recent.len() > crate::discord::kept_channels() {
                 let mut gone = self.recent.remove(0);
                 save(gone.take_changes());
             }

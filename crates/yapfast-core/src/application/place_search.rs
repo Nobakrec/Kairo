@@ -175,7 +175,11 @@ pub(super) fn rank_used(used: Vec<(String, PlaceUses)>, now: u64) -> Vec<String>
 /// scores a channel or group: the whole name, its start, within it, each
 /// word within it, its letters in order. A channel's dashes match spaces.
 fn name_score(name: &str, query: &str) -> u32 {
+    // A channel's hyphens are its spaces, in the name and in what's typed
+    // alike: "general-chat" finds #general-chat as "general chat" does.
     let name = name.replace('-', " ");
+    let query = query.replace('-', " ");
+    let query = query.as_str();
     if name == query {
         10
     } else if name.starts_with(query) {
@@ -580,6 +584,14 @@ mod tests {
     use super::*;
 
     const NOW: u64 = 1_800_000_000_000;
+
+    #[test]
+    fn a_channels_name_typed_with_its_hyphens_finds_it() {
+        assert_eq!(super::name_score("room-4", "room-4"), 10);
+        assert_eq!(super::name_score("general-chat", "general-c"), 7);
+        assert_eq!(super::name_score("room-14", "room 1"), 7);
+        assert_eq!(super::name_score("room-4", "room-5"), 0);
+    }
 
     #[test]
     fn frecency_weighs_uses_by_age_as_discord_does() {

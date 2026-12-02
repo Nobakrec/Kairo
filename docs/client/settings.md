@@ -31,7 +31,12 @@ recording. Each change is kept at once in
   Messages: Message Logger (which lets go of a message a proxy bot such
   as Tupperbox or PluralKit took down after reposting it as a webhook, so
   each proxied message shows once), Ignore bots, Tag deleted pictures and files,
-  Show reply times and Always send emoji as links. Server list: Read All
+  Show reply times, Buttons on hover (off, or in the vertical layout, a
+  message's quick reactions and actions come by its right click, so they
+  never cover its text; `message::hover_bar`) and Always send emoji as
+  links. The logger keeps a message's first version and its newest edits,
+  `message_log::MOST_EDITS` in all, and with Ignore bots skips bots'
+  edits as well as their deletions. Server list: Read All
   button, on by default, a short pill under the rail's home tile that marks
   every unread server channel, thread and DM read (`Action::MarkAllRead`;
   the acks go to Discord in batches). People: Readable name colours, on
@@ -52,8 +57,12 @@ recording. Each change is kept at once in
   once a start from GitHub (`theme_remote::kairo_badge_list`), gives
   people by Discord id badges of their own instead (`{"users": {"<id>":
   ["Kairo Developer"]}}`, at most four, 40 characters each). Voice: Volume booster, which lets
-  people's sliders reach 400% instead of 200%. A new Kairo setting goes
-  here, not on the page of the same subject.
+  people's sliders reach 400% instead of 200%. Layout: Show profiles in
+  DMs (`profile_panel_hidden`, as the header's button keeps it) and
+  Vertical layout, Off, Auto (the window taller than wide) or Always
+  (`kairo::fit_portrait`): a narrower channel list, the member list and a
+  DM's profile closed until the header opens them, for this run only.
+  A new Kairo setting goes here, not on the page of the same subject.
 - Voice & video (`voice.rs`): the microphone, speakers and camera, each a
   dropdown of the devices the core lists (listed again as the page shows),
   the microphone's and speakers' volumes, which play while dragged and are
@@ -279,7 +288,12 @@ recording. Each change is kept at once in
   with Kairo's installer on Windows (`unins000.exe` beside the program,
   `kairo::uninstaller`), it also has Uninstall Kairo, which starts the
   uninstaller and quits; the uninstaller asks first and leaves the data
-  folder.
+  folder. Install updates automatically (Kairo's, `kairo.auto_update`)
+  installs what a check finds and restarts (`updates::auto_install`): as
+  Kairo starts, or from the tray and back into it, never in a call or
+  with a message written and not sent, and each release once
+  (`auto_installed_update`), so an installer that failed is announced
+  rather than retried over and over.
 
 A setting that came with an update has a NEW tag after its name, and its
 page's row in the list one too, until Settings leaves that page; what was

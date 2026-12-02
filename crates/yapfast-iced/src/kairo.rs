@@ -42,6 +42,10 @@ pub struct Kairo {
     pub hover_bar: bool,
     /// Installs a release a check finds, then restarts; never in a call.
     pub auto_update: bool,
+    /// Fewer closed channels and pictures kept, and the memory Kairo isn't
+    /// using given back while it's in the background
+    /// (`yapfast_core::discord::set_memory_saver`).
+    pub memory_saver: bool,
     /// The vertical layout, for a tall window or a portrait monitor.
     pub portrait: Portrait,
     /// The vertical layout is on now (always, or Auto with the window
@@ -114,6 +118,7 @@ impl Default for Kairo {
             notification_sound: true,
             hover_bar: true,
             auto_update: true,
+            memory_saver: true,
             portrait: Portrait::Auto,
             portrait_now: false,
             portrait_members: false,
@@ -140,6 +145,7 @@ pub enum Switch {
     NotificationSound,
     HoverBar,
     AutoUpdate,
+    MemorySaver,
 }
 
 impl Kairo {
@@ -149,6 +155,7 @@ impl Kairo {
         yapfast_core::yapfast_discord::message_log::set_enabled(self.message_logger);
         yapfast_core::yapfast_discord::message_log::set_ignores_bots(self.logger_ignores_bots);
         yapfast_core::emoji::set_links_always(self.emoji_links_always);
+        yapfast_core::discord::set_memory_saver(self.memory_saver);
     }
 
     /// Flips `switch` to `on`, and tells the core.
@@ -170,6 +177,7 @@ impl Kairo {
             Switch::NotificationSound => &mut self.notification_sound,
             Switch::HoverBar => &mut self.hover_bar,
             Switch::AutoUpdate => &mut self.auto_update,
+            Switch::MemorySaver => &mut self.memory_saver,
         };
         *field = on;
         self.apply();

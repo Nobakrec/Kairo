@@ -626,11 +626,19 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
         }
         Event::Minimize => {
             app.shell.minimized = true;
-            id.map_or_else(Task::none, |id| window::minimize(id, true))
+            Task::batch([
+                id.map_or_else(Task::none, |id| window::minimize(id, true)),
+                crate::shell::release_after_minimizing(),
+            ])
         }
         Event::Minimized(minimized) => {
             if let Some(minimized) = minimized {
+                let newly = minimized && !app.shell.minimized;
                 app.shell.minimized = minimized;
+                // Minimized from the taskbar or the desktop's own button.
+                if newly {
+                    return crate::shell::release_after_minimizing();
+                }
             }
             Task::none()
         }

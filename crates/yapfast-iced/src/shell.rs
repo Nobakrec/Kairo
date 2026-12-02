@@ -32,6 +32,21 @@ const ZOOM_NOTE: Duration = Duration::from_millis(1200);
 /// go of the window's last pieces as its event loop goes on.
 const RELEASE_AFTER: Duration = Duration::from_millis(500);
 
+/// Kairo: how long the window stays in the background before Memory saver
+/// gives back the heap's free memory.
+const COMPACT_AFTER: Duration = Duration::from_secs(30);
+
+/// Kairo: how long after the window minimizes its memory is given back, as
+/// when it closes to the tray: the window stays, and pages it touches again
+/// come back as it's restored.
+const MINIMIZED_RELEASE_AFTER: Duration = Duration::from_secs(2);
+
+/// The memory a minimized window isn't using, given back to Windows a little
+/// after it minimized.
+pub(crate) fn release_after_minimizing() -> Task<Message> {
+    after(MINIMIZED_RELEASE_AFTER, Message::Shell(Event::Release))
+}
+
 /// How this start of Yapfast opens.
 pub struct Start {
     /// To the tray, with a saved session, as starting at sign-in does.
@@ -55,6 +70,12 @@ pub struct Shell {
     #[cfg(windows)]
     pub(crate) taskbar_unread: Option<(window::Id, u8)>,
     pub focused: bool,
+    /// Kairo: how many times the window went to the background, so a
+    /// Memory saver compaction due for an earlier time lets it be.
+    pub(crate) backgrounded: u64,
+    /// Kairo: when the last desktop notifications showed, newest last, so
+    /// a burst (a raid of pings) shows a few rather than hundreds.
+    pub(crate) toasts: std::collections::VecDeque<std::time::Instant>,
     pub minimized: bool,
     pub maximized: bool,
     pub full_screen: bool,
@@ -121,6 +142,9 @@ pub enum Event {
     Closed(window::Id),
     /// The window's memory is due to be given back.
     Release,
+    /// Kairo's Memory saver: the window went to the background this many
+    /// times ago; if it's still there, the heap's free memory goes back.
+    Compact(u64),
     /// The zoom level's note is due to go.
     ZoomNoted(u64),
     /// The display's scale factor, as the window opened or moved to
@@ -246,10 +270,22 @@ impl App {
                 }
                 // Alt may be let go elsewhere.
                 self.modifiers = iced::keyboard::Modifiers::default();
+                // Kairo's Memory saver: half a minute in the background
+                // gives back the heap's free memory.
+                self.shell.backgrounded += 1;
+                let compact = if self.layout.kairo.memory_saver {
+                    after(
+                        COMPACT_AFTER,
+                        Message::Shell(Event::Compact(self.shell.backgrounded)),
+                    )
+                } else {
+                    Task::none()
+                };
                 Task::batch([
                     crate::peek::follow(self),
                     window::is_minimized(id)
                         .map(|min| Message::Bar(crate::window_bar::Event::Minimized(min))),
+                    compact,
                 ])
             }
             Event::Focused(..) => Task::none(),
@@ -267,6 +303,15 @@ impl App {
             }
             Event::Release => {
                 desktop::desktop().release_memory();
+                Task::none()
+            }
+            Event::Compact(time) => {
+                if time == self.shell.backgrounded
+                    && !self.shell.focused
+                    && self.layout.kairo.memory_saver
+                {
+                    desktop::desktop().compact_memory();
+                }
                 Task::none()
             }
             Event::DismissGpuNotice => {
@@ -913,7 +958,8 @@ impl App {
             );
         }
         for alert in self.client.take_alerts() {
-            tasks.push(self.alert(alert));
+            let task = self.alert(alert);
+            tasks.push(task);
         }
         if let Some(bytes) = self.client.take_copied_picture() {
             desktop::desktop().copy_picture(bytes);
@@ -937,7 +983,7 @@ impl App {
     /// Wayland, winit's attention request is an xdg-activation, which some
     /// compositors answer by focusing the window and switching to its
     /// workspace.
-    fn alert(&self, alert: Alert) -> Task<Message> {
+    fn alert(&mut self, alert: Alert) -> Task<Message> {
         let focused = self.shell.focused;
         let reading = focused && self.client.state().selected.as_ref() == Some(&alert.room);
         if !alert.call && !reading {
@@ -952,17 +998,19 @@ impl App {
         }
         let prefs = &self.layout.prefs;
         let mut task = Task::none();
-        if prefs.notifications.unwrap_or(true)
-            && !focused
-            && let Some(notifier) = &self.shell.notifier
-        {
+        if prefs.notifications.unwrap_or(true) && !focused && self.shell.notifier.is_some() {
             if flashes(alert.call, prefs.flash_taskbar)
                 && let Some(id) = self.shell.window
             {
                 task =
                     window::request_user_attention(id, Some(window::UserAttention::Informational));
             }
-            notifier.show(alert, prefs.notification_text.unwrap_or(true));
+            if let Some(notifier) = &self.shell.notifier
+                // A call always tells of itself.
+                && (alert.call || toast_allowed(&mut self.shell.toasts, std::time::Instant::now()))
+            {
+                notifier.show(alert, prefs.notification_text.unwrap_or(true));
+            }
         }
         task
     }
@@ -1156,4 +1204,46 @@ impl App {
 /// which rings; never elsewhere.
 fn flashes(call: bool, flash_taskbar: Option<bool>) -> bool {
     cfg!(windows) && !call && flash_taskbar.unwrap_or(true)
+}
+
+/// How many desktop notifications show within [`TOAST_WINDOW`]; more wait
+/// for the next, and the unread counts and the taskbar still say so.
+const MOST_TOASTS: usize = 5;
+const TOAST_WINDOW: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Whether another desktop notification may show `now`, and if so, counts
+/// it.
+pub(crate) fn toast_allowed(
+    shown: &mut std::collections::VecDeque<std::time::Instant>,
+    now: std::time::Instant,
+) -> bool {
+    while shown
+        .front()
+        .is_some_and(|at| now.saturating_duration_since(*at) >= TOAST_WINDOW)
+    {
+        shown.pop_front();
+    }
+    if shown.len() >= MOST_TOASTS {
+        return false;
+    }
+    shown.push_back(now);
+    true
+}
+
+#[cfg(test)]
+mod toast_tests {
+    use std::time::{Duration, Instant};
+
+    use super::{MOST_TOASTS, toast_allowed};
+
+    #[test]
+    fn a_burst_of_notifications_shows_a_few_then_more_once_it_passes() {
+        let mut shown = std::collections::VecDeque::new();
+        let start = Instant::now();
+        let allowed = (0..50)
+            .filter(|step| toast_allowed(&mut shown, start + Duration::from_millis(step * 20)))
+            .count();
+        assert_eq!(allowed, MOST_TOASTS);
+        assert!(toast_allowed(&mut shown, start + Duration::from_secs(11)));
+    }
 }

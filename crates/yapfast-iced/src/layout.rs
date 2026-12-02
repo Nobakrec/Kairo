@@ -338,6 +338,11 @@ pub struct Prefs {
     pub update_nightlies: bool,
     pub skipped_update: Option<String>,
     pub announced_update: Option<String>,
+    /// Kairo: the release Install updates automatically last installed by
+    /// itself. A copy still offered it after restarting didn't take it (the
+    /// installer failed or was stopped), so it isn't tried again by itself,
+    /// which would restart Kairo over and over; it's announced instead.
+    pub auto_installed_update: Option<String>,
 }
 
 /// A program or game on Game activity's list of those never shown as the game

@@ -82,6 +82,12 @@ pub struct App {
     /// A look at the releases nobody asked for is under way, whose newer
     /// release a notification tells of (`settings/updates.rs`).
     pub announce_updates: bool,
+    /// Kairo: a release Install updates automatically will install once
+    /// nothing would be lost by restarting (see `updates::auto_install`).
+    pub auto_update_waiting: bool,
+    /// When this run started: an update installs itself at once just after,
+    /// as Discord's updater does as it starts.
+    pub started: std::time::Instant,
     /// What lives only as long as the window, torn down with it.
     pub win: Window,
     /// What's under the pointer, part by part.
@@ -329,6 +335,8 @@ impl App {
             mentions_seen: Default::default(),
             bar_drag: Default::default(),
             announce_updates: false,
+            auto_update_waiting: false,
+            started: std::time::Instant::now(),
             win: {
                 let mut win = Window::new(crate::pictures::Pictures::new(fitter), theme_icons);
                 win.icons.set_pictures(kairo_pictures);

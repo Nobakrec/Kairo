@@ -481,6 +481,16 @@ fn launch(
     match ran? {
         yapfast_iced::Exit::Closed => Ok(()),
         yapfast_iced::Exit::Update => match shell.take_prepared() {
+            // Kairo installed it by itself from the tray: it starts there
+            // again, rather than opening over whatever is in front.
+            Some(prepared)
+                if yapfast_iced::update_restarts_in_tray()
+                    && !restart.iter().any(|argument| argument == "--background") =>
+            {
+                let mut restart = restart;
+                restart.push("--background".to_owned());
+                finish_update(prepared, &restart)
+            }
             Some(prepared) => finish_update(prepared, &restart),
             None => Ok(()),
         },

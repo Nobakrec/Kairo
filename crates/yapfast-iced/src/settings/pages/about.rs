@@ -103,7 +103,7 @@ impl<'a> Page<'a> {
                     pref(Pref::Kairo(crate::kairo::Switch::AutoUpdate, !auto))
                 }),
             )
-            .description("When a check finds a new version, Kairo installs it and restarts itself, never during a call. Off, it only tells you.")
+            .description("When a check finds a new version, Kairo installs it and restarts: as it starts, or while it's closed to the tray, and back into the tray. Never during a call or with a message written and not sent. Off, it only tells you.")
             .view(self.cx.look),
         );
         parts.push(form::heading(theme, "TROUBLESHOOTING"));
