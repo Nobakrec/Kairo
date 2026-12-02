@@ -1,226 +1,123 @@
-Kairo changelog
+KAIRO CHANGELOG
 ===============
 
-Kairo is a fork of Yapfast (github.com/yapfast/yapfast), a native Discord
-client, that adds Vencord-style features. Every release that goes out gets
-an entry here, newest first, written before the installer is built.
-
-The same file ships next to Kairo's exe in the install folder.
+Kairo is Yapfast (github.com/yapfast/yapfast) with Vencord-style extras.
+Newest version first. One line per change.
 
 
 0.5.0
 -----
+In short: less memory, safer, and everything new in Yapfast 0.5.0.
 
-Merged from Yapfast 0.5.0 (63 upstream changes, up to commit 0d9b811f):
-- Joining a server by invite opens it in your browser, then Kairo takes
-  over with the server's onboarding (pick roles and channels) and its
-  rules screening.
-- Profiles: the card shows the call someone's in, mutual friends can be
-  searched (right-click one for their menu), games show their icon and
-  play streak, a status of only emoji shows big, and a profile without a
-  banner takes its colour from the avatar, as Discord does.
-- Names: gradient and holographic role colours run across names, and
-  people in voice and call tiles wear their name style's font and server
-  tag. Voice channels show how long each person has been in the call.
-- Forums: Sort & View, tag filters and the gallery layout.
-- Camera and stream failures say what happened in a sentence (such as
-  "Screen sharing stopped.") instead of a library's error; the details go
-  to the log.
-- Without Attach Files or Add Reactions in a channel, Kairo no longer
-  offers them. Submenus open beside their menu, as Discord's do
-  (Appearance can fold them down instead).
-- For server owners: the soundboard's sounds, and the per-server privacy
-  settings.
+New
+  - Memory saver (Settings > Kairo). On by default.
+  - Joining a server now walks you through its roles and rules.
+  - Forums can be sorted, filtered by tag, and shown as a gallery.
 
-Kairo:
-- Uses less memory:
-  - Windows gives Kairo its newer "segment" heap (the one Edge and Chrome
-    use), which hands freed memory back sooner.
-  - A minimized window gives its memory back after two seconds, as one
-    closed to the tray already did.
-  - The message logger keeps a message's first version and its 9 newest
-    edits, not every one: a bot editing a progress bar every few seconds
-    grew without end.
-- Safer:
-  - Only web pages (http and https) ever open from a link, anywhere in
-    Kairo. Windows would otherwise hand another kind of address (file:,
-    search-ms:, ms-msdt:) to whatever program claims it.
-  - A burst of messages (a raid of pings) shows at most 5 desktop
-    notifications in 10 seconds, and plays at most 4 sounds at once; the
-    built-in sound sets had no limit. Calls always ring.
-  - The message logger skips bots' edits too when it's set to let bots go.
-  - The crop tool checks a file's size before reading it.
-- Install updates automatically:
-  - Waits while you're in a call or have a message written and not sent
-    (drafts don't survive a restart).
-  - After Kairo has been open a minute and a half, installs only while
-    it's closed to the tray, and starts back in the tray, never over a
-    game.
-  - Tries each version once: if an installer failed, Kairo tells you
-    instead of restarting over and over.
-- Readable name colours shade a gradient's other colours too, not just
-  its first.
+Better
+  - Kairo hands memory back when minimized or in the background.
+  - Ping raids show at most 5 notifications at a time.
+  - Only real web links can open from a message.
+  - Auto-update never restarts Kairo mid-call or mid-message.
+  - Auto-update can't get stuck in a restart loop.
+  - Profiles show the call someone is in, and their game streaks.
+  - Gradient name colours, and readable ones on light themes.
+  - Errors say what happened in plain words.
+
+Fixed
+  - Ctrl+K couldn't find channels typed with a hyphen.
+  - A bot editing one message over and over kept using more memory.
 
 
 0.4.6
 -----
+In short: a vertical layout, a Kairo badge, and custom images.
 
-Merged from Yapfast (94 upstream changes, up to commit 968eb332):
-- Go Live keeps running when Windows drops a packet, and voice gets
-  region choice, QoS, a raw/stereo microphone option and up to 384 kbps.
-- An Unreads inbox, animations, a sticker picker, keys in the message
-  menu, and Friends opening on startup.
-- Font smoothing (subpixel text) and a see-through window option.
+New
+  - Vertical layout for tall screens (Settings > Kairo > Layout).
+  - Kairo badge: other Kairo users see it on your profile.
+  - Custom images for the home button and any icon.
+  - A live preview window on Appearance: click a part to recolour it.
+  - Crop and zoom for pictures you pick.
+  - View Profile on friend requests.
+  - Notification sound settings in Settings > Notifications.
+  - App size buttons, and chat text up to 32 px (Accessibility).
+  - Install updates automatically (Settings > About).
 
-Kairo:
-- Fixed: Go Live could end with "Lost the stream connection: ... TLS
-  close_notify" when a viewer left. When Discord drops the stream's
-  connection without moving it, Kairo now connects again (up to three
-  times in two minutes) instead of ending your stream.
-- Vertical layout (Settings > Kairo > Layout) for a portrait monitor or a
-  tall window: Off, Auto (whenever the window is taller than it's wide) or
-  Always. The channel list narrows, and the member list and a DM's profile
-  stay closed until you open them from the header.
-- Show profiles in DMs (Settings > Kairo > Layout): off keeps the profile
-  beside a DM closed.
-- Buttons on hover (Settings > Kairo): turn it off to get a message's
-  quick reactions and actions only by right-clicking it, so they never
-  cover the text. The vertical layout always does this.
-- Bigger text: Accessibility's chat text size goes up to 32 px, and new
-  App size buttons make all of Kairo bigger or smaller (as Ctrl + and -).
-- Install updates automatically (Settings > About) works now: when the
-  6-hourly check finds a new version, Kairo installs it and restarts
-  itself, never during a call.
-- View Profile on friend and message requests opens that person's full
-  profile before you accept or ignore them, as Discord does.
-- Notification settings: Settings > Notifications now also has the
-  notification sound. Turn it off to keep desktop notifications but stay
-  silent, or pick the sound set and your own file for messages and
-  mentions right there.
-- Profile connections show each service's icon (Steam, Spotify, GitHub
-  and more) instead of a plain link. Settings > Kairo > People can turn
-  them off.
-- Appearance and Themes are one page in Settings, with tabs: Appearance,
-  Installed, Marketplace, Add from URL and Create.
-- Custom images (Settings > Appearance): your own picture for the home
-  button, the Read All button, or any icon, over whichever theme you use.
-- The theme creator can give the server list and the channel list their
-  own background pictures, besides the one behind the chat.
-- Kairo badge (Settings > Kairo > People): other Kairo users see a Kairo
-  badge on your profile. It adds a few invisible characters to the end of
-  your About Me; nothing changes for anyone on Discord's own apps. People
-  listed in kairo-badges.json in Kairo's repository get badges of their own.
-- A live window on Appearance: a small Kairo with example servers,
-  channels and messages. Click any part to change its colour; Kairo makes
-  your own copy of the theme and the whole app follows as you change it.
-- Crop and zoom: a picture chosen for Custom images or the theme creator
-  opens in a frame first; drag to move it, zoom with the slider or wheel.
-- Readable name colours: role colours too pale for a light theme (or too
-  dark for a dark one) are shaded until they read, keeping their colour.
-  Settings > Kairo can turn it off.
+Better
+  - Appearance and Themes are one page.
+  - Profile connections show each service's icon.
+  - Pale name colours are shaded so they're readable.
+  - Hide the hover buttons on messages, or profiles in DMs.
+
+Fixed
+  - Go Live stopped when a viewer left. It now reconnects.
+
+From Yapfast
+  - Steadier Go Live, an Unreads inbox, a sticker picker, animations.
 
 
 0.4.5
 -----
+In short: Read All, Activities, and emoji names that turn into emoji.
 
-- Read All: a button under Direct Messages on the server list marks every
-  server and DM read at once. Settings > Kairo > Server list can hide it.
-- Uninstall Kairo in Settings > About, for copies installed with the
-  installer. The uninstaller asks first; your settings and themes stay.
-- Windows notifications say Kairo instead of Yapfast, and so do the
-  messages about font files.
-- Kairo no longer trusts a nightly signing key, since it makes no
-  nightlies.
-- Fixed tests that still expected Yapfast's names.
-- Activities: a game button beside Go Live in a call. Gartic Phone opens
-  in your browser to host a room and share its link while you stay in the
-  call; "Open this call in Discord" moves you to Discord for its other
-  games, which Kairo can't run inside.
-- Fixed: with Tupperbox or PluralKit, every proxied message also showed
-  its original in red as deleted. The message logger now lets those go.
-- Typing an emoji's name, like :sob:, turns it into the emoji (😭) as soon
-  as you type the closing colon, as Discord does, and one that's left as
-  text is sent as the emoji too, so everyone sees it.
+New
+  - Read All button: marks every server and DM read.
+  - Activities button in calls (Gartic Phone and more).
+  - Type :sob: and it becomes the emoji, as in Discord.
+  - Uninstall Kairo in Settings > About.
+
+Fixed
+  - Tupperbox and PluralKit messages showed twice, once as deleted.
 
 
 0.4.4
 -----
+In short: a big Yapfast update, and every Kairo setting on one page.
 
-Merged from Yapfast (150 upstream changes, up to commit eb721f07):
-- Watch several streams at once, as Discord's client allows.
-- Streams: the preview is made at the size the window draws it, at most
-  30 fps, and pauses when its tile is off screen or the window isn't
-  focused. "Enhanced live preview quality" in Advanced lifts both limits.
-  GPU encoding gets a Higher quality preset. Watched streams nothing
-  shows stop decoding.
-- Network settings in Advanced: send packets before a call connects, and
-  use a proxy, for places that block Discord's voice.
-- Accessibility page with Scroll Speed (50% to 300%).
-- Custom sound set in Sounds: your own files for each sound and for the
-  DM call ring and ringback.
-- New themes: Void, Graphite, Lavender, One Dark/Light, Solarized,
-  Catppuccin; theme choices grouped in Appearance; a short crossfade when
-  a theme is applied.
-- Media: zoom as Discord's client has it, and avatar previews. This
-  replaces Kairo's own mouse-wheel zoom in the image viewer.
-- Chat: sound files play in their cards; forwarded messages show where
-  they came from with a jump to the original; New Unreads pill over the
-  channel list; Jump to present; quick reactions on the hover bar.
-- Calls: voice channel capacity in the sidebar; Soundboard volume in call
-  menus; calls recover after short voice failures; a DM call left alone
-  for 3 minutes is left, as Discord does.
-- Discord's bar under the system title bar can be turned off.
-- Task Manager now lists the app as "Kairo" with its version.
-- Many smaller fixes to forums, profiles, reactions and stickers.
+New
+  - All Kairo settings are on the Kairo page.
 
-Kairo:
-- Settings: every Kairo setting is on the Kairo page.
-- Fixed: dragging the window by its top bar sometimes did nothing, when
-  the pointer left the bar before the drag started.
-- This changelog, in the repo and in the install folder.
-- Person volume sliders: upstream now goes to 400% for everyone; in Kairo
-  they stay at 200% unless Volume booster is on, as before.
+Fixed
+  - Dragging the window by its top bar sometimes did nothing.
+
+From Yapfast
+  - Watch several streams at once.
+  - New themes, including Catppuccin and Solarized.
+  - Custom sound files, and a Scroll Speed setting.
+  - Network settings for places that block Discord voice.
 
 
 0.4.3
 -----
+In short: easier bug reports and fewer crashes.
 
-- About shows "Kairo v0.4.3 (commit)" and links to Kairo's GitHub and
-  Releases.
-- About > Troubleshooting: Open log folder, and Copy log (the end of
-  yapfast.log, ready to paste into a bug report).
-- A banner says so when the safety net turned a theme off after a crash.
-- The "Render with the GPU" switch is gone; Kairo always draws on the
-  CPU, which is what keeps it stable.
-- Fixed: the game list update failing with "Access is denied" on Windows.
-- Fixed: the log filling up with the same speaker warning.
-- Make Backup Key.cmd makes a second signing key to keep off the PC.
-- The app's visible text says Kairo instead of Yapfast.
+New
+  - Copy log and Open log folder in Settings > About.
+
+Fixed
+  - Updating the game list failed with "Access is denied".
+  - The log filled up with the same speaker warning.
 
 
 0.4.2
 -----
+In short: Kairo now updates itself.
 
-- Fixed: a cold start crashing with heavy themes (such as Daydream from
-  the marketplace). The window gets an 8 MiB stack.
-- Crash guards: a theme or graphics setting that crashed the last start
-  is turned off on the next one.
-- Errors that stop the app are written to yapfast.log.
-- Look for updates installs Kairo's releases from GitHub, and a banner at
-  the top says when an update is available. 0.4.1 has to be updated by
-  hand once; from 0.4.2 on updates come by themselves.
+New
+  - Kairo checks GitHub for updates and installs them.
+
+Fixed
+  - Kairo crashed on start with heavy themes.
 
 
 0.4.1
 -----
+In short: the first Kairo.
 
-First Kairo release.
-- Kairo settings page.
-- Message Logger: deleted messages stay in red, edits show what they
-  said before. Can ignore bots and tag deleted pictures and files.
-- Custom emoji and stickers you can't use are sent as links.
-- Person volume up to 400% with Volume booster.
-- Show usernames beside nicknames; reply timestamps; platform
-  indicators and member count in the member list.
-- Copy a message's raw text; profile inspector.
-- Windows installer (Make Installer.cmd) and kairo.ps1 for dev builds.
+New
+  - Message Logger: deleted messages stay, edits keep the old text.
+  - Send emoji and stickers you can't use as links.
+  - Volume booster up to 400%.
+  - Usernames, reply times, platform icons and member count.
+  - Copy a message's raw text, and a profile inspector.
