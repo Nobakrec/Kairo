@@ -481,17 +481,18 @@ fn launch(
     match ran? {
         yapfast_iced::Exit::Closed => Ok(()),
         yapfast_iced::Exit::Update => match shell.take_prepared() {
-            // Kairo installed it by itself from the tray: it starts there
-            // again, rather than opening over whatever is in front.
-            Some(prepared)
-                if yapfast_iced::update_restarts_in_tray()
-                    && !restart.iter().any(|argument| argument == "--background") =>
-            {
+            // Kairo starts again as it was when the update began: in the
+            // tray if it installed by itself from there, rather than
+            // opening over whatever is in front; with its window if that
+            // was open, even after a start in the tray.
+            Some(prepared) => {
                 let mut restart = restart;
-                restart.push("--background".to_owned());
+                restart.retain(|argument| argument != "--background");
+                if yapfast_iced::update_restarts_in_tray() {
+                    restart.push("--background".to_owned());
+                }
                 finish_update(prepared, &restart)
             }
-            Some(prepared) => finish_update(prepared, &restart),
             None => Ok(()),
         },
         // The GPU failed before anything opened the link: the next start does.
