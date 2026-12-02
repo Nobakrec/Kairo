@@ -69,6 +69,12 @@ const THUMBNAIL_EVERY: Duration = Duration::from_secs(5 * 60);
 /// How long a shared stream whose connection ended waits for a server
 /// Discord moved it to.
 const MOVE_GRACE: Duration = Duration::from_secs(5);
+/// Kairo: how long a dropped stream connection waits for a move before it
+/// connects to the same server again, and how many times it may within
+/// [`RECONNECT_WINDOW`] before the stream ends.
+const RECONNECT_AFTER: Duration = Duration::from_secs(2);
+const RECONNECTS: usize = 3;
+const RECONNECT_WINDOW: Duration = Duration::from_secs(120);
 /// How often a shared screen reports how it goes out, and a watched stream
 /// how it comes in, for the call's details.
 const SENDING_EVERY: Duration = Duration::from_secs(1);
@@ -522,6 +528,8 @@ fn serve(mut input: Box<dyn BufRead + Send>, report: &mut dyn FnMut(Report)) {
                 preview_due: None,
                 thumbnail: None,
                 lost: None,
+                last_server: None,
+                reconnects: Vec::new(),
                 captured: None,
             };
             report(Report::Ready);
@@ -616,6 +624,11 @@ struct Sink {
     /// When the stream connection ended, while Discord may still name a
     /// server it moved the stream to.
     lost: Option<Instant>,
+    /// Kairo: the server the stream last went to, to connect to again when
+    /// Discord drops the connection without moving the stream, and when
+    /// it last did so (as Discord's client, a few times before giving up).
+    last_server: Option<StreamServer>,
+    reconnects: Vec<Instant>,
     /// What's shared ("screen") and its size before it's fitted to the
     /// stream, for the Stream tab.
     captured: Option<(&'static str, u32, u32)>,
@@ -879,7 +892,10 @@ impl Sink {
         let mut switch = None;
         while let Ok(control) = self.controls.try_recv() {
             match control {
-                Control::Send(server) => self.server = Some(server),
+                Control::Send(server) => {
+                    self.last_server = Some(server.clone());
+                    self.server = Some(server);
+                }
                 Control::Switch(source) => switch = Some(source),
                 Control::Audio(audio) => {
                     self.sound = audio;
@@ -912,7 +928,23 @@ impl Sink {
             // another server, which then arrives as another Send.
             Some(Link::Ended(reason)) => {
                 let lost = *self.lost.get_or_insert_with(Instant::now);
-                if lost.elapsed() >= MOVE_GRACE {
+                // Kairo: no move came, so the connection just dropped (a
+                // viewer leaving can end it with a bare TLS close). Connect
+                // to the same server again, as Discord's client does,
+                // before giving the stream up.
+                self.reconnects.retain(|at| at.elapsed() < RECONNECT_WINDOW);
+                if lost.elapsed() >= RECONNECT_AFTER
+                    && self.reconnects.len() < RECONNECTS
+                    && let Some(server) = self.last_server.clone()
+                {
+                    tracing::warn!(%reason, "the stream connection dropped; connecting again");
+                    self.reconnects.push(Instant::now());
+                    self.lost = None;
+                    // The next picture opens a new connection and encoder,
+                    // starting on a keyframe.
+                    self.video = None;
+                    self.server = Some(server);
+                } else if lost.elapsed() >= MOVE_GRACE {
                     bail!("Lost the stream connection: {reason}");
                 }
             }
@@ -2213,6 +2245,8 @@ mod tests {
             preview_due: None,
             thumbnail: None,
             lost: None,
+            last_server: None,
+            reconnects: Vec::new(),
             captured: None,
         };
         let (offers, encoder) = sink.offers(320, 180).unwrap();
@@ -2251,6 +2285,8 @@ mod tests {
             preview_due: None,
             thumbnail: None,
             lost: None,
+            last_server: None,
+            reconnects: Vec::new(),
             captured: None,
         };
         // A 1080p picture, mid-grey: luma and chroma halfway.
@@ -2326,6 +2362,8 @@ mod tests {
             preview_due: None,
             thumbnail: None,
             lost: None,
+            last_server: None,
+            reconnects: Vec::new(),
             captured: None,
         };
         let mut grey = |level: u8| {
@@ -2373,6 +2411,8 @@ mod tests {
             preview_due: None,
             thumbnail: None,
             lost: None,
+            last_server: None,
+            reconnects: Vec::new(),
             captured: None,
         };
         for audio in [StreamAudio::Off, StreamAudio::Window(42), StreamAudio::All] {
@@ -2414,6 +2454,8 @@ mod tests {
             preview_due: None,
             thumbnail: None,
             lost: None,
+            last_server: None,
+            reconnects: Vec::new(),
             captured: None,
         };
         let mut report = |_| {};
@@ -2447,6 +2489,8 @@ mod tests {
             preview_due: Some(Instant::now()),
             thumbnail: None,
             lost: None,
+            last_server: None,
+            reconnects: Vec::new(),
             captured: None,
         };
         let (share_width, share_height) = Resolution::P1080.bounds();

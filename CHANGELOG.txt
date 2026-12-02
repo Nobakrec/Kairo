@@ -19,6 +19,10 @@ Merged from Yapfast (94 upstream changes, up to commit 968eb332):
 - Font smoothing (subpixel text) and a see-through window option.
 
 Kairo:
+- Fixed: Go Live could end with "Lost the stream connection: ... TLS
+  close_notify" when a viewer left. When Discord drops the stream's
+  connection without moving it, Kairo now connects again (up to three
+  times in two minutes) instead of ending your stream.
 - Vertical layout (Settings > Kairo > Layout) for a portrait monitor or a
   tall window: Off, Auto (whenever the window is taller than it's wide) or
   Always. The channel list narrows, and the member list and a DM's profile
