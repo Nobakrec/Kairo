@@ -93,10 +93,18 @@ impl<'a> Page<'a> {
             .fresh(self.fresh("update-nightlies"))
             .view(self.cx.look),
         );
+        // Kairo's own: installs what the check finds.
+        let auto = self.cx.layout.kairo.auto_update;
         parts.push(
-            switch("Install updates automatically", false, None)
-                .description("Not available yet.")
-                .view(self.cx.look),
+            switch(
+                "Install updates automatically",
+                auto,
+                prefs.check_for_updates.then(|| {
+                    pref(Pref::Kairo(crate::kairo::Switch::AutoUpdate, !auto))
+                }),
+            )
+            .description("When a check finds a new version, Kairo installs it and restarts itself, never during a call. Off, it only tells you.")
+            .view(self.cx.look),
         );
         parts.push(form::heading(theme, "TROUBLESHOOTING"));
         parts.push(form::note(

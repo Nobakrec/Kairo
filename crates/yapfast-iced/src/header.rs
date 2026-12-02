@@ -212,12 +212,18 @@ pub const MEMBERS_MIN_WINDOW: f32 = 1000.0;
 
 /// Whether the member list shows beside the timeline.
 pub fn members_shown(app: &App) -> bool {
-    app.header.members_available
-        && !app.roster.hidden
+    // Kairo's vertical layout: closed until the header's button opens
+    // it, at any width.
+    let open = if app.layout.kairo.portrait_now {
+        app.layout.kairo.portrait_members
+    } else {
         // As Discord: a window too narrow to keep the conversation a
         // usable width hides the list (the header's button still opens
         // it once the window is wider).
-        && app.window.width >= MEMBERS_MIN_WINDOW
+        !app.roster.hidden && app.window.width >= MEMBERS_MIN_WINDOW
+    };
+    app.header.members_available
+        && open
         && !crate::thread::aside_shown(app)
         && !crate::search::search_shown(app)
 }

@@ -388,7 +388,8 @@ impl FontSmoothing {
 
 /// The text sizes in chat Accessibility offers, in pixels, as Discord's
 /// `FONT_SIZES`; 15 is Yapfast's default, where Discord's is 16.
-pub const TEXT_SIZES: [u8; 7] = [12, 14, 15, 16, 18, 20, 24];
+/// Discord's sizes, then Kairo's 28 and 32 px for a big or far-off screen.
+pub const TEXT_SIZES: [u8; 9] = [12, 14, 15, 16, 18, 20, 24, 28, 32];
 pub const DEFAULT_TEXT_SIZE: u8 = 15;
 
 impl Layout {
@@ -532,7 +533,7 @@ fn the_text_size_carries_over_and_snaps_to_the_sizes_offered() {
     assert_eq!(size(json!({"text_size": 2})), 18, "older Large");
     assert_eq!(size(json!({"text_size": 2, "chat_text_size": 20})), 20);
     assert_eq!(size(json!({"chat_text_size": 22})), 20);
-    assert_eq!(size(json!({"chat_text_size": 99})), 24);
+    assert_eq!(size(json!({"chat_text_size": 99})), 32);
     assert_eq!(size(json!({"chat_text_size": 1})), 12);
 }
 

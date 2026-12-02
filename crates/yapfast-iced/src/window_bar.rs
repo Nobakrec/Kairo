@@ -409,6 +409,10 @@ pub fn fit_window(app: &mut App) {
     if room != app.window {
         app.window = room;
     }
+    // Kairo's vertical layout follows the window's shape.
+    if let Some(action) = crate::kairo::fit_portrait(&mut app.layout, app.window) {
+        app.client.dispatch(action);
+    }
 }
 
 /// The room the title bar takes at the window's top: Yapfast's own, or

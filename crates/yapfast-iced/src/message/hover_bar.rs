@@ -56,6 +56,12 @@ pub fn hover_bar<'a>(ctx: crate::ctx::Ctx<'a>, index: usize) -> Option<Element<'
     if message.deleted || message.delivery != chat::Delivery::default() {
         return None;
     }
+    // Kairo: off, or in the vertical layout where it would cover the
+    // text, the same reactions and actions come by a right click.
+    let kairo = &ctx.layout.kairo;
+    if !kairo.hover_bar || kairo.portrait_now {
+        return None;
+    }
     let theme = ctx.look.theme;
     let at = bar_menu_at(ctx, index);
     // The thread beside the channel is narrower: two quick reactions.

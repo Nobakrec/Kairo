@@ -37,6 +37,62 @@ pub struct Kairo {
     pub badge: bool,
     /// Notifications' sound for new messages and mentions.
     pub notification_sound: bool,
+    /// A message's quick reactions and buttons as the pointer rests on
+    /// it. Off (and in the vertical layout) they come by a right click.
+    pub hover_bar: bool,
+    /// Installs a release a check finds, then restarts; never in a call.
+    pub auto_update: bool,
+    /// The vertical layout, for a tall window or a portrait monitor.
+    pub portrait: Portrait,
+    /// The vertical layout is on now (always, or Auto with the window
+    /// taller than wide); see [`fit_portrait`].
+    #[serde(skip)]
+    pub portrait_now: bool,
+    /// In the vertical layout, the header's button opened the member list.
+    #[serde(skip)]
+    pub portrait_members: bool,
+}
+
+/// Settings → Kairo → Vertical layout.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Portrait {
+    Off,
+    /// Whenever the window is taller than it's wide.
+    #[default]
+    Auto,
+    On,
+}
+
+impl Portrait {
+    pub const ALL: [Self; 3] = [Self::Off, Self::Auto, Self::On];
+    pub const NAMES: [&str; 3] = ["Off", "Auto", "Always"];
+}
+
+/// The channel list's width in the vertical layout, at most.
+pub const PORTRAIT_SIDEBAR: f32 = 240.0;
+
+/// Fits the vertical layout to the window's `room`. When it turns on or
+/// off, the member list closes, and the action returned hides a DM's
+/// profile beside it, or shows it again as Settings keep it.
+pub fn fit_portrait(
+    layout: &mut crate::layout::Layout,
+    room: iced::Size,
+) -> Option<yapfast_core::application::Action> {
+    let kairo = &mut layout.kairo;
+    let now = match kairo.portrait {
+        Portrait::Off => false,
+        Portrait::On => true,
+        Portrait::Auto => room.height > room.width,
+    };
+    if now == kairo.portrait_now {
+        return None;
+    }
+    kairo.portrait_now = now;
+    kairo.portrait_members = false;
+    Some(yapfast_core::application::Action::ShowProfilePanel(
+        !now && !layout.profile_panel_hidden,
+    ))
 }
 
 impl Default for Kairo {
@@ -56,6 +112,11 @@ impl Default for Kairo {
             readable_names: true,
             badge: false,
             notification_sound: true,
+            hover_bar: true,
+            auto_update: true,
+            portrait: Portrait::Auto,
+            portrait_now: false,
+            portrait_members: false,
         }
     }
 }
@@ -77,6 +138,8 @@ pub enum Switch {
     ReadableNames,
     Badge,
     NotificationSound,
+    HoverBar,
+    AutoUpdate,
 }
 
 impl Kairo {
@@ -105,6 +168,8 @@ impl Kairo {
             Switch::ReadableNames => &mut self.readable_names,
             Switch::Badge => &mut self.badge,
             Switch::NotificationSound => &mut self.notification_sound,
+            Switch::HoverBar => &mut self.hover_bar,
+            Switch::AutoUpdate => &mut self.auto_update,
         };
         *field = on;
         self.apply();

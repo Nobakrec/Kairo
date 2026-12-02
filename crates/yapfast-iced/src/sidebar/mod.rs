@@ -188,10 +188,16 @@ const MOST: f32 = 380.0;
 
 /// The sidebar's width: as its edge was dragged, else [`WIDTH`].
 pub fn width(layout: &crate::layout::Layout, theme: &crate::theme::Theme) -> f32 {
-    layout
+    let width = layout
         .sidebar_width
         .or(theme.spacing().sidebar_width)
-        .map_or(WIDTH, |width| width.clamp(LEAST, MOST))
+        .map_or(WIDTH, |width| width.clamp(LEAST, MOST));
+    // Kairo's vertical layout leaves the messages the room.
+    if layout.kairo.portrait_now {
+        width.min(crate::kairo::PORTRAIT_SIDEBAR)
+    } else {
+        width
+    }
 }
 
 /// `width` within what the sidebar may take: 180 to 380 px, and no more

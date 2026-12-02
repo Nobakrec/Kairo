@@ -118,8 +118,21 @@ pub fn updates_heard(app: &mut App) -> Task<Message> {
         return app.quit();
     }
     let choices = update_choices(app);
-    if app.announce_updates && updates.shown(&choices).status != UpdateStatus::Checking {
+    let shown = updates.shown(&choices);
+    if app.announce_updates && shown.status != UpdateStatus::Checking {
         app.announce_updates = false;
+        // Kairo: install it now instead of telling of it, unless a call
+        // is on (the next check, six hours on, tries again).
+        if app.layout.kairo.auto_update
+            && shown.status == UpdateStatus::Available
+            && shown.can_install
+            && !shown.installing
+            && !app.client.state().voice.active()
+        {
+            tracing::info!(release = %shown.latest, "installing the update by itself");
+            updates.install(&choices);
+            return Task::none();
+        }
         announce_update(app, updates.offered(&choices));
     }
     Task::none()

@@ -417,7 +417,11 @@ impl Profiles {
             }
             Event::TogglePanel => {
                 let shown = !cx.state().profile_panel;
-                cx.keep("profile_panel_hidden", !shown);
+                // Kairo's vertical layout opens it for now, not for good.
+                if !cx.layout.kairo.portrait_now {
+                    cx.layout.profile_panel_hidden = !shown;
+                    cx.keep("profile_panel_hidden", !shown);
+                }
                 cx.dispatch(Action::ShowProfilePanel(shown));
             }
             Event::ActivityMenu(_)

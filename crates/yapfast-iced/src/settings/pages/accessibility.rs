@@ -94,6 +94,8 @@ impl<'a> Page<'a> {
                 form::note(theme, "Adjust the size of the chat font."),
             ]),
             form::rule(theme),
+            app_size(theme),
+            form::rule(theme),
             form::group([
                 form::heading(theme, "SCROLL SPEED"),
                 choices(
@@ -182,4 +184,35 @@ fn motion_changed(cx: &mut Cx<'_>, before: bool) {
     }
     cx.request(Request::Changed(Shown::Theme));
     cx.touch();
+}
+
+/// Kairo: the whole app's size, the zoom Ctrl with + and - steps, as
+/// buttons for whoever doesn't know the keys. The level shows a moment
+/// each time.
+fn app_size<'a>(theme: &'a crate::theme::Theme) -> Element<'a, Message> {
+    use crate::controls::{Kind, action};
+    use yapfast_core::zoom::Step;
+    let step = |label, step| {
+        action(
+            theme,
+            label,
+            Kind::Plain,
+            Some(Message::Shell(crate::shell::Event::ZoomStep(step))),
+        )
+        .small()
+    };
+    form::group([
+        form::heading(theme, "APP SIZE"),
+        row![
+            step("Smaller", Step::Out),
+            step("Reset to 100%", Step::Reset),
+            step("Bigger", Step::In),
+        ]
+        .spacing(8)
+        .into(),
+        form::note(
+            theme,
+            "Makes all of Kairo bigger or smaller: text, buttons and pictures. Ctrl with + or - and Ctrl+0 do the same anywhere.",
+        ),
+    ])
 }

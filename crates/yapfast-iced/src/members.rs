@@ -817,7 +817,12 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
             Task::none()
         }
         Event::Toggle => {
-            app.roster.hidden = !app.roster.hidden;
+            let kairo = &mut app.layout.kairo;
+            if kairo.portrait_now {
+                kairo.portrait_members = !kairo.portrait_members;
+            } else {
+                app.roster.hidden = !app.roster.hidden;
+            }
             // Hidden, the list lets its lines and pictures go.
             Task::batch([app.sync(), app.ask()])
         }

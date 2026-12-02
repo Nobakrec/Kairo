@@ -87,6 +87,10 @@ pub enum Pref {
     SystemTitleBar(bool),
     /// One of Kairo's switches; see [`crate::kairo`].
     Kairo(crate::kairo::Switch, bool),
+    /// Kairo's vertical layout: off, Auto or always.
+    Portrait(crate::kairo::Portrait),
+    /// Kairo: the profile beside a DM, shown or kept closed.
+    ProfilePanel(bool),
     DiscordBar(bool),
     SeeThrough(See),
     Network(Net),
@@ -337,6 +341,20 @@ impl Settings {
                 // The badge is a mark on this account's About Me.
                 if switch == crate::kairo::Switch::Badge {
                     cx.dispatch(Action::KairoMark(on));
+                }
+            }
+            Pref::ProfilePanel(on) => {
+                cx.layout.profile_panel_hidden = !on;
+                cx.keep("profile_panel_hidden", !on);
+                // The vertical layout keeps it closed whatever this says.
+                let shown = on && !cx.layout.kairo.portrait_now;
+                cx.dispatch(Action::ShowProfilePanel(shown));
+            }
+            Pref::Portrait(mode) => {
+                cx.layout.kairo.portrait = mode;
+                cx.keep("kairo", cx.layout.kairo);
+                if let Some(action) = crate::kairo::fit_portrait(cx.layout, cx.window) {
+                    cx.dispatch(action);
                 }
             }
             Pref::DeveloperMode(on) => {

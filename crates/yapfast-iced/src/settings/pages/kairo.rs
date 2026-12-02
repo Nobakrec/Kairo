@@ -2,8 +2,8 @@
 
 use iced::{Element, widget::text};
 
-use super::Pref;
-use crate::kairo::Switch;
+use super::{Pref, pref};
+use crate::kairo::{Portrait, Switch};
 use crate::settings::Page;
 use crate::{app::Message, form};
 
@@ -40,6 +40,12 @@ impl<'a> Page<'a> {
                 |on| Pref::Kairo(Switch::DeletedTag, on),
             ),
             self.flip(
+                "Buttons on hover",
+                "Quick reactions, reply and more show over a message as you point at it. Off, right-click a message for them instead. The vertical layout always leaves them to the right click.",
+                kairo.hover_bar,
+                |on| Pref::Kairo(Switch::HoverBar, on),
+            ),
+            self.flip(
                 "Show reply times",
                 "The message a reply quotes shows when it was sent.",
                 kairo.reply_timestamps,
@@ -58,6 +64,30 @@ impl<'a> Page<'a> {
                 kairo.read_all_button,
                 |on| Pref::Kairo(Switch::ReadAllButton, on),
             ),
+            heading("LAYOUT"),
+            self.flip(
+                "Show profiles in DMs",
+                "The profile of who you're talking to shows beside a DM. Off keeps it closed; the header's profile button still opens it for a moment.",
+                !self.cx.layout.profile_panel_hidden,
+                Pref::ProfilePanel,
+            ),
+            {
+                let mode = Portrait::ALL
+                    .iter()
+                    .position(|mode| *mode == kairo.portrait)
+                    .unwrap_or(1);
+                iced::widget::column![
+                    text("Vertical layout").size(16).color(theme.text),
+                    text("For a tall window or a portrait monitor. The channel list narrows, and the member list and a DM's profile stay closed until you open them from the header, so messages get the room. Auto turns it on whenever the window is taller than it's wide.")
+                        .size(14)
+                        .color(theme.muted),
+                    crate::controls::choices_within(theme, &Portrait::NAMES, mode, 360.0, |index| {
+                        pref(Pref::Portrait(Portrait::ALL[index]))
+                    }),
+                ]
+                .spacing(8)
+                .into()
+            },
             heading("PEOPLE"),
             self.flip(
                 "Show usernames",

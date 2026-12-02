@@ -19,6 +19,20 @@ Merged from Yapfast (94 upstream changes, up to commit 968eb332):
 - Font smoothing (subpixel text) and a see-through window option.
 
 Kairo:
+- Vertical layout (Settings > Kairo > Layout) for a portrait monitor or a
+  tall window: Off, Auto (whenever the window is taller than it's wide) or
+  Always. The channel list narrows, and the member list and a DM's profile
+  stay closed until you open them from the header.
+- Show profiles in DMs (Settings > Kairo > Layout): off keeps the profile
+  beside a DM closed.
+- Buttons on hover (Settings > Kairo): turn it off to get a message's
+  quick reactions and actions only by right-clicking it, so they never
+  cover the text. The vertical layout always does this.
+- Bigger text: Accessibility's chat text size goes up to 32 px, and new
+  App size buttons make all of Kairo bigger or smaller (as Ctrl + and -).
+- Install updates automatically (Settings > About) works now: when the
+  6-hourly check finds a new version, Kairo installs it and restarts
+  itself, never during a call.
 - View Profile on friend and message requests opens that person's full
   profile before you accept or ignore them, as Discord does.
 - Notification settings: Settings > Notifications now also has the
