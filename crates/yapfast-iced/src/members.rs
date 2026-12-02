@@ -2602,8 +2602,12 @@ impl<'a> View<'a> {
                     .unwrap_or_else(|| theme.type_size(name_role, 16.0));
                 let spans: Vec<iced::widget::text::Span<'a, ()>> = crate::looks::gradient_letters(
                     &look.name,
-                    [color, faded(hex(end.0), opacity)],
-                    end.1.map(|third| faded(hex(third), opacity)),
+                    [
+                        self.cx.name_ink(color),
+                        self.cx.name_ink(faded(hex(end.0), opacity)),
+                    ],
+                    end.1
+                        .map(|third| self.cx.name_ink(faded(hex(third), opacity))),
                     size * 0.6,
                 )
                 .into_iter()

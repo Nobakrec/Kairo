@@ -1404,8 +1404,8 @@ fn author_line<'a>(
     {
         Some(end) => crate::looks::gradient_letters(
             &shown_author,
-            [color, hex(end.0)],
-            end.1.map(hex),
+            [color, ctx.name_ink(hex(end.0))],
+            end.1.map(|third| ctx.name_ink(hex(third))),
             name_size * 0.6,
         )
         .into_iter()

@@ -439,6 +439,20 @@ impl<'a> crate::ctx::Ctx<'a> {
     }
 }
 
+impl crate::ctx::Ctx<'_> {
+    /// Kairo: one more colour of a name (a gradient's end or third) made
+    /// to read as its first is: shaded by Readable name colours when on,
+    /// then over a see-through window.
+    pub(crate) fn name_ink(self, color: Color) -> Color {
+        let color = if self.layout.kairo.readable_names {
+            readable_name_colour(color, self.look.theme)
+        } else {
+            color
+        };
+        self.look.theme.legible_name(color)
+    }
+}
+
 impl<'a> crate::ctx::Ctx<'a> {
     /// What the theme does to people's names, pictures, cards and embeds,
     /// when the person let it (Settings → Themes); none otherwise.
