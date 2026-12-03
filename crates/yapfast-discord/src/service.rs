@@ -998,12 +998,16 @@ struct Kept {
     at: Instant,
     /// Whether [`Discord::badge_levels`] asked for its badges' levels.
     levels_asked: bool,
-    /// Their server nickname and avatar when it was fetched: once
-    /// GUILD_MEMBER_UPDATE changes either, it's fetched again, with the
-    /// rest of what they changed in their server profile.
-    member: (Option<String>, String),
+    /// Their server nickname, avatar and roles when it was fetched: once
+    /// GUILD_MEMBER_UPDATE changes any, it's fetched again, with the rest
+    /// of what they changed in their server profile (a role given while
+    /// Kairo runs showed on their name but not on their profile).
+    member: MemberFace,
     profile: Profile,
 }
+
+/// What of a member a kept profile depends on: nickname, avatar, roles.
+type MemberFace = (Option<String>, String, Vec<String>);
 
 /// A server's profile fetched lately for a server tag's card, or none for one
 /// Discord keeps private.
@@ -2098,11 +2102,12 @@ impl Discord {
     }
 
     /// A member's nickname and avatar in a server, as Names knows them.
-    fn member_face(&self, guild: &str, user: &str) -> (Option<String>, String) {
+    fn member_face(&self, guild: &str, user: &str) -> MemberFace {
         let names = self.read_names();
         (
             names.nickname(guild, user).map(str::to_owned),
             names.avatar(server(guild), user),
+            names.roles(guild, user).to_vec(),
         )
     }
 

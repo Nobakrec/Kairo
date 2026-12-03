@@ -91,6 +91,15 @@ FIXED
     part of the message yet". It now reads "Listened to (song) by
     (artist), on Spotify", with the song linked.
 
+  Server emoji in the message box
+    Custom emoji you type or pick showed as :name: while writing. They
+    now show as their pictures, in the message box, threads and edits.
+    Backspace removes one whole, and the arrow keys step over it.
+
+  New roles on profiles
+    A role given while Kairo was open changed the person's name colour
+    but not the roles on their profile. Their profile now shows it.
+
   Ctrl+K and hyphens
     Typing a channel's name with its hyphens (general-chat) found
     nothing.

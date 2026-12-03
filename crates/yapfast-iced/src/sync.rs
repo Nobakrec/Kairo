@@ -961,6 +961,18 @@ impl App {
                 }
             }
         }
+        // Kairo: custom emoji written in a field, drawn as their pictures.
+        for which in [
+            crate::composer::Writing::Draft,
+            crate::composer::Writing::Edit,
+            crate::composer::Writing::Aside,
+            crate::composer::Writing::NewThread,
+            crate::composer::Writing::NewPost,
+        ] {
+            for (_, url) in crate::composer::written_emoji(self.ctx(), which) {
+                want(Some(url.as_str()));
+            }
+        }
         // A custom emoji picked for the custom status being written, or
         // for an answer of the poll being made.
         let answers = state.poll_draft.iter().flat_map(|poll| &poll.answers);

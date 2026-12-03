@@ -1120,6 +1120,7 @@ fn composer_box<'a>(ctx: crate::ctx::Ctx<'a>, look: &Look) -> Element<'a, Messag
     .font(theme.font("body", crate::fonts::REGULAR))
     .pastes()
     .tabs(commanding)
+    .pictures(emoji_pictures(ctx, Writing::Draft))
     .suggesting(crate::suggest::suggesting(ctx, Writing::Draft));
     // Always in a column after the same kind of widget, so the field
     // keeps its state (the keys) as the pills come and go.
@@ -1451,6 +1452,50 @@ fn request_bar<'a>(ctx: crate::ctx::Ctx<'a>, title: &str) -> Element<'a, Message
 }
 
 /// The draft's or the edit's text field.
+/// Kairo: the custom emoji written in `which` and the address of each one's
+/// picture, by where their `:name:` sits, as the message will send them.
+/// None outside Discord, and none before two colons are typed, so the
+/// emoji aren't read on every frame.
+pub fn written_emoji(
+    ctx: crate::ctx::Ctx<'_>,
+    which: Writing,
+) -> Vec<(std::ops::Range<usize>, String)> {
+    let text = writing(ctx, which).text();
+    let on_discord = ctx
+        .state
+        .selected
+        .as_deref()
+        .is_some_and(|room| yapfast_core::discord::parse_room(room).is_some());
+    if !on_discord || text.bytes().filter(|byte| *byte == b':').count() < 2 {
+        return Vec::new();
+    }
+    let usable: Vec<_> = ctx
+        .app
+        .usable_emoji()
+        .into_iter()
+        .flat_map(|set| set.emoji)
+        .collect();
+    yapfast_core::chat::custom_emoji_in(&text, &usable)
+        .into_iter()
+        .map(|(range, emoji)| (range, emoji.picture.clone()))
+        .collect()
+}
+
+/// Kairo: [`written_emoji`] as the field draws them, those whose pictures
+/// are here; the rest stay `:name:` until theirs come.
+pub fn emoji_pictures(ctx: crate::ctx::Ctx<'_>, which: Writing) -> Vec<field::Picture> {
+    written_emoji(ctx, which)
+        .into_iter()
+        .filter_map(|(range, url)| {
+            ctx.picture(&url, EMOJI_PICTURE, EMOJI_PICTURE, false)
+                .map(|handle| field::Picture { range, handle })
+        })
+        .collect()
+}
+
+/// A custom emoji's side in a field: 22 px beside 16 px text, as Discord's.
+const EMOJI_PICTURE: u32 = 22;
+
 pub fn writing<'a>(ctx: crate::ctx::Ctx<'a>, which: Writing) -> &'a field::Draft {
     match which {
         Writing::Draft => &ctx.composer.draft,

@@ -1579,23 +1579,48 @@ pub struct EmojiSet {
 }
 
 /// `text` with each `:name:` of a usable custom emoji, outside code, in Discord's
-/// form, `<:name:id>`. The first emoji of a name wins.
+/// form, `<:name:id>`. The first emoji of a name is `:name:`, the next
+/// `:name~1:` (see [`custom_emoji_in`]).
 pub fn wire_emoji(text: &str, usable: &[CustomEmoji]) -> String {
     let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    for (range, emoji) in custom_emoji_in(text, usable) {
+        out.push_str(&text[at..range.start]);
+        let animated = if emoji.animated { "a" } else { "" };
+        let name = emoji.text.trim_matches(':');
+        let _ = write!(out, "<{animated}:{name}:{}>", emoji.id);
+        at = range.end;
+    }
+    out.push_str(&text[at..]);
+    out
+}
+
+/// Where `text` names a usable custom emoji, outside code: each `:name:`,
+/// or `:name~1:` for the second emoji of that name (Kairo: as Discord's
+/// composer tells apart emoji that share a name), with the emoji it is.
+/// What [`wire_emoji`] sends, and what the composer shows as pictures.
+pub fn custom_emoji_in<'a>(
+    text: &str,
+    usable: &'a [CustomEmoji],
+) -> Vec<(std::ops::Range<usize>, &'a CustomEmoji)> {
+    let mut found = Vec::new();
+    if usable.is_empty() || text.bytes().filter(|byte| *byte == b':').count() < 2 {
+        return found;
+    }
     let mut code = false;
-    let mut rest = text;
-    while let Some(next) = rest.chars().next() {
+    let mut at = 0;
+    while let Some(next) = text[at..].chars().next() {
         if next == '`' {
             code = !code;
         }
+        let before = &text[..at];
+        let rest = &text[at..];
         if !code
             && next == ':'
-            && !out.ends_with('<')
-            && !out.ends_with("<a")
+            && !before.ends_with('<')
+            && !before.ends_with("<a")
             && let Some(end) = rest[1..].find(':')
             && let typed = &rest[1..1 + end]
-            // Kairo: `:think~1:` is the second emoji called think, as
-            // Discord's composer names those that share a name.
             && let (name, place) = match typed.split_once('~') {
                 Some((name, place)) => (name, place.parse::<usize>().ok()),
                 None => (typed, Some(0)),
@@ -1608,15 +1633,13 @@ pub fn wire_emoji(text: &str, usable: &[CustomEmoji]) -> String {
                 .filter(|emoji| emoji.text[1..emoji.text.len() - 1] == *name)
                 .nth(place)
         {
-            let animated = if emoji.animated { "a" } else { "" };
-            let _ = write!(out, "<{animated}:{name}:{}>", emoji.id);
-            rest = &rest[end + 2..];
+            found.push((at..at + end + 2, emoji));
+            at += end + 2;
             continue;
         }
-        out.push(next);
-        rest = &rest[next.len_utf8()..];
+        at += next.len_utf8();
     }
-    out
+    found
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

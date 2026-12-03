@@ -44,7 +44,7 @@ use iced::{
     window,
 };
 
-use crate::fonts::{REGULAR, SEMIBOLD};
+use crate::fonts::{EMOJI_ROOM, REGULAR, SEMIBOLD};
 use crate::widgets::flick::{Flick, Room, Rooms};
 
 type Renderer = iced::Renderer;
@@ -417,6 +417,8 @@ pub struct Field<'a, M> {
     pill_inks: Option<PillInks>,
     /// Runs Backspace and Delete take whole.
     atoms: Vec<Range<usize>>,
+    /// Kairo: custom emoji drawn as their pictures.
+    pictures: Vec<Picture>,
     colors: Colors,
     /// The line round it while it has the keys, and its corners.
     ring: Option<Color>,
@@ -432,6 +434,20 @@ pub struct Pill {
     pub range: Range<usize>,
     pub bold: bool,
 }
+
+/// Kairo: a run of the text drawn as a picture, a custom emoji's `:name:`.
+/// The text stays, as what's sent and edited; it's set in
+/// [`EMOJI_ROOM`] with no ink, which leaves an emoji's room, and the
+/// picture is drawn there.
+#[derive(Clone, Debug)]
+pub struct Picture {
+    pub range: Range<usize>,
+    pub handle: iced::widget::image::Handle,
+}
+
+/// An emoji picture's side, from the field's text size, as Discord's 22 px
+/// beside 16 px text: the room [`EMOJI_ROOM`]'s two colons make.
+const EMOJI_SIDE: f32 = 1.375;
 
 /// A pill's ground and outline.
 #[derive(Clone, Copy, Debug)]
@@ -490,6 +506,7 @@ impl<'a, M: Clone> Field<'a, M> {
             pills: Vec::new(),
             pill_inks: None,
             atoms: Vec::new(),
+            pictures: Vec::new(),
             colors,
             ring: None,
             radius: 8.0,
@@ -518,6 +535,15 @@ impl<'a, M: Clone> Field<'a, M> {
 
     /// Backspace with the caret inside one of `atoms` or at its end, or
     /// Delete inside or at its start, removes it whole.
+    /// Kairo: custom emoji shown as their pictures; each is an atom too,
+    /// so Backspace takes it whole.
+    pub fn pictures(mut self, pictures: Vec<Picture>) -> Self {
+        self.atoms
+            .extend(pictures.iter().map(|picture| picture.range.clone()));
+        self.pictures = pictures;
+        self
+    }
+
     pub fn atoms(mut self, atoms: Vec<Range<usize>>) -> Self {
         self.atoms = atoms;
         self
@@ -916,6 +942,35 @@ impl<M: Clone> Field<'_, M> {
         true
     }
 
+    /// Kairo: a caret inside a custom emoji's hidden name goes to its edge,
+    /// as the picture is one thing: past it the way it was moving from
+    /// `from`, or, from a click, to the nearer side.
+    fn leave_picture(&self, inner: &mut Inner, from: Option<usize>) {
+        if self.pictures.is_empty() || inner.editor.copy().is_some() {
+            return;
+        }
+        let text = whole(&inner.editor);
+        let caret = offset(&inner.editor, inner.editor.cursor().position);
+        let Some(range) = self
+            .pictures
+            .iter()
+            .map(|picture| &picture.range)
+            .find(|range| fits(&text, range) && range.start < caret && caret < range.end)
+        else {
+            return;
+        };
+        let to = match from {
+            Some(from) if caret < from => range.start,
+            Some(_) => range.end,
+            None if caret - range.start < range.end - caret => range.start,
+            None => range.end,
+        };
+        inner.editor.move_to(Cursor {
+            position: position(&text, to),
+            selection: None,
+        });
+    }
+
     /// The pills' boxes: runs that meet joined, each line of a run its own.
     fn pill_boxes(&self, inner: &Inner, origin: Point) -> Vec<Rectangle> {
         if inner.preedit.is_some() {
@@ -952,6 +1007,56 @@ impl<M: Clone> Field<'_, M> {
             }
         }
         boxes
+    }
+
+    /// Where each custom emoji's picture goes: centred in the room its name
+    /// takes on its line, an emoji's side square.
+    fn picture_spots<'p>(
+        &'p self,
+        inner: &Inner,
+        origin: Point,
+    ) -> Vec<(Rectangle, &'p iced::widget::image::Handle)> {
+        if inner.preedit.is_some() || self.pictures.is_empty() {
+            return Vec::new();
+        }
+        let text = whole(&inner.editor);
+        let side = (self.size * EMOJI_SIDE).round();
+        let mut spots = Vec::new();
+        for picture in self
+            .pictures
+            .iter()
+            .filter(|picture| fits(&text, &picture.range))
+        {
+            let (start, end) = (
+                position(&text, picture.range.start),
+                position(&text, picture.range.end),
+            );
+            let from = cosmic_text::Cursor::new(start.line, start.column);
+            let to = cosmic_text::Cursor::new(end.line, end.column);
+            if let Some((x, width, top)) = inner
+                .editor
+                .buffer()
+                .layout_runs()
+                .filter(|run| run.line_i == start.line)
+                .find_map(|run| {
+                    run.highlight(from, to)
+                        .filter(|(_, width)| *width > 0.0)
+                        .map(|(x, width)| (x, width, run.line_top))
+                })
+            {
+                spots.push((
+                    Rectangle::new(
+                        Point::new(
+                            origin.x + x + (width - side) / 2.0,
+                            origin.y + top + (self.line - side) / 2.0,
+                        ),
+                        Size::new(side, side),
+                    ),
+                    &picture.handle,
+                ));
+            }
+        }
+        spots
     }
 
     /// The caret's place, from the text's corner.
@@ -1000,25 +1105,38 @@ impl<M: Clone> Widget<M, Theme, Renderer> for Field<'_, M> {
             (width - self.pad.x()).max(1.0)
         };
         self.shape_editor(&mut inner.editor, Size::new(room, most));
-        // Keys in semibold, or back to regular once there are none; not
-        // while an input method composes, which moves the text.
-        let bold: Vec<Range<usize>> = if inner.preedit.is_none() {
+        // Keys in semibold, custom emoji's names making room for their
+        // pictures, or back to regular once there are none; not while an
+        // input method composes, which moves the text.
+        let runs: Vec<(Range<usize>, Run)> = if inner.preedit.is_none() {
             let text = whole(&inner.editor);
             self.pills
                 .iter()
                 .filter(|pill| pill.bold && fits(&text, &pill.range))
-                .map(|pill| pill.range.clone())
+                .map(|pill| (pill.range.clone(), Run::Bold))
+                .chain(
+                    self.pictures
+                        .iter()
+                        .filter(|picture| fits(&text, &picture.range))
+                        .map(|picture| (picture.range.clone(), Run::Emoji)),
+                )
                 .collect()
         } else {
             Vec::new()
         };
-        if !bold.is_empty() || inner.styled {
-            inner.styled = !bold.is_empty();
+        if !runs.is_empty() || inner.styled {
+            inner.styled = !runs.is_empty();
             inner
                 .editor
-                .highlight(self.font, &mut Bold::new(&bold), |_| highlighter::Format {
-                    color: None,
-                    font: Some(SEMIBOLD),
+                .highlight(self.font, &mut Runs::new(&runs), |run| match run {
+                    Run::Bold => highlighter::Format {
+                        color: None,
+                        font: Some(SEMIBOLD),
+                    },
+                    Run::Emoji => highlighter::Format {
+                        color: Some(Color::TRANSPARENT),
+                        font: Some(EMOJI_ROOM),
+                    },
                 });
         }
         let content = inner.editor.min_bounds().height.clamp(self.line, most);
@@ -1188,6 +1306,9 @@ impl<M: Clone> Widget<M, Theme, Renderer> for Field<'_, M> {
                     mouse::click::Kind::Double => Action::SelectWord,
                     mouse::click::Kind::Triple => Action::SelectLine,
                 });
+                if click.kind() == mouse::click::Kind::Single && !state.modifiers.shift() {
+                    self.leave_picture(&mut inner, None);
+                }
                 state.last_click = Some(click);
                 state.dragging = click.kind() == mouse::click::Kind::Single;
                 state.pressed = Some(mouse::Button::Left);
@@ -1518,11 +1639,15 @@ impl<M: Clone> Widget<M, Theme, Renderer> for Field<'_, M> {
                     (Some(named), _) if motion(named).is_some() => {
                         let motion = motion(named).expect("checked");
                         let motion = if command { motion.widen() } else { motion };
+                        let before = offset(&inner.editor, inner.editor.cursor().position);
                         inner.editor.perform(if modifiers.shift() {
                             Action::Select(motion)
                         } else {
                             Action::Move(motion)
                         });
+                        if !modifiers.shift() {
+                            self.leave_picture(&mut inner, Some(before));
+                        }
                         self.moved(&inner, shell);
                     }
                     _ => {
@@ -1640,6 +1765,24 @@ impl<M: Clone> Widget<M, Theme, Renderer> for Field<'_, M> {
         if !inner.editor.is_empty() {
             renderer.fill_editor(&inner.editor, origin, self.colors.text, text_bounds);
         }
+        // Kairo: each custom emoji's picture, in the room its name makes.
+        for (spot, handle) in self.picture_spots(&inner, origin) {
+            if let Some(clip) = text_bounds.expand(2.0).intersection(&spot) {
+                use iced::advanced::image::Renderer as _;
+                renderer.draw_image(
+                    iced::advanced::image::Image {
+                        handle: handle.clone(),
+                        filter_method: iced::advanced::image::FilterMethod::Linear,
+                        rotation: iced::Radians(0.0),
+                        border_radius: Default::default(),
+                        opacity: if self.enabled { 1.0 } else { 0.5 },
+                        snap: true,
+                    },
+                    spot,
+                    clip,
+                );
+            }
+        }
         // The preedit, underlined where it sits in the text.
         if let Some((start, end)) = inner.preedit {
             let from = cosmic_text::Cursor::new(start.line, start.column);
@@ -1742,19 +1885,29 @@ fn fits(text: &str, range: &Range<usize>) -> bool {
         && text.is_char_boundary(range.end)
 }
 
-/// Marks the pills' keys for the editor's semibold, from the first line on:
-/// runs by byte offsets in the whole text, cut to each line.
-struct Bold {
-    runs: Vec<Range<usize>>,
+/// What a run of the text is drawn as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Run {
+    /// A pill's key, in semibold.
+    Bold,
+    /// A custom emoji's name, room for its picture.
+    Emoji,
+}
+
+/// Marks the pills' keys for the editor's semibold, and custom emoji for
+/// their pictures, from the first line on: runs by byte offsets in the
+/// whole text, cut to each line.
+struct Runs {
+    runs: Vec<(Range<usize>, Run)>,
     line: usize,
     /// Where the next line starts in the whole text.
     start: usize,
 }
 
-impl Highlighter for Bold {
-    type Settings = Vec<Range<usize>>;
-    type Highlight = ();
-    type Iterator<'a> = std::vec::IntoIter<(Range<usize>, ())>;
+impl Highlighter for Runs {
+    type Settings = Vec<(Range<usize>, Run)>;
+    type Highlight = Run;
+    type Iterator<'a> = std::vec::IntoIter<(Range<usize>, Run)>;
 
     fn new(runs: &Self::Settings) -> Self {
         Self {
@@ -1779,8 +1932,13 @@ impl Highlighter for Bold {
         self.start = end + 1;
         self.runs
             .iter()
-            .filter(|run| run.start < end && run.end > start)
-            .map(|run| (run.start.max(start) - start..run.end.min(end) - start, ()))
+            .filter(|(run, _)| run.start < end && run.end > start)
+            .map(|(run, kind)| {
+                (
+                    run.start.max(start) - start..run.end.min(end) - start,
+                    *kind,
+                )
+            })
             .collect::<Vec<_>>()
             .into_iter()
     }

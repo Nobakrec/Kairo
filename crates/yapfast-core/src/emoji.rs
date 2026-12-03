@@ -491,6 +491,17 @@ mod tests {
     }
 
     #[test]
+    fn written_custom_emoji_are_found_where_they_sit() {
+        let usable = [custom(":think:", "1", true), custom(":think:", "3", true)];
+        let text = "a :think: b :think~1: `:think:` <:think:1> 10:30 :nope:";
+        let found: Vec<_> = crate::chat::custom_emoji_in(text, &usable)
+            .into_iter()
+            .map(|(range, emoji)| (range, emoji.id.as_str()))
+            .collect();
+        assert_eq!(found, [(2..9, "1"), (12..21, "3")]);
+    }
+
+    #[test]
     fn the_picked_one_of_emoji_sharing_a_name_is_the_one_sent() {
         let usable = [
             custom(":think:", "1", true),

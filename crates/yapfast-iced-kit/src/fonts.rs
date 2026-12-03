@@ -49,6 +49,12 @@ pub const ITALIC: Font = Font {
     ..REGULAR
 };
 
+/// Kairo: the font a custom emoji's text in a field is set in, under its
+/// picture (`field::Picture`): no ink, its two colons an emoji's width
+/// (1.375 em), its letters, digits, `_` and `~` none.
+pub const EMOJI_ROOM: Font = Font::with_name("Kairo Emoji Room");
+const EMOJI_ROOM_FONT: &[u8] = include_bytes!("../../../assets/fonts/kairo/kairo-emoji-room.ttf");
+
 /// The family name of the Twemoji font `crates/yapfast-iced/build.rs` makes.
 pub const TWEMOJI: &str = "Yapfast Twemoji";
 
@@ -126,6 +132,9 @@ pub fn install(twemoji: &'static [u8]) {
     db.load_font_source(cosmic_text::fontdb::Source::Binary(Arc::new(DM_SANS)));
     db.load_font_source(cosmic_text::fontdb::Source::Binary(Arc::new(
         DM_SANS_ITALIC,
+    )));
+    db.load_font_source(cosmic_text::fontdb::Source::Binary(Arc::new(
+        EMOJI_ROOM_FONT,
     )));
     if !twemoji.is_empty() {
         db.load_font_source(cosmic_text::fontdb::Source::Binary(Arc::new(twemoji)));

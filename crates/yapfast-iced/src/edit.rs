@@ -136,6 +136,7 @@ pub fn inline_edit<'a>(ctx: crate::ctx::Ctx<'a>) -> Element<'a, Message> {
     })
     .message_height(ctx.look.window.height, crate::style::scrollbar(theme))
     .font(theme.font("body", crate::fonts::REGULAR))
+    .pictures(crate::composer::emoji_pictures(ctx, Writing::Edit))
     .suggesting(crate::suggest::suggesting(ctx, Writing::Edit));
     let tint = match ctx.picker {
         Some(picker) if picker.target == Target::Edit => theme.text,
