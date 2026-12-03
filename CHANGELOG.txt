@@ -81,6 +81,16 @@ BETTER
 
 FIXED
 
+  Emoji that share a name
+    Picking one of several emoji called :think: sent the first one.
+    Kairo now names the others :think~1:, :think~2:, as Discord does,
+    and sends the one you picked.
+
+  Songs shared from a phone
+    A song shared from Discord's phone app said "Kairo can't show this
+    part of the message yet". It now reads "Listened to (song) by
+    (artist), on Spotify", with the song linked.
+
   Ctrl+K and hyphens
     Typing a channel's name with its hyphens (general-chat) found
     nothing.

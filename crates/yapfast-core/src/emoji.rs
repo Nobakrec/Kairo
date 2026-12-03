@@ -37,6 +37,28 @@ pub fn composer_text(key: &str) -> String {
     }
 }
 
+/// [`composer_text`], telling apart custom emoji that share a name as
+/// Discord's composer does: the first of `usable` keeps `:think:`, the next
+/// is `:think~1:`, then `:think~2:`, so the one picked is the one sent
+/// (`crate::chat::wire_emoji` reads the number back).
+pub fn composer_text_among(key: &str, usable: &[CustomEmoji]) -> String {
+    let text = composer_text(key);
+    if is_link(key) {
+        return text;
+    }
+    let Some((name, id)) = key.split_once(':') else {
+        return text;
+    };
+    let place = usable
+        .iter()
+        .filter(|emoji| emoji.text.trim_matches(':') == name)
+        .position(|emoji| emoji.id == id);
+    match place {
+        Some(place) if place > 0 => format!(":{name}~{place}:"),
+        _ => text,
+    }
+}
+
 /// Whether `key` is a link that [`emoji_link`] or [`sticker_link`] made,
 /// rather than an emoji's key.
 pub fn is_link(key: &str) -> bool {
@@ -465,6 +487,24 @@ mod tests {
         assert_eq!(
             unicode_shortcodes("gg :sob::joy: :pog: `:sob:` 10:30:45 <:sob:1> :nope:", &pog),
             "gg 😭😂 :pog: `:sob:` 10:30:45 <:sob:1> :nope:"
+        );
+    }
+
+    #[test]
+    fn the_picked_one_of_emoji_sharing_a_name_is_the_one_sent() {
+        let usable = [
+            custom(":think:", "1", true),
+            custom(":pog:", "2", true),
+            custom(":think:", "3", true),
+            custom(":think:", "4", true),
+        ];
+        assert_eq!(composer_text_among("think:1", &usable), ":think:");
+        assert_eq!(composer_text_among("think:3", &usable), ":think~1:");
+        assert_eq!(composer_text_among("think:4", &usable), ":think~2:");
+        assert_eq!(composer_text_among("pog:2", &usable), ":pog:");
+        assert_eq!(
+            crate::chat::wire_emoji(":think: :think~1: :think~2: :think~9: :pog:", &usable),
+            "<:think:1> <:think:3> <:think:4> :think~9: <:pog:2>"
         );
     }
 

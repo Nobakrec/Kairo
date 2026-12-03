@@ -32,6 +32,8 @@ const THUMBNAIL: u64 = 11;
 const MEDIA_GALLERY: u64 = 12;
 const FILE: u64 = 13;
 const SEPARATOR: u64 = 14;
+/// What someone listened to or played, shared from Discord's phone app.
+const CONTENT_INVENTORY_ENTRY: u64 = 16;
 const CONTAINER: u64 = 17;
 
 /// The separator spacing that leaves a large gap.
@@ -280,8 +282,12 @@ impl Parsed {
                     _ => None,
                 }
             }
-            // Content inventory entries, checkpoint cards and kinds newer
-            // than Yapfast, told of once for a run of them.
+            // Kairo: a song shared from Discord's phone app, as a line.
+            CONTENT_INVENTORY_ENTRY => listened(component)
+                .map(|text| Row::Text { text, beside: None })
+                .or_else(|| (rows.last() != Some(&Row::Unknown)).then_some(Row::Unknown)),
+            // Checkpoint cards and kinds newer than Yapfast, told of once
+            // for a run of them.
             _ => (rows.last() != Some(&Row::Unknown)).then_some(Row::Unknown),
         };
         rows.extend(row);
@@ -289,6 +295,54 @@ impl Parsed {
 }
 
 /// A text display's Markdown, when it has any.
+/// A shared song (or the artist someone played most), in Markdown:
+/// "🎧 Listened to **[title](link)** by artist · album, on Spotify". The
+/// entry's own fields first, then its media's, then a session's first.
+fn listened(component: &Value) -> Option<String> {
+    let entry = &component["content_inventory_entry"];
+    let extra = &entry["extra"];
+    let media = [&extra["media"], &extra["entries"][0]["media"], extra]
+        .into_iter()
+        .find(|media| media["title"].is_string() || media["media_title"].is_string())?;
+    let field = |name: &str| {
+        media[name]
+            .as_str()
+            .filter(|value| !value.trim().is_empty())
+    };
+    let title = field("title").or_else(|| field("media_title"))?;
+    let artists: Vec<&str> = media["artists"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|artist| artist["name"].as_str())
+        .chain(media["artist"]["name"].as_str())
+        .chain(field("media_subtitle"))
+        .collect();
+    let spotify = media["provider"].as_u64().or(extra["provider"].as_u64()) == Some(1);
+    let link = field("url").map(str::to_owned).or_else(|| {
+        let id = field("external_id")?;
+        (spotify && id.chars().all(char::is_alphanumeric))
+            .then(|| format!("https://open.spotify.com/track/{id}"))
+    });
+    let shown = crate::message::escape_markdown(title);
+    let mut line = match link {
+        Some(link) => format!("🎧 Listened to **[{shown}]({link})**"),
+        None => format!("🎧 Listened to **{shown}**"),
+    };
+    if let Some(artist) = artists.first() {
+        line.push_str(" by ");
+        line.push_str(&crate::message::escape_markdown(artist));
+    }
+    if let Some(album) = field("parent_title").filter(|album| *album != title) {
+        line.push_str(" · ");
+        line.push_str(&crate::message::escape_markdown(album));
+    }
+    if spotify {
+        line.push_str(", on Spotify");
+    }
+    Some(line)
+}
+
 fn text(component: &Value) -> Option<String> {
     if component["type"].as_u64() != Some(TEXT_DISPLAY) {
         return None;
@@ -464,6 +518,26 @@ fn file(component: &Value, slot: usize, spoiler: bool) -> Option<Attachment> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_song_shared_from_the_phone_is_a_line_not_an_unknown_part() {
+        let component = serde_json::json!({
+            "type": 16,
+            "content_inventory_entry": {"extra": {
+                "type": "listened_media_extra",
+                "media": {"provider": 1, "media_type": 1, "title": "The Aim Is In Your Head",
+                          "artists": [{"name": "And One", "external_id": "x"}],
+                          "parent_title": "Aggressor", "external_id": "4uLU6hMCjMI75M1A2tKUQC"}
+            }}
+        });
+        assert_eq!(
+            super::listened(&component).as_deref(),
+            Some(
+                "🎧 Listened to **[The Aim Is In Your Head](https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC)** by And One · Aggressor, on Spotify"
+            )
+        );
+        assert_eq!(super::listened(&serde_json::json!({"type": 16})), None);
+    }
+
     use serde_json::json;
 
     use super::*;

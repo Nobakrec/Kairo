@@ -1593,12 +1593,20 @@ pub fn wire_emoji(text: &str, usable: &[CustomEmoji]) -> String {
             && !out.ends_with('<')
             && !out.ends_with("<a")
             && let Some(end) = rest[1..].find(':')
-            && let name = &rest[1..1 + end]
+            && let typed = &rest[1..1 + end]
+            // Kairo: `:think~1:` is the second emoji called think, as
+            // Discord's composer names those that share a name.
+            && let (name, place) = match typed.split_once('~') {
+                Some((name, place)) => (name, place.parse::<usize>().ok()),
+                None => (typed, Some(0)),
+            }
+            && let Some(place) = place
             && name.len() >= 2
             && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
             && let Some(emoji) = usable
                 .iter()
-                .find(|emoji| emoji.text[1..emoji.text.len() - 1] == *name)
+                .filter(|emoji| emoji.text[1..emoji.text.len() - 1] == *name)
+                .nth(place)
         {
             let animated = if emoji.animated { "a" } else { "" };
             let _ = write!(out, "<{animated}:{name}:{}>", emoji.id);

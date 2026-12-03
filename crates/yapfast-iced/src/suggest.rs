@@ -318,7 +318,15 @@ pub fn choose_suggestion(app: &mut App, which: Writing) -> Task<Message> {
             if text.get(at..end) != Some(format!(":{name}").as_str()) {
                 return Task::none();
             }
-            (at, end, format!("{} ", emoji::composer_text(&chosen.key)))
+            let usable: Vec<_> = app
+                .client
+                .app
+                .usable_emoji()
+                .into_iter()
+                .flat_map(|set| set.emoji)
+                .collect();
+            let chosen = emoji::composer_text_among(&chosen.key, &usable);
+            (at, end, format!("{chosen} "))
         }
         None => return Task::none(),
     };

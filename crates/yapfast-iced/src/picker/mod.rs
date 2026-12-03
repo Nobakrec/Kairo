@@ -576,7 +576,14 @@ pub fn picker_event(app: &mut App, event: Event) -> Task<Message> {
 /// composer's text, the edit's, a reaction, the custom status or a
 /// poll's answer.
 pub fn place_emoji(app: &mut App, target: Target, key: String) -> Task<Message> {
-    let text = yapfast_core::emoji::composer_text(&key);
+    let usable: Vec<_> = app
+        .client
+        .app
+        .usable_emoji()
+        .into_iter()
+        .flat_map(|set| set.emoji)
+        .collect();
+    let text = yapfast_core::emoji::composer_text_among(&key, &usable);
     match target {
         Target::Composer => crate::composer::insert(app, Writing::Draft, &text),
         Target::Edit => crate::composer::insert(app, Writing::Edit, &text),

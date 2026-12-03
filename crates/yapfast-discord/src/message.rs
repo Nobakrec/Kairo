@@ -2350,7 +2350,7 @@ pub enum MentionTarget {
 }
 
 /// `text` with Markdown's punctuation escaped by backslashes.
-fn escape_markdown(text: &str) -> String {
+pub(crate) fn escape_markdown(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len() + 8);
     for character in text.chars() {
         if character.is_ascii_punctuation() {
