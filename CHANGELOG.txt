@@ -12,6 +12,12 @@ In short: less memory, safer, and everything new in Yapfast 0.5.0.
 
 NEW
 
+  Links open in their apps
+    Settings > Kairo > Links, on by default. Spotify songs, albums and
+    playlists, Steam store and community pages, Zoom and Teams meetings
+    and Epic Games store pages open in their app when it's installed.
+    Anything else, or without the app, opens in your browser as before.
+
   Memory saver
     Settings > Kairo > Performance, on by default. Keeps your last 15
     channels ready instead of 40, and fewer pictures, and hands back

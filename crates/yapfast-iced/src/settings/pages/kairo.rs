@@ -71,6 +71,13 @@ impl<'a> Page<'a> {
                 kairo.memory_saver,
                 |on| Pref::Kairo(Switch::MemorySaver, on),
             ),
+            heading("LINKS"),
+            self.flip(
+                "Open links in their apps",
+                "Spotify songs, Steam pages, Zoom and Teams meetings and Epic Games store pages open in their apps when they're installed, instead of the browser. On Windows.",
+                kairo.app_links,
+                |on| Pref::Kairo(Switch::AppLinks, on),
+            ),
             heading("LAYOUT"),
             self.flip(
                 "Show profiles in DMs",

@@ -46,6 +46,9 @@ pub struct Kairo {
     /// using given back while it's in the background
     /// (`yapfast_core::discord::set_memory_saver`).
     pub memory_saver: bool,
+    /// Spotify, Steam, Zoom, Teams and Epic links open in their apps
+    /// when installed (`yapfast_core::links::app_link`).
+    pub app_links: bool,
     /// The vertical layout, for a tall window or a portrait monitor.
     pub portrait: Portrait,
     /// The vertical layout is on now (always, or Auto with the window
@@ -119,6 +122,7 @@ impl Default for Kairo {
             hover_bar: true,
             auto_update: true,
             memory_saver: true,
+            app_links: true,
             portrait: Portrait::Auto,
             portrait_now: false,
             portrait_members: false,
@@ -146,6 +150,7 @@ pub enum Switch {
     HoverBar,
     AutoUpdate,
     MemorySaver,
+    AppLinks,
 }
 
 impl Kairo {
@@ -156,6 +161,7 @@ impl Kairo {
         yapfast_core::yapfast_discord::message_log::set_ignores_bots(self.logger_ignores_bots);
         yapfast_core::emoji::set_links_always(self.emoji_links_always);
         yapfast_core::discord::set_memory_saver(self.memory_saver);
+        yapfast_core::links::set_app_links(self.app_links);
     }
 
     /// Flips `switch` to `on`, and tells the core.
@@ -178,6 +184,7 @@ impl Kairo {
             Switch::HoverBar => &mut self.hover_bar,
             Switch::AutoUpdate => &mut self.auto_update,
             Switch::MemorySaver => &mut self.memory_saver,
+            Switch::AppLinks => &mut self.app_links,
         };
         *field = on;
         self.apply();

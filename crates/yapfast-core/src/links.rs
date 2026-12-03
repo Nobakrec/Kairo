@@ -218,6 +218,118 @@ pub fn openable(link: &str) -> bool {
         && !link.chars().any(|c| c.is_control() || hidden(c))
 }
 
+/// Kairo's Open links in their apps (Settings > Kairo, on by default).
+static APP_LINKS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Turns Kairo's Open links in their apps on or off.
+pub fn set_app_links(on: bool) {
+    APP_LINKS.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether Kairo opens a link in its own app, where it knows one.
+pub fn app_links() -> bool {
+    APP_LINKS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Kairo: a web link as its desktop app opens it, with the app's link
+/// scheme (to check the app is there first): a Spotify song, a Steam store
+/// or community page, a Zoom meeting, a Teams meeting, an Epic Games store
+/// page. Only an [`openable`] link, and each address is made from parts
+/// checked to be plain (letters, digits and a few marks), so nothing a
+/// message says reaches the app but the item it names.
+pub fn app_link(link: &str) -> Option<(&'static str, String)> {
+    if !openable(link) || !link.starts_with("https://") {
+        return None;
+    }
+    let rest = &link["https://".len()..];
+    let (authority, rest) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    let host = authority.to_ascii_lowercase();
+    let host = host.strip_prefix("www.").unwrap_or(&host);
+    let (path, query) = match rest.split_once('?') {
+        Some((path, query)) => (path, query.split('#').next().unwrap_or_default()),
+        None => (rest.split('#').next().unwrap_or_default(), ""),
+    };
+    let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
+    let word = |part: &str| {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    };
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    match host {
+        "open.spotify.com" => {
+            // A region first, as in /intl-de/track/…, is skipped.
+            let parts = match parts.first() {
+                Some(first) if first.starts_with("intl-") => &parts[1..],
+                _ => &parts[..],
+            };
+            match parts {
+                [kind, id, ..]
+                    if matches!(
+                        *kind,
+                        "track" | "album" | "playlist" | "artist" | "show" | "episode"
+                    ) && id.bytes().all(|b| b.is_ascii_alphanumeric())
+                        && !id.is_empty() =>
+                {
+                    Some(("spotify", format!("spotify:{kind}:{id}")))
+                }
+                _ => None,
+            }
+        }
+        "store.steampowered.com" | "steamcommunity.com" if parts.iter().all(|part| word(part)) => {
+            let path = parts.join("/");
+            Some(("steam", format!("steam://openurl/https://{host}/{path}")))
+        }
+        _ if (host == "zoom.us" || host.ends_with(".zoom.us")) => match parts[..] {
+            ["j", meeting] if digits(meeting) => {
+                let pwd = query
+                    .split('&')
+                    .find_map(|pair| pair.strip_prefix("pwd="))
+                    .filter(|pwd| {
+                        pwd.bytes().all(|b| {
+                            b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b'_'
+                        })
+                    });
+                let pwd = pwd.map(|pwd| format!("&pwd={pwd}")).unwrap_or_default();
+                Some((
+                    "zoommtg",
+                    format!("zoommtg://zoom.us/join?action=join&confno={meeting}{pwd}"),
+                ))
+            }
+            _ => None,
+        },
+        "teams.microsoft.com"
+            if parts.first() == Some(&"l")
+                && link.bytes().all(|b| {
+                    b.is_ascii_alphanumeric() || b"-._~:/?#[]@!$&()*+;=%".contains(&b)
+                }) =>
+        {
+            Some((
+                "msteams",
+                format!("msteams:{}", &link["https://teams.microsoft.com".len()..]),
+            ))
+        }
+        "store.epicgames.com" => {
+            // /en-US/p/fortnite, or /p/fortnite.
+            let parts = match parts.first() {
+                Some(first) if first.len() == 5 && first.as_bytes().get(2) == Some(&b'-') => {
+                    &parts[1..]
+                }
+                _ => &parts[..],
+            };
+            match parts {
+                ["p", slug] if word(slug) => Some((
+                    "com.epicgames.launcher",
+                    format!("com.epicgames.launcher://store/p/{slug}"),
+                )),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
 /// Unicode's format characters that matter in a link: zero-width ones,
 /// and those that change the direction text reads in.
 pub fn hidden(c: char) -> bool {
@@ -399,6 +511,46 @@ fn addresses(text: &str) -> Vec<Range<usize>> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn web_links_turn_into_their_apps_links_from_plain_parts_only() {
+        let app = |link| super::app_link(link);
+        assert_eq!(
+            app("https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC?si=abc"),
+            Some(("spotify", "spotify:track:4uLU6hMCjMI75M1A2tKUQC".to_owned()))
+        );
+        assert_eq!(
+            app("https://open.spotify.com/intl-de/album/1A2b3C"),
+            Some(("spotify", "spotify:album:1A2b3C".to_owned()))
+        );
+        assert_eq!(
+            app("https://store.steampowered.com/app/440/Team_Fortress_2/"),
+            Some((
+                "steam",
+                "steam://openurl/https://store.steampowered.com/app/440/Team_Fortress_2".to_owned()
+            ))
+        );
+        assert_eq!(
+            app("https://us02web.zoom.us/j/8812345678?pwd=Ab.c-1"),
+            Some((
+                "zoommtg",
+                "zoommtg://zoom.us/join?action=join&confno=8812345678&pwd=Ab.c-1".to_owned()
+            ))
+        );
+        assert_eq!(
+            app("https://store.epicgames.com/en-US/p/fortnite"),
+            Some((
+                "com.epicgames.launcher",
+                "com.epicgames.launcher://store/p/fortnite".to_owned()
+            ))
+        );
+        // Anything else, or anything odd in the parts, stays a web page.
+        assert_eq!(app("https://open.spotify.com/track/abc\"%20x"), None);
+        assert_eq!(app("https://steamcommunity.com/id/a,b"), None);
+        assert_eq!(app("https://www.youtube.com/watch?v=x"), None);
+        assert_eq!(app("http://open.spotify.com/track/abc"), None);
+        assert_eq!(app("https://open.spotify.com@evil.example/track/abc"), None);
+    }
     use super::*;
 
     #[test]

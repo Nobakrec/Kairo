@@ -326,6 +326,12 @@ pub trait Desktop: Send + Sync {
     /// emptying the working set as [`Desktop::release_memory`] does, so
     /// coming back to the window is as quick as ever.
     fn compact_memory(&self) {}
+    /// Kairo: opens `uri` in the app that claims `scheme`, when one does
+    /// on this computer; false when none does, for the page to open in
+    /// the browser instead.
+    fn open_in_app(&self, _scheme: &str, _uri: &str) -> bool {
+        false
+    }
     fn updates(&self) -> Option<&dyn Updates> {
         None
     }

@@ -376,6 +376,10 @@ impl yapfast_iced::Desktop for Shell {
         compact_memory();
     }
 
+    fn open_in_app(&self, scheme: &str, uri: &str) -> bool {
+        open_in_app(scheme, uri)
+    }
+
     fn reduced_motion(&self) -> Option<bool> {
         crate::motion::reduced()
     }
@@ -459,6 +463,55 @@ fn watch_wayland_drops(window: &dyn yapfast_iced::Window, tell: Tell) {
             };
             tell(Heard::Drag(drag));
         });
+    }
+}
+
+/// Kairo: opens `uri` in the app registered for `scheme` (Spotify for
+/// `spotify:`, Steam for `steam:`), as Windows records an app's link type
+/// under HKEY_CLASSES_ROOT with a "URL Protocol" value. Explorer opens it,
+/// as it opens folders, which hands it to that app. Elsewhere, and with no
+/// app registered, false: the page opens in the browser.
+pub fn open_in_app(scheme: &str, uri: &str) -> bool {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::{
+            Foundation::ERROR_SUCCESS,
+            System::Registry::{HKEY_CLASSES_ROOT, RRF_RT_REG_SZ, RegGetValueW},
+        };
+        let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        let (key, name) = (wide(scheme), wide("URL Protocol"));
+        let mut size = 0u32;
+        // SAFETY: the key and value names are NUL-terminated; null data
+        // only asks the value's size, into a writable u32.
+        let status = unsafe {
+            RegGetValueW(
+                HKEY_CLASSES_ROOT,
+                key.as_ptr(),
+                name.as_ptr(),
+                RRF_RT_REG_SZ,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &mut size,
+            )
+        };
+        if status != ERROR_SUCCESS {
+            return false;
+        }
+        match std::process::Command::new("explorer").arg(uri).spawn() {
+            Ok(_) => {
+                tracing::info!(scheme, "opened a link in its app");
+                true
+            }
+            Err(error) => {
+                tracing::warn!(%error, scheme, "could not open a link in its app");
+                false
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (scheme, uri);
+        false
     }
 }
 

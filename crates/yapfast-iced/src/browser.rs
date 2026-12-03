@@ -22,6 +22,14 @@ pub fn open(page: &str) {
         tracing::info!(page, "not opening a page from the test display");
         return;
     }
+    // Kairo: a Spotify song, a Steam page or a meeting opens in its app
+    // when that's installed, rather than in the browser.
+    if yapfast_core::links::app_links()
+        && let Some((scheme, uri)) = yapfast_core::links::app_link(page)
+        && crate::desktop::desktop().open_in_app(scheme, &uri)
+    {
+        return;
+    }
     if let Err(error) = open_default(page) {
         tracing::warn!(%error, "could not open a page in the browser");
     }
