@@ -706,7 +706,7 @@ impl Voice {
         use yapfast_core::sounds::gain;
         let each = self
             .each_sound
-            .get(&sound)
+            .get(&sound.kind())
             .copied()
             .filter(|_| self.adjust_each_sound)
             .unwrap_or(100);
@@ -728,12 +728,18 @@ impl Voice {
 
     pub(crate) fn apply_rings(&self) {
         ring::set_custom(Tone::ALL.map(|tone| {
+            // Kairo's set rings with its own incoming call sound.
+            let set = || {
+                (self.sound_set == yapfast_core::sounds::SoundSet::Kairo && tone == Tone::Incoming)
+                    .then(yapfast_core::sounds::kairo_ring)
+                    .flatten()
+            };
             if !self.uses_custom_sounds() {
-                return None;
+                return set();
             }
             let slot = custom_sounds::ring_slot(tone);
             match self.sound_choice(slot) {
-                Choice::Default => None,
+                Choice::Default => set(),
                 Choice::File => self.custom_sounds.get(&slot).cloned(),
             }
         }));

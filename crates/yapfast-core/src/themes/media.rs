@@ -160,7 +160,7 @@ impl SoundSlot {
     pub fn of_sound(sound: crate::sounds::Sound) -> Self {
         Self::ALL
             .into_iter()
-            .find(|slot| slot.app_sound() == Some(sound))
+            .find(|slot| slot.app_sound() == Some(sound.kind()))
             .expect("every sound has a slot")
     }
 

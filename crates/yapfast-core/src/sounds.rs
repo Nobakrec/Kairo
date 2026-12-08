@@ -25,6 +25,9 @@ const TAU: f32 = std::f32::consts::TAU;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SoundSet {
+    /// Kairo's own set: recordings made for Kairo, with its own incoming
+    /// call ring. Sounds it has no recording for play as Felt's.
+    Kairo,
     /// A recorded kalimba's pluck.
     #[default]
     NewKalimba,
@@ -48,7 +51,8 @@ pub enum SoundSet {
 
 impl SoundSet {
     /// In the order Settings lists them, which `layout.json` doesn't depend on.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
+        Self::Kairo,
         Self::NewKalimba,
         Self::Felt,
         Self::Marimba,
@@ -118,8 +122,12 @@ impl Sample {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Sound {
-    /// Someone, this account included, joined the call this account is in.
+    /// Someone else joined the call this account is in.
     Join,
+    /// Kairo: this account joined a call. Settings, themes and files treat
+    /// it as [`Sound::Join`] (see [`Sound::kind`]); only a set with its own
+    /// recording for it, as Kairo's, sounds different.
+    YouJoin,
     /// Someone left that call, or this account did.
     Leave,
     Mute,
@@ -163,7 +171,7 @@ pub fn set_themed(sounds: HashMap<Sound, ThemedSound>) {
 
 fn themed(sound: Sound) -> Option<(Arc<[i16]>, f32)> {
     let themed = THEMED.read().ok()?;
-    let choice = themed.get(&sound)?;
+    let choice = themed.get(&sound.kind())?;
     if choice.samples.is_empty() {
         return None;
     }
@@ -172,6 +180,15 @@ fn themed(sound: Sound) -> Option<(Arc<[i16]>, f32)> {
 }
 
 impl Sound {
+    /// The sound settings, themes and the user's files know this as:
+    /// [`Sound::YouJoin`] is [`Sound::Join`], the rest themselves.
+    pub fn kind(self) -> Self {
+        match self {
+            Self::YouJoin => Self::Join,
+            sound => sound,
+        }
+    }
+
     pub const ALL: [Self; 12] = [
         Self::Join,
         Self::Leave,
@@ -201,7 +218,7 @@ const F5: f32 = 77.0;
 fn score(sound: Sound) -> (&'static [(f32, f32, f32)], f32, f32) {
     match sound {
         // Rising as someone arrives, falling as they go.
-        Sound::Join => (&[(0.0, C4, 0.8), (0.14, F4, 1.0)], 1.0, 0.0),
+        Sound::Join | Sound::YouJoin => (&[(0.0, C4, 0.8), (0.14, F4, 1.0)], 1.0, 0.0),
         Sound::Leave => (&[(0.0, F4, 0.9), (0.16, C4, 0.75)], 1.0, -1.5),
         // Quick flicks, quieter, since they're heard most.
         Sound::Mute => (&[(0.0, A4, 0.8), (0.08, F4, 0.7)], 0.45, -4.0),
@@ -253,7 +270,7 @@ fn voice(set: SoundSet, hz: f32, time: f32, velocity: f32, fade: f32) -> f32 {
     let sine = |ratio: f32| (TAU * hz * ratio * time).sin();
     let decay = |seconds: f32| (-time / seconds).exp();
     match set {
-        SoundSet::Felt => {
+        SoundSet::Felt | SoundSet::Kairo => {
             let longer = (440.0 / hz).powf(0.3);
             let partials = [
                 (1.0, 1.0),
@@ -478,6 +495,12 @@ pub fn play(set: SoundSet, sound: Sound, volume: f32, speaker: Option<&str>) {
         play_decoded(samples, volume * themed_volume, speaker);
         return;
     }
+    if set == SoundSet::Kairo
+        && let Some(samples) = kairo(sound)
+    {
+        play_decoded(samples, volume, speaker);
+        return;
+    }
     // As the decoded sounds: a burst of messages (a raid of pings) mustn't
     // open a thread and an audio stream for each.
     if PLAYING.fetch_add(1, Ordering::AcqRel) >= MOST_AT_ONCE {
@@ -501,6 +524,46 @@ pub fn play(set: SoundSet, sound: Sound, volume: f32, speaker: Option<&str>) {
     if let Err(error) = started {
         PLAYING.fetch_sub(1, Ordering::AcqRel);
         tracing::warn!(%error, "could not start a sound");
+    }
+}
+
+/// Kairo's set: its recording for `sound`, decoded as it plays (a few
+/// milliseconds), so none of them stays in memory. `None` where it has none.
+fn kairo(sound: Sound) -> Option<Arc<[i16]>> {
+    let bytes: &'static [u8] = match sound {
+        Sound::YouJoin => include_bytes!("../../../assets/sounds/kairo/you-join.mp3"),
+        Sound::Join | Sound::ViewerJoin => {
+            include_bytes!("../../../assets/sounds/kairo/join.mp3")
+        }
+        Sound::Leave | Sound::ViewerLeave | Sound::StreamStop => {
+            include_bytes!("../../../assets/sounds/kairo/leave.mp3")
+        }
+        Sound::Mute => include_bytes!("../../../assets/sounds/kairo/mute.mp3"),
+        // Undeafening un-mutes too, so it sounds as unmuting does.
+        Sound::Unmute | Sound::Undeafen => {
+            include_bytes!("../../../assets/sounds/kairo/unmute.mp3")
+        }
+        Sound::Deafen => include_bytes!("../../../assets/sounds/kairo/deafen.mp3"),
+        Sound::Message | Sound::Mention => {
+            include_bytes!("../../../assets/sounds/kairo/message.mp3")
+        }
+        Sound::StreamStart => include_bytes!("../../../assets/sounds/kairo/stream-start.mp3"),
+    };
+    decode_kairo(bytes)
+}
+
+/// Kairo's set's incoming call ring, for [`crate::ring::set_custom`].
+pub fn kairo_ring() -> Option<Arc<[i16]>> {
+    decode_kairo(include_bytes!("../../../assets/sounds/kairo/ring.mp3"))
+}
+
+fn decode_kairo(bytes: &[u8]) -> Option<Arc<[i16]>> {
+    match crate::themes::media::decode_sound(std::path::Path::new("kairo.mp3"), bytes) {
+        Ok(samples) => Some(samples.into()),
+        Err(error) => {
+            tracing::warn!(%error, "could not play a sound of Kairo's set");
+            None
+        }
     }
 }
 

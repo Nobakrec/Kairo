@@ -19,7 +19,7 @@ pub(super) fn call_sounds(before: &voice::State, after: &voice::State) -> Vec<Ef
     };
     let sound =
         if after.phase == Phase::Connected && (!here(before) || before.room != after.room) {
-            Some(Sound::Join)
+            Some(Sound::YouJoin)
         } else if here(before) && !here(after) {
             Some(Sound::Leave)
         } else if before.phase == Phase::Connected && after.phase == Phase::Connected {

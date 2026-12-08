@@ -436,7 +436,7 @@ fn preview_and_voice_switching_need_no_backend_and_voice_survives_navigation() {
     // The preview's calls sound as real ones do.
     assert_eq!(
         sounds(&app.dispatch(Action::RequestJoinVoice("lounge".into()))),
-        [Sound::Join]
+        [Sound::YouJoin]
     );
     assert_eq!(app.state.voice.phase, Phase::Connected);
     assert!(app.state.voice.muted);
@@ -455,7 +455,7 @@ fn preview_and_voice_switching_need_no_backend_and_voice_survives_navigation() {
     app.dispatch(Action::RequestJoinVoice("party-voice".into()));
     assert_eq!(
         sounds(&app.dispatch(Action::ConfirmVoiceSwitch)),
-        [Sound::Leave, Sound::Join]
+        [Sound::Leave, Sound::YouJoin]
     );
     assert_eq!(app.state.voice.room.as_deref(), Some("party-voice"));
     assert_eq!(
@@ -620,7 +620,7 @@ fn streams_sound_as_others_start_and_stop_watching() {
         ..Default::default()
     };
     let mut heard = |state: voice::State| sounds(&app.apply(Event::Voice(state)));
-    assert_eq!(heard(call(None, None)), [Sound::Join]);
+    assert_eq!(heard(call(None, None)), [Sound::YouJoin]);
     // Going live, with no one watching yet, and someone starting.
     assert_eq!(heard(call(Some(&[]), None)), []);
     assert_eq!(heard(call(Some(&["sam"]), None)), [Sound::ViewerJoin]);
@@ -676,7 +676,7 @@ fn others_going_live_and_ending_sounds_but_not_as_anyone_comes_or_goes_streaming
     };
     let mut heard = |state: voice::State| sounds(&app.apply(Event::Voice(state)));
     // Sam streams already as this account joins, and Kim as they arrive.
-    assert_eq!(heard(call(false, &[("sam", true)])), [Sound::Join]);
+    assert_eq!(heard(call(false, &[("sam", true)])), [Sound::YouJoin]);
     assert_eq!(
         heard(call(false, &[("sam", true), ("kim", true)])),
         [Sound::Join]
@@ -740,7 +740,7 @@ fn calls_sound_as_people_come_and_go_but_not_while_reconnecting_or_ringing() {
     // Those already there when this account arrives make no sound of their own.
     assert_eq!(
         heard(call(Phase::Connected, &[("sam", true)])),
-        [Sound::Join]
+        [Sound::YouJoin]
     );
     // Someone a DM call is ringing isn't there until they answer.
     assert_eq!(

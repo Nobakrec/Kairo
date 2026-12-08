@@ -23,7 +23,8 @@ use crate::{
     pictures::Icon,
 };
 
-pub(super) const SOUND_SETS: [&str; 8] = [
+pub(super) const SOUND_SETS: [&str; 9] = [
+    "Kairo",
     "New Kalimba",
     "Felt piano",
     "Soft marimba",
