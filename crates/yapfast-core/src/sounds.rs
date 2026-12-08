@@ -26,7 +26,7 @@ const TAU: f32 = std::f32::consts::TAU;
 #[serde(rename_all = "snake_case")]
 pub enum SoundSet {
     /// Kairo's own set: recordings made for Kairo, with its own incoming
-    /// call ring. Sounds it has no recording for play as Felt's.
+    /// call ring. Sounds it has no recording for play as the default set's.
     Kairo,
     /// A recorded kalimba's pluck.
     #[default]
@@ -270,7 +270,7 @@ fn voice(set: SoundSet, hz: f32, time: f32, velocity: f32, fade: f32) -> f32 {
     let sine = |ratio: f32| (TAU * hz * ratio * time).sin();
     let decay = |seconds: f32| (-time / seconds).exp();
     match set {
-        SoundSet::Felt | SoundSet::Kairo => {
+        SoundSet::Felt => {
             let longer = (440.0 / hz).powf(0.3);
             let partials = [
                 (1.0, 1.0),
@@ -325,7 +325,8 @@ fn voice(set: SoundSet, hz: f32, time: f32, velocity: f32, fade: f32) -> f32 {
                 .sum();
             sum * attack(time, 0.002) / 1.3
         }
-        SoundSet::NewKalimba => KALIMBA.voice(hz, time, fade),
+        // Kairo's set renders as the default set's; see `render`.
+        SoundSet::NewKalimba | SoundSet::Kairo => KALIMBA.voice(hz, time, fade),
         SoundSet::Flute => FLUTE.voice(hz, time, fade),
         SoundSet::Glow => {
             let longer = (440.0 / hz).powf(0.3);
@@ -393,6 +394,13 @@ const PEAK: f32 = 0.25;
 /// `sound` in `set`, as interleaved stereo at 48 kHz peaking at [`PEAK`] less
 /// its own quieting, before any volume. It ends once 40 dB below its peak.
 pub fn render(set: SoundSet, sound: Sound) -> Vec<f32> {
+    // Kairo's set has recordings, not notes: what it has none for sounds as
+    // the default set does.
+    let set = if set == SoundSet::Kairo {
+        SoundSet::default()
+    } else {
+        set
+    };
     let (notes, fade, loudness) = score(sound);
     let last = notes.iter().fold(0.0f32, |last, note| last.max(note.0));
     let mut dry = vec![0.0f32; ((last + 2.0) * RATE as f32) as usize];
@@ -532,22 +540,19 @@ pub fn play(set: SoundSet, sound: Sound, volume: f32, speaker: Option<&str>) {
 fn kairo(sound: Sound) -> Option<Arc<[i16]>> {
     let bytes: &'static [u8] = match sound {
         Sound::YouJoin => include_bytes!("../../../assets/sounds/kairo/you-join.mp3"),
-        Sound::Join | Sound::ViewerJoin => {
-            include_bytes!("../../../assets/sounds/kairo/join.mp3")
-        }
-        Sound::Leave | Sound::ViewerLeave | Sound::StreamStop => {
-            include_bytes!("../../../assets/sounds/kairo/leave.mp3")
-        }
+        Sound::Join => include_bytes!("../../../assets/sounds/kairo/join.mp3"),
+        Sound::Leave => include_bytes!("../../../assets/sounds/kairo/leave.mp3"),
         Sound::Mute => include_bytes!("../../../assets/sounds/kairo/mute.mp3"),
-        // Undeafening un-mutes too, so it sounds as unmuting does.
-        Sound::Unmute | Sound::Undeafen => {
-            include_bytes!("../../../assets/sounds/kairo/unmute.mp3")
-        }
+        Sound::Unmute => include_bytes!("../../../assets/sounds/kairo/unmute.mp3"),
         Sound::Deafen => include_bytes!("../../../assets/sounds/kairo/deafen.mp3"),
-        Sound::Message | Sound::Mention => {
-            include_bytes!("../../../assets/sounds/kairo/message.mp3")
-        }
+        Sound::Message => include_bytes!("../../../assets/sounds/kairo/message.mp3"),
         Sound::StreamStart => include_bytes!("../../../assets/sounds/kairo/stream-start.mp3"),
+        // No recording of its own yet: the default set's.
+        Sound::Mention
+        | Sound::Undeafen
+        | Sound::ViewerJoin
+        | Sound::ViewerLeave
+        | Sound::StreamStop => return None,
     };
     decode_kairo(bytes)
 }
