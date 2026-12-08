@@ -12,6 +12,10 @@ In short: less memory, safer, and everything new in Yapfast 0.5.0.
 
 NEW
 
+  Two new sound sets
+    Settings > Sounds > Sound set now has Bubble, a round quick pop, and
+    Chime, a small glassy bell.
+
   Links open in their apps
     Settings > Kairo > Links, on by default. Spotify songs, albums and
     playlists, Steam store and community pages, Zoom and Teams meetings
@@ -96,6 +100,13 @@ FIXED
     A song shared from Discord's phone app said "Kairo can't show this
     part of the message yet". It now reads "Listened to (song) by
     (artist), on Spotify", with the song linked.
+
+  Notification sounds going quiet
+    A theme's hover and click sounds could take every sound slot while
+    the mouse moved, so message sounds were dropped. They now have their
+    own slots, and the hover sound plays at most about 7 times a second
+    instead of 14, so moving the mouse no longer sounds like constant
+    clicking.
 
   Server emoji in the message box
     Custom emoji you type or pick showed as :name: while writing. They

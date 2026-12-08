@@ -3895,7 +3895,7 @@ fn tooltip_surface(
     }))
 }
 
-const HOVER_GAP: Duration = Duration::from_millis(70);
+const HOVER_GAP: Duration = Duration::from_millis(150);
 
 #[derive(Default)]
 struct CueRuntime {
@@ -3958,7 +3958,7 @@ pub fn register_cue_handler() {
             };
             (samples, volume, rt.speaker.clone())
         };
-        yapfast_core::sounds::play_decoded(
+        yapfast_core::sounds::play_cue(
             samples,
             volume * yapfast_core::volume::speakers(),
             speaker.as_deref(),

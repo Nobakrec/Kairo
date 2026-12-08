@@ -38,17 +38,25 @@ pub enum SoundSet {
     Glow,
     /// A recorded breathy wooden flute, shaped into a struck note.
     Flute,
+    /// Kairo: a round, quick pop that rises like a bubble, in the spirit of a
+    /// chat app's blip (its own sound, not a copy of anyone's).
+    Bubble,
+    /// Kairo: a small glassy bell, its overtones a bell's rather than a
+    /// string's.
+    Chime,
 }
 
 impl SoundSet {
     /// In the order Settings lists them, which `layout.json` doesn't depend on.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::NewKalimba,
         Self::Felt,
         Self::Marimba,
         Self::Rhodes,
         Self::Glow,
         Self::Flute,
+        Self::Bubble,
+        Self::Chime,
     ];
 
     /// Whether the set plays a recorded note rather than a synthesized one.
@@ -275,6 +283,31 @@ fn voice(set: SoundSet, hz: f32, time: f32, velocity: f32, fade: f32) -> f32 {
                 * decay(0.2 * longer * fade)
                 * attack(time, 0.006)
         }
+        SoundSet::Bubble => {
+            let longer = (440.0 / hz).powf(0.3);
+            // The pitch rises a fifth's worth in the first 30 ms, as a bubble
+            // closing does: the phase is the rising frequency's integral.
+            let glide = 0.25 * (time - 0.03 * (1.0 - decay(0.03)));
+            let tone =
+                (TAU * hz * (time + glide)).sin() + 0.08 * velocity * sine(2.0) * decay(0.03);
+            tone * decay(0.1 * longer * fade) * attack(time, 0.003)
+        }
+        SoundSet::Chime => {
+            let longer = (440.0 / hz).powf(0.3);
+            // A bell's inharmonic partials, the higher ones dying first.
+            let partials = [
+                (1.0, 1.0, 1.0),
+                (2.756, 0.4 * velocity, 0.45),
+                (5.404, 0.15 * velocity, 0.2),
+            ];
+            let sum: f32 = partials
+                .iter()
+                .map(|&(ratio, amplitude, length)| {
+                    amplitude * sine(ratio) * decay(0.2 * longer * fade * length)
+                })
+                .sum();
+            sum * attack(time, 0.002) / 1.3
+        }
         SoundSet::NewKalimba => KALIMBA.voice(hz, time, fade),
         SoundSet::Flute => FLUTE.voice(hz, time, fade),
         SoundSet::Glow => {
@@ -471,21 +504,44 @@ pub fn play(set: SoundSet, sound: Sound, volume: f32, speaker: Option<&str>) {
     }
 }
 
-/// How many decoded sounds play at once; more are dropped, so a pointer
-/// sweeping across buttons can't pile up streams.
+/// How many of the app's sounds (messages, calls, streams) play at once;
+/// more are dropped, so a raid of pings can't pile up streams.
 const MOST_AT_ONCE: usize = 4;
 
 static PLAYING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
+/// Kairo: a theme's hover and click sounds have their own two, so a pointer
+/// sweeping across buttons can neither pile up streams nor take the app's
+/// sounds' room, which kept messages silent while the mouse moved.
+const MOST_CUES_AT_ONCE: usize = 2;
+
+static CUES_PLAYING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 /// Plays shared, decoded 48 kHz interleaved stereo at `volume` from [`gain`].
 /// Dropped while [`MOST_AT_ONCE`] are still playing.
 pub fn play_decoded(samples: Arc<[i16]>, volume: f32, speaker: Option<&str>) {
+    play_counted(samples, volume, speaker, &PLAYING, MOST_AT_ONCE);
+}
+
+/// A theme's hover or click sound, as [`play_decoded`], but counted apart
+/// from the app's sounds: dropped while [`MOST_CUES_AT_ONCE`] still play.
+pub fn play_cue(samples: Arc<[i16]>, volume: f32, speaker: Option<&str>) {
+    play_counted(samples, volume, speaker, &CUES_PLAYING, MOST_CUES_AT_ONCE);
+}
+
+fn play_counted(
+    samples: Arc<[i16]>,
+    volume: f32,
+    speaker: Option<&str>,
+    count: &'static std::sync::atomic::AtomicUsize,
+    most: usize,
+) {
     use std::sync::atomic::Ordering;
     if volume <= 0.0 {
         return;
     }
-    if PLAYING.fetch_add(1, Ordering::AcqRel) >= MOST_AT_ONCE {
-        PLAYING.fetch_sub(1, Ordering::AcqRel);
+    if count.fetch_add(1, Ordering::AcqRel) >= most {
+        count.fetch_sub(1, Ordering::AcqRel);
         return;
     }
     let speaker: Option<Arc<str>> = speaker.map(Into::into);
@@ -501,10 +557,10 @@ pub fn play_decoded(samples: Arc<[i16]>, volume: f32, speaker: Option<&str>) {
                     "could not play a decoded sound"
                 );
             }
-            PLAYING.fetch_sub(1, Ordering::AcqRel);
+            count.fetch_sub(1, Ordering::AcqRel);
         });
     if let Err(error) = started {
-        PLAYING.fetch_sub(1, Ordering::AcqRel);
+        count.fetch_sub(1, Ordering::AcqRel);
         tracing::warn!(%error, "could not start a sound");
     }
 }
