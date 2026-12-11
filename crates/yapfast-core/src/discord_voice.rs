@@ -467,6 +467,9 @@ pub(crate) async fn call(
     let track = call.play(input);
     let _ = track.pause();
     let mut capture: Option<Capture> = None;
+    // Kairo: the microphone a server mute closed, to open again when it's
+    // lifted, unless this account muted itself meanwhile.
+    let mut held_by_server = false;
     let microphone_thread = discord_audio::MicrophoneThread::default();
     let mut filming: Option<Filming> = None;
     let mut opening: Opening = None;
@@ -590,6 +593,31 @@ pub(crate) async fn call(
                 state.participants = participants;
                 snapshots.send_replace(state.clone());
             }
+            // Kairo: a server mute, or a stage that hasn't let this account
+            // speak, closes the microphone, as Discord's client does: Discord
+            // shows the mute but still passes on what's sent, so it was heard.
+            let silenced = server_silenced(state);
+            if silenced && capture.is_some() {
+                tracing::info!("server-muted; closing the microphone until it's lifted");
+                capture = None;
+                held_by_server = true;
+            } else if !silenced && held_by_server {
+                held_by_server = false;
+                if !state.muted {
+                    match open_discord_microphone(state, &reverse, &microphone, &track, &microphone_thread) {
+                        Ok(opened) => {
+                            capture = Some(opened);
+                            state.error = None;
+                        }
+                        Err(_) => {
+                            state.muted = true;
+                            state.error = Some("Could not open your microphone again. Check it and unmute.".into());
+                            discord.set_self(guild, &channel, state.muted, state.deafened, state.camera_phase == CameraPhase::On);
+                        }
+                    }
+                    snapshots.send_replace(state.clone());
+                }
+            }
             if let Some(groups) = soundboard.groups(&discord_states.borrow(), &me, guild, &channel) {
                 state.soundboard = groups;
                 snapshots.send_replace(state.clone());
@@ -655,6 +683,7 @@ pub(crate) async fn call(
                         Some(Command::Join(_)) => state.error = Some("Leave your current voice channel before joining another.".into()),
                         Some(Command::Mute(true)) => {
                             capture = None;
+                            held_by_server = false;
                             state.muted = true;
                             state.unmute_on_undeafen = false;
                         }
@@ -668,7 +697,12 @@ pub(crate) async fn call(
                                 hearing.set_deafened(false);
                                 Watch::hear(&mut watches, true);
                             }
-                            if unmute {
+                            if unmute && server_silenced(state) {
+                                // Kairo: unmuted, but the microphone waits for the server mute to lift.
+                                state.muted = false;
+                                held_by_server = true;
+                                state.error = Some("A moderator server-muted you. You'll be heard once they unmute you.".into());
+                            } else if unmute {
                                 match open_discord_microphone(state, &reverse, &microphone, &track, &microphone_thread) {
                                     Ok(opened) => {
                                         capture = Some(opened);
@@ -686,6 +720,7 @@ pub(crate) async fn call(
                             // The user's own mute stays as it was beneath the deafening, as in Discord's client.
                             state.unmute_on_undeafen |= !state.muted || matches!(command, Command::DeafenUnmuted);
                             capture = None;
+                            held_by_server = false;
                             state.muted = true;
                             state.deafened = true;
                             hearing.set_deafened(true);
@@ -1206,6 +1241,15 @@ fn open_discord_speakers(
     };
     hearing.set_output(Some(output));
     Ok(speakers)
+}
+
+/// Kairo: whether Discord keeps this account from being heard: a server
+/// mute, or a stage that hasn't let it speak.
+fn server_silenced(state: &State) -> bool {
+    state
+        .participants
+        .iter()
+        .any(|person| person.local && (person.server_muted || person.speaking_blocked))
 }
 
 /// Opens the chosen microphone, or the system default if it's gone.

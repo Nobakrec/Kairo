@@ -5,6 +5,28 @@ Kairo is Yapfast (github.com/yapfast/yapfast) with Vencord-style extras.
 Newest version first. Each change has a short title, then the details.
 
 
+0.5.2
+-----
+In short: a server mute really mutes, and the Kairo set repeats less.
+
+
+BETTER
+
+  The Kairo sound set
+    A mention, undeafening, a viewer coming or going and a stream ending
+    now use New Kalimba's sounds instead of repeating Kairo's others.
+
+
+FIXED
+
+  Heard while server-muted
+    When a moderator server-muted you, Kairo showed you muted but kept
+    sending your microphone, so people still heard you, and you couldn't
+    unmute. Now a server mute (or a stage that hasn't let you speak)
+    turns your microphone off, as Discord does, and it comes back when
+    they unmute you. Unmuting meanwhile says why you aren't heard yet.
+
+
 0.5.1
 -----
 In short: Kairo's own sound set, two more sets, and notification
@@ -16,9 +38,7 @@ NEW
   The Kairo sound set
     Settings > Sounds > Sound set > Kairo: Kairo's own recorded sounds,
     first in the list. Joining a call and someone else joining sound
-    different, and an incoming call rings with Kairo's own ring. A
-    mention, undeafening, a viewer coming or going and a stream ending
-    use New Kalimba's sounds for now.
+    different, and an incoming call rings with Kairo's own ring.
 
   Two new sound sets
     Settings > Sounds > Sound set now has Bubble, a round quick pop, and
