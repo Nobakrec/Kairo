@@ -351,8 +351,12 @@ impl Drop for Speakers {
 /// isn't Send, so that unmuting or switching microphones doesn't load
 /// DeepFilterNet again, 0.2 s of a core. It keeps the suppressor's 39 MiB
 /// until the call drops it, which ends the thread.
+///
+/// Kairo: with whether it's still running a capture. One that a stuck
+/// microphone or a slow suppressor keeps from ending would hold every
+/// unmute behind it until it gave up, so the call couldn't unmute.
 #[derive(Default)]
-pub struct MicrophoneThread(Mutex<Option<mpsc::Sender<CaptureRequest>>>);
+pub struct MicrophoneThread(Mutex<Option<(mpsc::Sender<CaptureRequest>, Arc<AtomicBool>)>>);
 
 /// What a capture needs, sent to the microphone thread.
 struct CaptureRequest {
@@ -370,13 +374,35 @@ impl MicrophoneThread {
     fn start(&self, request: CaptureRequest) -> Result<()> {
         let mut running = self.0.lock().unwrap();
         let request = match &*running {
-            Some(requests) => match requests.send(request) {
-                Ok(()) => return Ok(()),
-                // A capture panicked and ended the thread.
-                Err(mpsc::SendError(request)) => request,
-            },
+            Some((requests, busy)) => {
+                // The last capture was just told to stop: it ends within a
+                // block or two, so give it a moment.
+                let free = (0..30).any(|_| {
+                    let free = !busy.load(Ordering::Acquire);
+                    if !free {
+                        thread::sleep(Duration::from_millis(10));
+                    }
+                    free
+                });
+                if free {
+                    match requests.send(request) {
+                        Ok(()) => return Ok(()),
+                        // A capture panicked and ended the thread.
+                        Err(mpsc::SendError(request)) => request,
+                    }
+                } else {
+                    // Still stuck: a new thread opens this one, and the old
+                    // ends once its capture does, its requests closed.
+                    tracing::warn!(
+                        "the last microphone capture hasn't ended; opening on a new thread"
+                    );
+                    request
+                }
+            }
             None => request,
         };
+        let busy = Arc::new(AtomicBool::new(false));
+        let running_busy = busy.clone();
         let (requests, waiting) = mpsc::channel::<CaptureRequest>();
         thread::Builder::new()
             .name("yapfast-discord-in".into())
@@ -387,12 +413,14 @@ impl MicrophoneThread {
                 crate::audio_io::raise_capture_priority();
                 let mut denoiser = None;
                 for request in waiting {
+                    running_busy.store(true, Ordering::Release);
                     denoiser = request.run(denoiser);
+                    running_busy.store(false, Ordering::Release);
                 }
             })
             .context("could not start the Discord microphone")?;
         let _ = requests.send(request);
-        *running = Some(requests);
+        *running = Some((requests, busy));
         Ok(())
     }
 }

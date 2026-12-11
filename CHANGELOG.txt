@@ -7,7 +7,8 @@ Newest version first. Each change has a short title, then the details.
 
 0.5.2
 -----
-In short: a server mute really mutes, and the Kairo set repeats less.
+In short: unmuting that works, a server mute that really mutes, and
+the Kairo set repeats less.
 
 
 BETTER
@@ -19,12 +20,16 @@ BETTER
 
 FIXED
 
+  Stuck muted
+    If your microphone or noise suppression was slow to let go after
+    muting, unmuting waited behind it, gave up after 5 seconds and left
+    you muted, while others saw you muted. Unmuting now opens the
+    microphone fresh when the old one is still busy.
+
   Heard while server-muted
-    When a moderator server-muted you, Kairo showed you muted but kept
-    sending your microphone, so people still heard you, and you couldn't
-    unmute. Now a server mute (or a stage that hasn't let you speak)
-    turns your microphone off, as Discord does, and it comes back when
-    they unmute you. Unmuting meanwhile says why you aren't heard yet.
+    A server mute (or a stage that hasn't let you speak) now turns your
+    microphone off, as Discord does, and it comes back when they unmute
+    you. Before, Kairo showed you muted but kept sending.
 
 
 0.5.1
