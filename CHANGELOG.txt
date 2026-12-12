@@ -5,13 +5,79 @@ Kairo is Yapfast (github.com/yapfast/yapfast) with Vencord-style extras.
 Newest version first. Each change has a short title, then the details.
 
 
-0.5.2
+0.6.0
 -----
-In short: drawing on the GPU is back as an option, unmuting that works,
-a server mute that really mutes, and the Kairo set repeats less.
+In short: everything new in Yapfast 0.5.1, a new Settings you can search,
+voice messages, drawing on the GPU as an option, and unmuting that works.
 
 
 NEW
+
+  A new Settings
+    Every page is now made of cards, and a search box at the top finds
+    any setting by name or by what it does, Kairo's too ("message
+    logger", "memory saver"). A card with something changed has a Reset
+    button. The pages are grouped as Account, Kairo, Experience, Look and
+    feel, and System. New pages: Window (icons, title bar, see-through
+    window, starting with your computer, the tray, multiple windows),
+    Language & Time, and Profiles, with tabs for your main profile and
+    each server's.
+
+  Voice messages
+    Click the microphone button in the message box to record one, up to
+    5 minutes, then send it or throw it away. In DMs, and in channels
+    that allow voice messages.
+
+  Compact messages
+    Settings > Accessibility > Chat message display > Compact puts each
+    message on one line, as in Discord, with a switch for avatars and the
+    space between message groups.
+
+  Invite cards
+    A Discord invite link in a message shows as a card with the server's
+    name, how many are online and how many members it has, and a Join
+    button, as in Discord.
+
+  Server Discovery and Create a Server
+    The Discover button at the bottom of the server list browses and
+    searches public servers. Create a server of your own with its name and
+    icon.
+
+  For server owners
+    Integrations, AutoMod, the Welcome Screen and Server Templates in
+    server settings.
+
+  Group DMs
+    Edit a group's name and icon, see its notices (someone added, the
+    name changed), and as the owner remove people or hand the group over.
+
+  Change your username
+    Settings > My Account. Discord may ask for your two-factor code.
+
+  Push-to-talk sounds
+    A short click when push to talk opens and closes your mic. Their
+    volume is in Settings > Sounds like the others.
+
+  Priority speaker
+    When someone with priority speaker talks, everyone else plays
+    quieter, as in Discord.
+
+  Remove embeds
+    Take the link previews off your own message, or anyone's with Manage
+    Messages. Kairo asks first.
+
+  And more from Yapfast
+    Animated custom emoji in reactions. __text__ underlines. A message's
+    preview in the delete confirmation. Page Up and Page Down scroll the
+    last list you used. An Ignored accounts list on the Discord page and
+    a Blocked tab on the friends list. A setting to hide a server's boost
+    goal. Browse for a game's program in Game Activity.
+
+  Moving pictures
+    Settings > Accessibility > Play animations: while Kairo is focused,
+    always, never, or only while you point at them, with a switch each
+    for GIFs, stickers, emoji and other pictures (avatars, banners). Fewer
+    moving pictures means less processor time.
 
   Render with the GPU
     Settings > Advanced, off by default. Draws the window on your
@@ -20,12 +86,69 @@ NEW
     twice the memory. It takes effect after Restart Kairo. If the GPU
     fails or hangs on start, Kairo goes back to the processor by itself.
 
+  The log, in Settings
+    Settings > Advanced shows Kairo's log as it's written, with Copy,
+    Clear and how much it writes. About still has Copy log (with the
+    version on top, for a bug report) and Open log folder.
+
+  If Kairo crashes
+    A small window says so, saves a crash report to send, and offers to
+    open Kairo's GitHub issues.
+
 
 BETTER
 
+  Kairo's settings
+    Settings > Kairo is in cards like the other pages: Messages, Server
+    list, Performance, Links, Layout, People and Voice. The search finds
+    every switch, and Reset puts a card back to how Kairo comes. Reset
+    never touches your Kairo badge, since that changes your About Me.
+
+  Appearance
+    Still one page with Themes' tabs (Installed, Marketplace, Add from URL,
+    Create). Try it (the live window) and Custom images are cards of
+    their own, and the window and title bar switches moved to Window.
+
+  About
+    Install updates automatically, Troubleshooting (the log) and
+    Uninstall are cards of their own.
+
+  Connection icons
+    Steam, Spotify, Twitch, Xbox and two dozen other services show their
+    own icons, drawn by Kairo, without asking Google for them. A
+    personal website still shows its own icon.
+
+  Streams that keep going
+    When Discord's stream server drops the connection, your Go Live
+    picks up again the way Discord's own app does, replacing Kairo's
+    own reconnect. A stream you're watching resumes too, a voice server
+    that goes silent is noticed, and streams stay watchable on a bad
+    connection.
+
+  Voice
+    Quiet speech after a pause isn't cut off as noise any more, and
+    someone who leaves a call stops being heard at once.
+
   The Kairo sound set
     A mention, undeafening, a viewer coming or going and a stream ending
-    now use New Kalimba's sounds instead of repeating Kairo's others.
+    use New Kalimba's sounds instead of repeating Kairo's others, and so
+    do the new push-to-talk sounds.
+
+  Smaller and faster
+    Reconnecting to Discord downloads less, unread markers take less
+    memory, and Kairo checks how long you've been away only every 10
+    seconds.
+
+  Games and Rich Presence
+    Game Activity shows the game you started last, not the first it
+    finds, and more games' Rich Presence shows properly.
+
+  Selecting text
+    Double-click selects a word, triple-click a line, in messages.
+
+  Drafts
+    Switching Discord accounts keeps each one's unsent message, reply and
+    files, until Kairo closes.
 
 
 FIXED
@@ -40,6 +163,16 @@ FIXED
     A server mute (or a stage that hasn't let you speak) now turns your
     microphone off, as Discord does, and it comes back when they unmute
     you. Before, Kairo showed you muted but kept sending.
+
+  Window size on a second monitor
+    The window keeps its size on another monitor after the computer
+    starts.
+
+  Crashes on errors Kairo can recover from
+    Several of those now show a message instead of closing Kairo.
+
+  Reconnect
+    The Reconnect button really tries again.
 
 
 0.5.1

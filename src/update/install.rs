@@ -198,14 +198,6 @@ pub fn target_for(
         }
         _ => {
             let folder = program.parent().ok_or("Kairo has no folder.")?;
-            // The installer left its uninstaller there; a folder without one
-            // was unpacked by hand or installed by something else.
-            if !folder.join("unins000.exe").is_file() {
-                return Err(
-                    "This copy can't update itself. Get the new version from the release page."
-                        .into(),
-                );
-            }
             if !writable(folder) {
                 return Err("Kairo can't write to its own folder.".into());
             }
