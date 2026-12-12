@@ -160,10 +160,7 @@ fn the_dock_people_switch_is_off_until_turned_on_and_kept() {
     let (mut app, folder) = preview();
     assert!(!app.layout.dock_people, "off by default");
     open(&mut app, Section::Appearance);
-    interact(&mut app, |ui| {
-        ui.click("Show who's in the call under Voice Connected")
-            .expect("the switch");
-    });
+    click_down_the_page(&mut app, "Show who's in the call under Voice Connected");
     assert!(app.layout.dock_people, "on at once");
     assert_eq!(stored(&folder)["dock_people"], true, "and kept");
 }
@@ -173,10 +170,7 @@ fn the_dock_people_switch_is_off_until_turned_on_and_kept() {
 fn the_text_glow_switch_stops_the_soft_edge_and_is_kept() {
     let (mut app, folder) = preview();
     open(&mut app, Section::Appearance);
-    assert!(shows(&app, "Draw text glow"), "the switch");
-    interact(&mut app, |ui| {
-        ui.click("Draw text glow").expect("the switch");
-    });
+    click_down_the_page(&mut app, "Draw text glow");
     assert_eq!(app.layout.prefs.text_glow, Some(false), "off at once");
     assert_eq!(stored(&folder)["text_glow"], false, "and kept");
 }
@@ -457,14 +451,27 @@ fn showing_connections_on_cards_is_kept() {
 }
 
 fn click_appearance_profile_switch(app: &mut App, label: &str) {
+    click_down_the_page(app, label);
+}
+
+/// Clicks `label` on a settings page longer than the window, as Kairo's
+/// Appearance is with its live window and custom images, scrolling down
+/// until it shows: the scroll and the click in one view, as the page's
+/// scroll goes with it.
+fn click_down_the_page(app: &mut App, label: &str) {
     use iced::mouse::{Event, ScrollDelta};
 
     interact(app, |ui| {
         ui.point_at(iced::Point::new(500.0, 400.0));
-        ui.simulate([iced::Event::Mouse(Event::WheelScrolled {
-            delta: ScrollDelta::Pixels { x: 0.0, y: -1200.0 },
-        })]);
-        ui.click(label).expect("the switch below the theme grid");
+        for _ in 0..24 {
+            if ui.click(label).is_ok() {
+                return;
+            }
+            ui.simulate([iced::Event::Mouse(Event::WheelScrolled {
+                delta: ScrollDelta::Pixels { x: 0.0, y: -300.0 },
+            })]);
+        }
+        panic!("{label} is further down the page");
     });
 }
 

@@ -316,7 +316,8 @@ fn voice(set: SoundSet, hz: f32, time: f32, velocity: f32, fade: f32) -> f32 {
             let glide = 0.25 * (time - 0.03 * (1.0 - decay(0.03)));
             let tone =
                 (TAU * hz * (time + glide)).sin() + 0.08 * velocity * sine(2.0) * decay(0.03);
-            tone * decay(0.1 * longer * fade) * attack(time, 0.003)
+            // Long enough that push to talk's short click is a pop too.
+            tone * decay(0.13 * longer * fade) * attack(time, 0.003)
         }
         SoundSet::Chime => {
             let longer = (440.0 / hz).powf(0.3);

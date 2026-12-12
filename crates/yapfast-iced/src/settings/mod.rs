@@ -1122,10 +1122,12 @@ impl<'a> Page<'a> {
         let query = self.s.query.as_str();
         let chevron = || look.glyph(Icon::ChevronRight, 16, theme.muted);
         let mut parts: Vec<Element<'a, Message>> = Vec::new();
+        // Kairo: by the section the column lists, so Themes' results show
+        // under Appearance, whose tabs they're on.
         for section in GROUPS.iter().flat_map(|(_, sections)| sections.iter()) {
             let mut card = form::section(section.title());
             for (index, place) in catalog::places(query) {
-                if place.section != *section || !self.has_place(place) {
+                if place.section.listed() != *section || !self.has_place(place) {
                     continue;
                 }
                 card = card.push(
@@ -1137,7 +1139,7 @@ impl<'a> Page<'a> {
                 );
             }
             for entry in catalog::found(query) {
-                if entry.card.section() != *section || !self.offers(entry.key) {
+                if entry.card.section().listed() != *section || !self.offers(entry.key) {
                     continue;
                 }
                 card = card.push(
