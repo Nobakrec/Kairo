@@ -380,7 +380,7 @@ fn page(captcha: &Captcha, relayed: Option<&str>) -> String {
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>Link Discord to Kairo</title>
+<title>Discord Captcha — Kairo</title>
 <style>
   body {{ margin: 0; min-height: 100vh; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 16px;
@@ -388,8 +388,8 @@ fn page(captcha: &Captcha, relayed: Option<&str>) -> String {
   h1 {{ font-size: 20px; margin: 0; }}
   p {{ margin: 0; color: #b5bac1; }}
 </style>
-<h1>Link Discord to Kairo</h1>
-<p id="note">Discord wants to check you're a person before it links your account.</p>
+<h1>Discord Captcha</h1>
+<p id="note">Discord wants to check you're a person before continuing.</p>
 <div id="captcha"></div>
 <script>
   const sitekey = {sitekey};
@@ -400,14 +400,14 @@ fn page(captcha: &Captcha, relayed: Option<&str>) -> String {
     if (rqdata) hcaptcha.setData(id, {{ rqdata }});
   }}
   async function solved(solution) {{
-    note.textContent = "Sending it to Yapfast...";
+    note.textContent = "Sending it to Kairo...";
     try {{
       const answer = await fetch(location.pathname, {{ method: "POST", body: solution }});
       note.textContent = answer.ok
-        ? "Done. You can close this page and go back to Yapfast."
-        : "Yapfast didn't take it. Start linking again in Yapfast.";
+        ? "Done. You can close this page and go back to Kairo."
+        : "Kairo didn't take it. Try again in Kairo.";
     }} catch {{
-      note.textContent = "Yapfast stopped waiting. Start linking again in Yapfast.";
+      note.textContent = "Kairo stopped waiting. Try again in Kairo.";
     }}
   }}
 </script>

@@ -147,6 +147,10 @@ pub enum Sound {
     StreamStart,
     /// Someone else stopped streaming, staying in the call.
     StreamStop,
+    /// Push-to-talk started transmitting.
+    PttActivate,
+    /// Push-to-talk stopped transmitting.
+    PttDeactivate,
 }
 
 /// One replacement supplied by the active theme. Several files take turns,
@@ -180,7 +184,7 @@ fn themed(sound: Sound) -> Option<(Arc<[i16]>, f32)> {
 }
 
 impl Sound {
-    /// The sound settings, themes and the user's files know this as:
+    /// Kairo: the sound settings, themes and the user's files know this as:
     /// [`Sound::YouJoin`] is [`Sound::Join`], the rest themselves.
     pub fn kind(self) -> Self {
         match self {
@@ -189,7 +193,7 @@ impl Sound {
         }
     }
 
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 14] = [
         Self::Join,
         Self::Leave,
         Self::Mute,
@@ -202,6 +206,8 @@ impl Sound {
         Self::ViewerLeave,
         Self::StreamStart,
         Self::StreamStop,
+        Self::PttActivate,
+        Self::PttDeactivate,
     ];
 }
 
@@ -248,6 +254,9 @@ fn score(sound: Sound) -> (&'static [(f32, f32, f32)], f32, f32) {
             0.9,
             -3.5,
         ),
+        // Short, light clicks for push-to-talk: higher to open, lower to close.
+        Sound::PttActivate => (&[(0.0, C5, 0.55)], 0.38, -7.0),
+        Sound::PttDeactivate => (&[(0.0, A4, 0.45)], 0.38, -8.0),
     }
 }
 
@@ -552,7 +561,9 @@ fn kairo(sound: Sound) -> Option<Arc<[i16]>> {
         | Sound::Undeafen
         | Sound::ViewerJoin
         | Sound::ViewerLeave
-        | Sound::StreamStop => return None,
+        | Sound::StreamStop
+        | Sound::PttActivate
+        | Sound::PttDeactivate => return None,
     };
     decode_kairo(bytes)
 }

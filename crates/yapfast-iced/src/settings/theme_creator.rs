@@ -2886,7 +2886,7 @@ impl<'a> Page<'a> {
             .view(theme),
             crate::form::note(
                 theme,
-                "How much of the desktop shows through the window with this theme. People can keep their own instead in Appearance.",
+                "How much of the desktop shows through the window with this theme. People can keep their own instead in Window.",
             ),
         ];
         if !crate::renderer::gpu() {

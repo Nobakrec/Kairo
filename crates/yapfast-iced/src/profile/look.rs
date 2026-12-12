@@ -75,6 +75,9 @@ pub struct Look {
     pub kairo: Vec<String>,
     pub offer: Offer,
     pub own: bool,
+    /// It's the editor's preview of this account's own card, which takes
+    /// no presses and has no Edit Profile of its own.
+    pub previewing: bool,
     pub bot: bool,
     pub can_message: bool,
     pub note_editable: bool,
@@ -227,6 +230,7 @@ impl Look {
                 }
             },
             own,
+            previewing: false,
             bot,
             can_message,
             note_editable: discord && !own,

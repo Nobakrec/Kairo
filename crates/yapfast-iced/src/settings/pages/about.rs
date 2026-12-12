@@ -6,12 +6,12 @@ use iced::{
 };
 
 use super::{AccountEvent, Pref, account_message, pref};
-use crate::settings::{Event, Page, build_tint};
+use crate::settings::{Card, Event, Key, Page, build_tint};
 use crate::{
     app::Message,
     controls::{Kind, action},
     fonts::BOLD,
-    form::{self, switch},
+    form,
     pictures::Icon,
 };
 
@@ -69,82 +69,86 @@ impl<'a> Page<'a> {
                 ),
             ),
         );
-        let mut parts = vec![form::title(theme, "About"), card];
-        parts.extend(self.updates_part());
-        parts.push(
-            switch(
-                "Check for updates",
-                prefs.check_for_updates,
-                Some(pref(Pref::CheckUpdates(!prefs.check_for_updates))),
+        let look = self.cx.look;
+        let updates = self
+            .card(Card::Updates)
+            .push(form::padded(
+                column(self.updates_part()).spacing(form::TIGHT),
+            ))
+            .push(
+                self.switch(
+                    Key::CheckUpdates,
+                    prefs.check_for_updates,
+                    Some(pref(Pref::CheckUpdates(!prefs.check_for_updates))),
+                )
+                .view(look),
             )
-            .description("Checks for new versions every 6 hours.")
-            .fresh(self.fresh("check-updates"))
-            .view(self.cx.look),
-        );
-        parts.push(
-            switch(
-                "Include nightly builds",
-                prefs.update_nightlies,
-                prefs
-                    .check_for_updates
-                    .then(|| pref(Pref::Nightlies(!prefs.update_nightlies))),
+            .push(
+                self.switch(
+                    Key::Nightlies,
+                    prefs.update_nightlies,
+                    prefs
+                        .check_for_updates
+                        .then(|| pref(Pref::Nightlies(!prefs.update_nightlies))),
+                )
+                .off((!prefs.check_for_updates).then_some("Update checks are turned off."))
+                .view(look),
             )
-            .description("Get the newest features before release. Expect some bugs.")
-            .fresh(self.fresh("update-nightlies"))
-            .view(self.cx.look),
-        );
-        // Kairo's own: installs what the check finds.
-        let auto = self.cx.layout.kairo.auto_update;
-        parts.push(
-            switch(
-                "Install updates automatically",
-                auto,
-                prefs.check_for_updates.then(|| {
-                    pref(Pref::Kairo(crate::kairo::Switch::AutoUpdate, !auto))
-                }),
-            )
-            .description("When a check finds a new version, Kairo installs it and restarts: as it starts, or while it's closed to the tray, and back into the tray. Never during a call or with a message written and not sent. Off, it only tells you.")
-            .view(self.cx.look),
-        );
-        parts.push(form::heading(theme, "TROUBLESHOOTING"));
-        parts.push(form::note(
-            theme,
-            "When something goes wrong, the log says what happened. Copy it into a bug report, or open the folder that holds it.",
-        ));
-        let copy_log: Element<'a, Message> = action(
-            theme,
-            if settings.log_copied {
-                "Copied"
-            } else {
-                "Copy log"
-            },
-            Kind::Plain,
-            Some(crate::app::settings(Event::CopyLog)),
-        )
-        .into();
-        let open_log: Element<'a, Message> = action(
-            theme,
-            "Open log folder",
-            Kind::Plain,
-            Some(crate::app::settings(Event::OpenLogFolder)),
-        )
-        .into();
-        parts.push(form::buttons([copy_log, open_log]));
-        if crate::kairo::uninstaller().is_some() {
-            parts.push(form::heading(theme, "UNINSTALL"));
-            parts.push(form::note(
+            .push({
+                // Kairo's own: installs what the check finds.
+                let auto = self.cx.layout.kairo.auto_update;
+                self.switch(
+                    Key::AutoUpdate,
+                    auto,
+                    prefs
+                        .check_for_updates
+                        .then(|| pref(Pref::Kairo(crate::kairo::Switch::AutoUpdate, !auto))),
+                )
+                .off((!prefs.check_for_updates).then_some("Update checks are turned off."))
+                .view(look)
+            });
+        // Kairo: the log for a bug report, with the version over it, or the
+        // folder that holds it, to send the file.
+        let troubleshooting = form::section("Troubleshooting")
+            .push(form::padded(form::note(
                 theme,
-                "Removes Kairo from this computer. The uninstaller asks first, and Kairo closes. Your settings and themes stay, in case you install it again.",
-            ));
-            parts.push(form::buttons([action(
-                theme,
-                "Uninstall Kairo",
-                Kind::Danger,
-                Some(crate::app::settings(Event::Uninstall)),
-            )
-            .into()]));
-        }
-        parts.push(form::heading(theme, "LINKS"));
+                "When something goes wrong, the log says what happened. Copy it into a bug report, or open the folder that holds it.",
+            )))
+            .push(form::padded(form::buttons([
+                action(
+                    theme,
+                    if settings.log_copied {
+                        "Copied"
+                    } else {
+                        "Copy log"
+                    },
+                    Kind::Plain,
+                    Some(crate::app::settings(Event::CopyLog)),
+                )
+                .into(),
+                action(
+                    theme,
+                    "Open log folder",
+                    Kind::Plain,
+                    Some(crate::app::settings(Event::OpenLogFolder)),
+                )
+                .into(),
+            ])));
+        // Kairo: only a copy the installer put here can be uninstalled.
+        let uninstall = crate::kairo::uninstaller().map(|_| {
+            form::section("Uninstall")
+                .push(form::padded(form::note(
+                    theme,
+                    "Removes Kairo from this computer. The uninstaller asks first, and Kairo closes. Your settings and themes stay, in case you install it again.",
+                )))
+                .push(form::padded(form::buttons([action(
+                    theme,
+                    "Uninstall Kairo",
+                    Kind::Danger,
+                    Some(crate::app::settings(Event::Uninstall)),
+                )
+                .into()])))
+        });
         let ink = crate::theme::rgb(theme.text);
         let link = |label, icon, page| -> Element<'a, Message> {
             action(
@@ -153,15 +157,27 @@ impl<'a> Page<'a> {
                 Kind::Plain,
                 Some(account_message(AccountEvent::Open(page))),
             )
-            .icon(self.cx.look.icon(icon, 18, ink))
+            .icon(look.icon(icon, 18, ink))
             .into()
         };
-        parts.push(form::buttons([
+        let links = form::section("Links").push(form::padded(form::buttons([
             link("Kairo on GitHub", Icon::GitHub, GITHUB),
             link("Releases", Icon::Download, RELEASES),
             link("Yapfast", Icon::Logo, WEBSITE),
             link("Kairo's Discord", Icon::Discord, DISCORD),
-        ]));
-        form::page(parts)
+        ])));
+        let credits = text(
+            "Icons from Solar by 480 Design (CC BY 4.0), many of them adapted, and from Lucide (ISC).",
+        )
+        .size(12)
+        .color(theme.faint);
+        form::sections(
+            std::iter::once(card)
+                .chain(updates.view(look))
+                .chain(troubleshooting.view(look))
+                .chain(uninstall.and_then(|uninstall| uninstall.view(look)))
+                .chain(links.view(look))
+                .chain(std::iter::once(credits.into())),
+        )
     }
 }

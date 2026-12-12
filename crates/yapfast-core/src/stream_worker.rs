@@ -69,12 +69,6 @@ const THUMBNAIL_EVERY: Duration = Duration::from_secs(5 * 60);
 /// How long a shared stream whose connection ended waits for a server
 /// Discord moved it to.
 const MOVE_GRACE: Duration = Duration::from_secs(5);
-/// Kairo: how long a dropped stream connection waits for a move before it
-/// connects to the same server again, and how many times it may within
-/// [`RECONNECT_WINDOW`] before the stream ends.
-const RECONNECT_AFTER: Duration = Duration::from_secs(2);
-const RECONNECTS: usize = 3;
-const RECONNECT_WINDOW: Duration = Duration::from_secs(120);
 /// How often a shared screen reports how it goes out, and a watched stream
 /// how it comes in, for the call's details.
 const SENDING_EVERY: Duration = Duration::from_secs(1);
@@ -362,6 +356,9 @@ pub enum Report {
     Ready,
     /// Audio could not be captured; video continues without it.
     AudioError(String),
+    /// Whether the stream is on x264 after a GPU encoder it had failed, or
+    /// gave way to an H264 the GPU doesn't encode.
+    GpuEncodingFallback { active: bool },
     /// Frames are flowing, at this size after scaling.
     Sharing { width: u32, height: u32 },
     /// Sharing: the video reaches the stream server. Watching: the first
@@ -424,7 +421,8 @@ fn see_real_pixels() {
     use windows::core::{s, w};
     type SetProcessDpiAwarenessContext = unsafe extern "system" fn(DPI_AWARENESS_CONTEXT) -> i32;
     // SAFETY: user32 stays loaded while the process runs, and the function
-    // by that name has that signature.
+    // by that name has that signature. Static linking would prevent the
+    // worker from starting on Windows versions without this entry point.
     unsafe {
         let Ok(user32) = GetModuleHandleW(w!("user32.dll")) else {
             return;
@@ -528,8 +526,6 @@ fn serve(mut input: Box<dyn BufRead + Send>, report: &mut dyn FnMut(Report)) {
                 preview_due: None,
                 thumbnail: None,
                 lost: None,
-                last_server: None,
-                reconnects: Vec::new(),
                 captured: None,
             };
             report(Report::Ready);
@@ -624,11 +620,6 @@ struct Sink {
     /// When the stream connection ended, while Discord may still name a
     /// server it moved the stream to.
     lost: Option<Instant>,
-    /// Kairo: the server the stream last went to, to connect to again when
-    /// Discord drops the connection without moving the stream, and when
-    /// it last did so (as Discord's client, a few times before giving up).
-    last_server: Option<StreamServer>,
-    reconnects: Vec<Instant>,
     /// What's shared ("screen") and its size before it's fitted to the
     /// stream, for the Stream tab.
     captured: Option<(&'static str, u32, u32)>,
@@ -636,7 +627,15 @@ struct Sink {
 
 struct Video {
     sender: StreamSender,
-    encoder: Encoder,
+    /// None after a codec's encoder didn't open, until Discord chooses
+    /// another: the one before it is closed by then, as [`Encoder::new`]
+    /// asks.
+    encoder: Option<Encoder>,
+    /// Whether this share has had a GPU encoder: x264 after one is a
+    /// fallback the voice panel warns about, x264 from the start is not.
+    gpu_used: bool,
+    /// Whether the voice panel was last told the stream fell back to x264.
+    cpu_fallback: bool,
     /// Other applications' sound, while sharing a screen.
     sound: Option<stream_audio::Capture>,
     /// When the stream last reported how it goes out, and the bytes it had
@@ -645,29 +644,35 @@ struct Video {
 }
 
 impl Video {
-    /// How the stream goes out, with the kbit/s sent since it last said.
-    fn sending(&mut self, fps: u32, captured: Option<(&'static str, u32, u32)>) -> StreamStats {
+    /// How the stream goes out, with the kbit/s sent since it last said, or
+    /// None while it has no encoder.
+    fn sending(
+        &mut self,
+        fps: u32,
+        captured: Option<(&'static str, u32, u32)>,
+    ) -> Option<StreamStats> {
+        let encoder = self.encoder.as_ref()?;
         let sent = self.sender.sent();
         let (since, before) = self.measured;
         let bits = sent.video_bytes.saturating_sub(before) * 8;
         let milliseconds = since.elapsed().as_millis().max(1) as u64;
         self.measured = (Instant::now(), sent.video_bytes);
-        let (width, height) = self.encoder.size();
-        StreamStats {
-            engine: self.encoder.engine().to_owned(),
-            codec: self.encoder.codec().name().to_owned(),
+        let (width, height) = encoder.size();
+        Some(StreamStats {
+            engine: encoder.engine().to_owned(),
+            codec: encoder.codec().name().to_owned(),
             captured: captured.map_or_else(String::new, |(what, width, height)| {
                 format!("{width}×{height} {what}")
             }),
             width,
             height,
             fps,
-            target_kbps: self.encoder.bitrate(),
+            target_kbps: encoder.bitrate(),
             sent_kbps: (bits / milliseconds) as u32,
             keyframe_requests: sent.keyframe_requests,
             packets: sent.video_packets,
             resent: sent.resent,
-        }
+        })
     }
 }
 
@@ -745,6 +750,11 @@ impl Sink {
             self.preview_due = Some(Instant::now() + THUMBNAIL_EVERY);
         }
         if let Some(server) = self.server.take() {
+            // A stream that moved keeps its target, and closes its encoder
+            // before the next opens.
+            if let Some(video) = self.video.as_mut() {
+                video.encoder = None;
+            }
             let (offers, encoder) = self.offers(width, height)?;
             let sender = StreamSender::start(server, width, height, self.fps, offers)?;
             let sound = if self.sound != StreamAudio::Off {
@@ -757,9 +767,13 @@ impl Sink {
             } else {
                 None
             };
+            let gpu_used =
+                encoder.hardware() || self.video.as_ref().is_some_and(|video| video.gpu_used);
             self.video = Some(Video {
                 sender,
-                encoder,
+                encoder: Some(encoder),
+                gpu_used,
+                cpu_fallback: self.video.as_ref().is_some_and(|video| video.cpu_fallback),
                 sound,
                 measured: (Instant::now(), 0),
             });
@@ -768,17 +782,23 @@ impl Sink {
             return Ok(());
         };
         // Discord's choice of codec changes as viewers come and go.
-        let codec = video.sender.codec().unwrap_or(video.encoder.codec());
-        let resized = video.encoder.size() != (width, height);
-        if resized || codec != video.encoder.codec() {
+        let Some(codec) = video.sender.codec() else {
+            return Ok(());
+        };
+        let running = video
+            .encoder
+            .as_ref()
+            .map(|encoder| (encoder.codec(), encoder.size()));
+        if running != Some((codec, (width, height))) {
+            // The running encoder closes before the next opens.
+            self.video.as_mut().expect("checked above").encoder = None;
             let opened = self.encoder(codec, width, height);
             let video = self.video.as_mut().expect("checked above");
             match opened {
                 Ok(encoder) => {
-                    video.encoder = encoder;
-                    if resized {
-                        video.sender.resize(width, height);
-                    }
+                    video.gpu_used |= encoder.hardware();
+                    video.encoder = Some(encoder);
+                    video.sender.resize(width, height);
                 }
                 // A GPU codec that opened at the start may not open again,
                 // or at another size: Discord then chooses another, which
@@ -798,11 +818,14 @@ impl Sink {
         let Some(video) = self.video.as_mut() else {
             return Ok(());
         };
+        let Some(encoder) = video.encoder.as_mut() else {
+            return Ok(());
+        };
         let wanted = (video.sender.target() / 1000) as u32;
-        let aimed = video.encoder.bitrate();
+        let aimed = encoder.bitrate();
         // Not on every wobble, which would churn the rate control.
         if wanted.abs_diff(aimed) > aimed / 10 {
-            match video.encoder.set_bitrate(wanted) {
+            match encoder.set_bitrate(wanted) {
                 Ok(()) => tracing::debug!(kbps = wanted, "the encoder follows the stream's target"),
                 Err(error) => {
                     tracing::warn!(error = format!("{error:#}"), "could not change the bitrate");
@@ -811,8 +834,8 @@ impl Sink {
         }
         let pts = self.started.elapsed().as_micros() as u64 * encode::CLOCK / 1_000_000;
         let keyframe = video.sender.take_keyframe_request();
-        let codec = video.encoder.codec();
-        match video.encoder.encode_i420(picture, pts, keyframe) {
+        let codec = encoder.codec();
+        match encoder.encode_i420(picture, pts, keyframe) {
             Ok(Some(frame)) => video.sender.send(stream_connection::Frame {
                 data: frame.data,
                 codec,
@@ -825,6 +848,7 @@ impl Sink {
             Err(error) if codec != stream_connection::SEND_CODEC => {
                 tracing::warn!(
                     error = format!("{error:#}"),
+                    engine = encoder.engine(),
                     ?codec,
                     "the GPU's encoder failed"
                 );
@@ -838,25 +862,19 @@ impl Sink {
     /// The codecs to offer Discord, most wanted first, and an encoder for
     /// the first: AV1, then H265, where the GPU's encoder for each opens,
     /// then H264. Discord streams the first every viewer decodes. Each is
-    /// opened to see that it opens, and only the first kept.
+    /// opened to see that it opens and closed before the next, as
+    /// [`Encoder::new`] asks, and the first then opened again.
     fn offers(&self, width: u32, height: u32) -> Result<(Vec<Codec>, Encoder)> {
-        let mut offers = vec![];
-        let mut first = None;
-        for codec in GPU_CODECS
+        let mut offers: Vec<Codec> = GPU_CODECS
             .iter()
             .copied()
-            .filter(|_| self.hardware.is_some())
-        {
-            if let Ok(encoder) = self.open(codec, width, height) {
-                offers.push(codec);
-                first.get_or_insert(encoder);
-            }
-        }
+            .filter(|&codec| self.hardware.is_some() && self.open(codec, width, height).is_ok())
+            .collect();
         offers.push(stream_connection::SEND_CODEC);
-        let encoder = match first {
-            Some(encoder) => encoder,
-            None => self.open(stream_connection::SEND_CODEC, width, height)?,
-        };
+        // A GPU codec that doesn't open a second time is no loss: H264 does.
+        let encoder = self
+            .open(offers[0], width, height)
+            .or_else(|_| self.open(stream_connection::SEND_CODEC, width, height))?;
         log_encoder(&encoder);
         Ok((offers, encoder))
     }
@@ -892,10 +910,7 @@ impl Sink {
         let mut switch = None;
         while let Ok(control) = self.controls.try_recv() {
             match control {
-                Control::Send(server) => {
-                    self.last_server = Some(server.clone());
-                    self.server = Some(server);
-                }
+                Control::Send(server) => self.server = Some(server),
                 Control::Switch(source) => switch = Some(source),
                 Control::Audio(audio) => {
                     self.sound = audio;
@@ -928,27 +943,22 @@ impl Sink {
             // another server, which then arrives as another Send.
             Some(Link::Ended(reason)) => {
                 let lost = *self.lost.get_or_insert_with(Instant::now);
-                // Kairo: no move came, so the connection just dropped (a
-                // viewer leaving can end it with a bare TLS close). Connect
-                // to the same server again, as Discord's client does,
-                // before giving the stream up.
-                self.reconnects.retain(|at| at.elapsed() < RECONNECT_WINDOW);
-                if lost.elapsed() >= RECONNECT_AFTER
-                    && self.reconnects.len() < RECONNECTS
-                    && let Some(server) = self.last_server.clone()
-                {
-                    tracing::warn!(%reason, "the stream connection dropped; connecting again");
-                    self.reconnects.push(Instant::now());
-                    self.lost = None;
-                    // The next picture opens a new connection and encoder,
-                    // starting on a keyframe.
-                    self.video = None;
-                    self.server = Some(server);
-                } else if lost.elapsed() >= MOVE_GRACE {
+                if lost.elapsed() >= MOVE_GRACE {
                     bail!("Lost the stream connection: {reason}");
                 }
             }
             _ => self.lost = None,
+        }
+        if let Some(video) = self.video.as_mut()
+            && let Some(encoder) = video.encoder.as_ref()
+        {
+            let cpu_fallback = video.gpu_used && !encoder.hardware();
+            if cpu_fallback != video.cpu_fallback {
+                video.cpu_fallback = cpu_fallback;
+                report(Report::GpuEncodingFallback {
+                    active: cpu_fallback,
+                });
+            }
         }
         if let Some(thumbnail) = self.thumbnail.take() {
             report(Report::Preview { thumbnail });
@@ -956,8 +966,9 @@ impl Sink {
         if let Some(video) = self.video.as_mut()
             && self.streaming
             && video.measured.0.elapsed() >= SENDING_EVERY
+            && let Some(stats) = video.sending(self.fps, self.captured)
         {
-            report(Report::Sending(video.sending(self.fps, self.captured)));
+            report(Report::Sending(stats));
         }
         Ok(switch)
     }
@@ -1846,8 +1857,8 @@ impl Worker {
         command
             .arg(ARGUMENT)
             .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(crate::logging::for_worker());
+            .stdout(Stdio::piped());
+        crate::logging::configure_worker(&mut command);
         if crate::picture::wakes_for_frames() {
             command.env(FRAME_LINES, "1");
         }
@@ -1856,6 +1867,10 @@ impl Worker {
             .context("could not start the stream worker")?;
         let mut stdin = child.stdin.take();
         let stdout = child.stdout.take();
+        if let Some(stderr) = child.stderr.take() {
+            crate::logging::forward_worker_stderr(stderr)
+                .context("could not read the stream worker's diagnostics")?;
+        }
         let line = serde_json::to_string(job)?;
         if let Some(stdin) = stdin.as_mut() {
             writeln!(stdin, "{line}").context("could not reach the stream worker")?;
@@ -2245,8 +2260,6 @@ mod tests {
             preview_due: None,
             thumbnail: None,
             lost: None,
-            last_server: None,
-            reconnects: Vec::new(),
             captured: None,
         };
         let (offers, encoder) = sink.offers(320, 180).unwrap();
@@ -2285,8 +2298,6 @@ mod tests {
             preview_due: None,
             thumbnail: None,
             lost: None,
-            last_server: None,
-            reconnects: Vec::new(),
             captured: None,
         };
         // A 1080p picture, mid-grey: luma and chroma halfway.
@@ -2362,8 +2373,6 @@ mod tests {
             preview_due: None,
             thumbnail: None,
             lost: None,
-            last_server: None,
-            reconnects: Vec::new(),
             captured: None,
         };
         let mut grey = |level: u8| {
@@ -2411,8 +2420,6 @@ mod tests {
             preview_due: None,
             thumbnail: None,
             lost: None,
-            last_server: None,
-            reconnects: Vec::new(),
             captured: None,
         };
         for audio in [StreamAudio::Off, StreamAudio::Window(42), StreamAudio::All] {
@@ -2454,8 +2461,6 @@ mod tests {
             preview_due: None,
             thumbnail: None,
             lost: None,
-            last_server: None,
-            reconnects: Vec::new(),
             captured: None,
         };
         let mut report = |_| {};
@@ -2489,8 +2494,6 @@ mod tests {
             preview_due: Some(Instant::now()),
             thumbnail: None,
             lost: None,
-            last_server: None,
-            reconnects: Vec::new(),
             captured: None,
         };
         let (share_width, share_height) = Resolution::P1080.bounds();

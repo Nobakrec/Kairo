@@ -164,6 +164,30 @@ impl Kairo {
         yapfast_core::links::set_app_links(self.app_links);
     }
 
+    /// Whether `switch` is on.
+    pub fn get(&self, switch: Switch) -> bool {
+        match switch {
+            Switch::MessageLogger => self.message_logger,
+            Switch::LoggerIgnoresBots => self.logger_ignores_bots,
+            Switch::DeletedTag => self.deleted_tag,
+            Switch::EmojiLinksAlways => self.emoji_links_always,
+            Switch::PlatformIndicators => self.platform_indicators,
+            Switch::MemberCount => self.member_count,
+            Switch::ShowUsernames => self.show_usernames,
+            Switch::ReplyTimestamps => self.reply_timestamps,
+            Switch::VolumeBoost => self.volume_boost,
+            Switch::ReadAllButton => self.read_all_button,
+            Switch::ConnectionIcons => self.connection_icons,
+            Switch::ReadableNames => self.readable_names,
+            Switch::Badge => self.badge,
+            Switch::NotificationSound => self.notification_sound,
+            Switch::HoverBar => self.hover_bar,
+            Switch::AutoUpdate => self.auto_update,
+            Switch::MemorySaver => self.memory_saver,
+            Switch::AppLinks => self.app_links,
+        }
+    }
+
     /// Flips `switch` to `on`, and tells the core.
     pub fn set(&mut self, switch: Switch, on: bool) {
         let field = match switch {

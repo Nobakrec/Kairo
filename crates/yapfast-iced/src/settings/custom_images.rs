@@ -153,26 +153,26 @@ const PER_ROW: usize = 10;
 const CELL: f32 = 40.0;
 
 impl<'a> Page<'a> {
-    pub(super) fn images_section(self) -> Element<'a, Message> {
+    /// Appearance's Custom images card: the home button's and Read All's
+    /// pictures, then every icon's behind Change any icon.
+    pub(super) fn images_section(self) -> Option<Element<'a, Message>> {
         let theme = self.cx.look.theme;
         let images = &self.s.images;
-        let mut parts: Vec<Element<'a, Message>> = vec![
-            form::heading(theme, "CUSTOM IMAGES"),
-            form::note(
+        let mut card = form::section("Custom images")
+            .push(form::padded(form::note(
                 theme,
                 "Your own pictures for the home button, Read All and any icon, over whichever theme you use. PNG, JPEG or WebP; Kairo keeps a copy. For pictures behind the chat, channel list or server list, use Create.",
-            ),
-            self.image_row(
+            )))
+            .push(form::padded(self.image_row(
                 "Home button",
                 "The button at the top of the server list.",
                 HOME,
-            ),
-            self.image_row(
+            )))
+            .push(form::padded(self.image_row(
                 "Read All button",
                 "The pill under the home button.",
                 READ_ALL,
-            ),
-        ];
+            )));
         let icons_label = if images.icons_open {
             "Hide icons"
         } else {
@@ -199,18 +199,25 @@ impl<'a> Page<'a> {
                 .small(),
             );
         }
-        parts.push(buttons.into());
+        card = card.push(form::padded(buttons));
         if images.icons_open {
-            parts.push(form::note(
-                theme,
-                "Click an icon to choose its picture. Changed ones show yours; click one again for another, or use Reset all.",
+            card = card.push(form::padded(
+                column![
+                    form::note(
+                        theme,
+                        "Click an icon to choose its picture. Changed ones show yours; click one again for another, or use Reset all.",
+                    ),
+                    self.icon_grid(),
+                ]
+                .spacing(form::TIGHT),
             ));
-            parts.push(self.icon_grid());
         }
         if let Some(note) = &images.note {
-            parts.push(text(note.clone()).size(13).color(theme.danger).into());
+            card = card.push(form::padded(
+                text(note.clone()).size(13).color(theme.danger),
+            ));
         }
-        form::group(parts)
+        card.view(self.cx.look)
     }
 
     /// One picture's row: its name and what it is, then Choose and Reset.
