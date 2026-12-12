@@ -7,8 +7,18 @@ Newest version first. Each change has a short title, then the details.
 
 0.5.2
 -----
-In short: unmuting that works, a server mute that really mutes, and
-the Kairo set repeats less.
+In short: drawing on the GPU is back as an option, unmuting that works,
+a server mute that really mutes, and the Kairo set repeats less.
+
+
+NEW
+
+  Render with the GPU
+    Settings > Advanced, off by default. Draws the window on your
+    graphics card instead of the processor: much less CPU, most of all
+    with moving pictures, a big screen or a theme's effects, for about
+    twice the memory. It takes effect after Restart Kairo. If the GPU
+    fails or hangs on start, Kairo goes back to the processor by itself.
 
 
 BETTER

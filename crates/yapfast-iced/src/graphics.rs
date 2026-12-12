@@ -1,6 +1,4 @@
-//! Which renderer draws, chosen once as Yapfast starts. Kairo overrides the
-//! choice to the CPU in `run`, so the GPU paths below are Yapfast's, kept
-//! to merge cleanly. Yapfast's: the GPU setting,
+//! Which renderer draws, chosen once as Yapfast starts: the GPU setting,
 //! unless `--renderer` says otherwise for this start. A GPU that fails to
 //! start ends the window (`Exit::UseSoftware`); `main` starts Yapfast again
 //! on the CPU with the reason, and that start says so and turns the setting

@@ -244,11 +244,9 @@ pub fn run(
     options: Options,
 ) -> anyhow::Result<Exit> {
     // The renderer first: each picture is made in its format.
+    // Kairo: the CPU unless Settings > Advanced > Render with the GPU is on;
+    // a GPU that fails or hangs starts the next run on the CPU again.
     let plan = graphics::plan(&root, options.renderer, options.gpu_failure);
-    // Kairo draws on the CPU only (`renderer::choose`): a GPU setting kept by
-    // an older version, or `--renderer gpu`, changes nothing, so the start
-    // neither arms the GPU's crash guard nor logs that the GPU draws.
-    let plan = graphics::Plan { gpu: false, ..plan };
     if options.default_theme {
         themes::default_this_run();
     }

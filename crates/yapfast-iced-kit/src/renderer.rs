@@ -10,10 +10,10 @@ static GPU: AtomicBool = AtomicBool::new(false);
 /// Draws with the GPU, or on the CPU: only that renderer may start when
 /// the window opens, so a GPU that can't start is the window's error,
 /// not a window drawn on the CPU from pictures made for the GPU.
-pub fn choose(_gpu: bool) {
-    GPU.store(false, Ordering::Relaxed);
-    iced_wgpu::set_enabled(false);
-    iced_tiny_skia::set_enabled(true);
+pub fn choose(gpu: bool) {
+    GPU.store(gpu, Ordering::Relaxed);
+    iced_wgpu::set_enabled(gpu);
+    iced_tiny_skia::set_enabled(!gpu);
 }
 
 /// Whether the GPU draws: pictures are then straight RGBA, as wgpu uploads

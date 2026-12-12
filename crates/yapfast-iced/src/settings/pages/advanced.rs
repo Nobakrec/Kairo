@@ -1,7 +1,6 @@
 //! Advanced: starting at sign-in, Discord links, the tray, more windows,
-//! the GPU for streams, the network for blocked places, and Developer Mode.
-//! Kairo always draws on the processor (`renderer::choose`), so there's no
-//! setting for drawing.
+//! the GPU for drawing and for streams, the network for blocked places,
+//! and Developer Mode.
 
 use iced::{
     Element,
@@ -73,6 +72,15 @@ impl<'a> Page<'a> {
                 prefs.multiple_windows,
                 Pref::MultipleWindows,
             ),
+            self.flip(
+                "Render with the GPU",
+                "Draws the window on the graphics card, which takes much less processor time, most of all with moving pictures, a big screen or a theme's effects, but uses about twice the memory. If the GPU fails to start, Kairo goes back to the processor.",
+                prefs.gpu_rendering,
+                Pref::GpuRendering,
+            ),
+        ]);
+        parts.extend(self.restart_row());
+        parts.extend([
             self.flip(
                 "Encode streams with the GPU",
                 "Screen sharing uses the graphics card's video encoder, which takes almost no processor time and looks better at low bitrates. Off, or without one, Kairo encodes on the processor.",
@@ -210,5 +218,31 @@ impl<'a> Page<'a> {
             }
         }
         form::group(parts)
+    }
+
+    /// Restart Kairo, while the renderer chosen isn't the one drawing.
+    fn restart_row(self) -> Option<Element<'a, Message>> {
+        let gpu = self.cx.layout.prefs.gpu_rendering;
+        if gpu == yapfast_iced_kit::renderer::gpu() {
+            return None;
+        }
+        let theme = self.cx.look.theme;
+        let words = if gpu {
+            "Kairo switches to the GPU when it restarts. Restarting leaves any call."
+        } else {
+            "Kairo switches to the processor when it restarts. Restarting leaves any call."
+        };
+        let ink = crate::theme::rgb(theme.text);
+        let restart = action(
+            theme,
+            "Restart Kairo",
+            Kind::Plain,
+            Some(crate::app::settings(Event::Restart)),
+        )
+        .icon(self.cx.look.icon(Icon::Refresh, 18, ink));
+        Some(form::beside(
+            text(words).size(14).color(theme.text),
+            restart,
+        ))
     }
 }
