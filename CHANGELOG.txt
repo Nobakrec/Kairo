@@ -5,6 +5,22 @@ Kairo is Yapfast (github.com/yapfast/yapfast) with Vencord-style extras.
 Newest version first. Each change has a short title, then the details.
 
 
+0.6.1
+-----
+In short: older pictures load again.
+
+
+FIXED
+
+  Pictures and files from earlier days
+    Pictures in older messages showed "Preview unavailable", and opening
+    them or their files failed. Discord's links to a file expire after
+    about a day, and messages Kairo kept from an earlier day, or a window
+    left open that long, still held the old links. Kairo now asks Discord
+    for a fresh link when one has expired, as Discord's app does, and
+    tries again.
+
+
 0.6.0
 -----
 In short: everything new in Yapfast 0.5.1, a new Settings you can search,

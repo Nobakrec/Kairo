@@ -2801,9 +2801,7 @@ impl Api {
             Some(to) => format!("bytes={from}-{}", to.saturating_sub(1)),
             None => format!("bytes={from}-"),
         };
-        let response = self
-            .send_file(self.http.get(url).header(header::RANGE, range))
-            .await?;
+        let response = self.send_fresh(url, Some(&range)).await?;
         let (start, size) = if response.status() == StatusCode::PARTIAL_CONTENT {
             response
                 .headers()
@@ -2845,7 +2843,62 @@ impl Api {
 
     /// Asks for a file, giving up if Discord doesn't answer within [`STALL`].
     async fn get_file(&self, url: &str) -> Result<Response> {
-        self.send_file(self.http.get(url)).await
+        self.send_fresh(url, None).await
+    }
+
+    /// Asks for a file, from `range` when given. An attachment's link is
+    /// signed for about a day, and Discord answers 404 once it expires: a
+    /// message kept from an earlier day, or shown in a window left open that
+    /// long, still holds the old one. Then the link is refreshed, as
+    /// Discord's client does, and asked for once more.
+    async fn send_fresh(&self, url: &str, range: Option<&str>) -> Result<Response> {
+        let get = |url: &str| {
+            let request = self.http.get(url);
+            match range {
+                Some(range) => request.header(header::RANGE, range),
+                None => request,
+            }
+        };
+        let error = match self.send_file(get(url)).await {
+            Ok(response) => return Ok(response),
+            Err(error) => error,
+        };
+        let expired = error
+            .downcast_ref::<Refused>()
+            .is_some_and(|Refused(status)| *status == StatusCode::NOT_FOUND);
+        if !expired {
+            return Err(error);
+        }
+        match self.refreshed(url).await {
+            Some(fresh) => self.send_file(get(&fresh)).await,
+            None => Err(error),
+        }
+    }
+
+    /// `url`, an attachment's signed link, signed again by Discord, with the
+    /// host and the media proxy's options it had; none when it isn't one or
+    /// Discord won't.
+    async fn refreshed(&self, url: &str) -> Option<String> {
+        let signed = SignedLink::of(url)?;
+        let body = json!({ "attachment_urls": [signed.base] });
+        let answer = self
+            .json(with_json(
+                self.request(Method::POST, "/attachments/refresh-urls"),
+                &body,
+            ))
+            .await;
+        let fresh = match &answer {
+            Ok(answer) => answer["refreshed_urls"]
+                .as_array()
+                .and_then(|urls| urls.first())
+                .and_then(|url| url["refreshed"].as_str()),
+            Err(error) => {
+                tracing::warn!(%error, "could not refresh an expired attachment link");
+                None
+            }
+        }?;
+        tracing::info!("refreshed an expired attachment link");
+        signed.with(fresh)
     }
 
     /// Sends a request for a file as [`Self::get_file`] does.
@@ -3352,6 +3405,64 @@ fn allowed(url: &str) -> Result<()> {
     Ok(())
 }
 
+/// An attachment's link on Discord's CDN or media proxy, signed by its
+/// `ex`, `is` and `hm`, taken apart to be signed again.
+#[derive(Debug, PartialEq, Eq)]
+struct SignedLink<'a> {
+    /// The link as the CDN gives it, which is what Discord refreshes.
+    base: String,
+    /// Where it was asked for: `cdn.discordapp.com` or the media proxy.
+    host: &'a str,
+    /// The media proxy's options, such as a preview's size, kept in order.
+    options: Vec<&'a str>,
+}
+
+impl<'a> SignedLink<'a> {
+    fn of(url: &'a str) -> Option<Self> {
+        let rest = url.strip_prefix("https://")?;
+        let (host, rest) = rest.split_once('/')?;
+        if !matches!(host, "cdn.discordapp.com" | "media.discordapp.net") {
+            return None;
+        }
+        let (path, query) = rest.split_once('?')?;
+        if !path.starts_with("attachments/") && !path.starts_with("ephemeral-attachments/") {
+            return None;
+        }
+        let (mut signature, mut options) = (Vec::new(), Vec::new());
+        for pair in query.split('&').filter(|pair| !pair.is_empty()) {
+            if ["ex=", "is=", "hm="]
+                .iter()
+                .any(|key| pair.starts_with(key))
+            {
+                signature.push(pair);
+            } else {
+                options.push(pair);
+            }
+        }
+        if signature.len() != 3 {
+            return None;
+        }
+        Some(Self {
+            base: format!("https://cdn.discordapp.com/{path}?{}&", signature.join("&")),
+            host,
+            options,
+        })
+    }
+
+    /// `fresh`, the link Discord signed again, where this one was asked for
+    /// and with its options.
+    fn with(&self, fresh: &str) -> Option<String> {
+        let rest = fresh.strip_prefix("https://")?;
+        let (_, rest) = rest.split_once('/')?;
+        let mut url = format!("https://{}/{}", self.host, rest.trim_end_matches('&'));
+        for option in &self.options {
+            url.push('&');
+            url.push_str(option);
+        }
+        Some(url)
+    }
+}
+
 /// Whether `url` is on Discord's CDN or its media proxy, which serves
 /// embeds' pictures from `images-ext-1.discordapp.net` and the like.
 fn discord_file(url: &str) -> bool {
@@ -3399,6 +3510,41 @@ fn search_threads_path(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_expired_preview_link_is_signed_again_with_its_options() {
+        let preview = "https://media.discordapp.net/attachments/1/2/IMG_7290.jpg?ex=aa&is=bb&hm=cc&format=webp&width=550&height=309";
+        let signed = super::SignedLink::of(preview).unwrap();
+        assert_eq!(
+            signed.base,
+            "https://cdn.discordapp.com/attachments/1/2/IMG_7290.jpg?ex=aa&is=bb&hm=cc&"
+        );
+        assert_eq!(
+            signed
+                .with("https://cdn.discordapp.com/attachments/1/2/IMG_7290.jpg?ex=dd&is=ee&hm=ff&")
+                .as_deref(),
+            Some(
+                "https://media.discordapp.net/attachments/1/2/IMG_7290.jpg?ex=dd&is=ee&hm=ff&format=webp&width=550&height=309"
+            )
+        );
+        let file = "https://cdn.discordapp.com/attachments/1/2/a.pdf?ex=aa&is=bb&hm=cc&";
+        assert_eq!(
+            super::SignedLink::of(file)
+                .unwrap()
+                .with("https://cdn.discordapp.com/attachments/1/2/a.pdf?ex=dd&is=ee&hm=ff&")
+                .as_deref(),
+            Some("https://cdn.discordapp.com/attachments/1/2/a.pdf?ex=dd&is=ee&hm=ff")
+        );
+        // Avatars and emoji aren't signed, and other hosts aren't Discord's.
+        assert_eq!(
+            super::SignedLink::of("https://cdn.discordapp.com/avatars/1/a.png?size=64"),
+            None
+        );
+        assert_eq!(
+            super::SignedLink::of("https://example.com/attachments/1/2/a.png?ex=a&is=b&hm=c"),
+            None
+        );
+    }
+
     #[test]
     fn a_poll_goes_as_discords_client_sends_it() {
         use super::{NewAnswer, NewPoll};

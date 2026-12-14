@@ -185,7 +185,11 @@ Yapfast starts from Discord as it last saw it, kept in the data directory by
   gives each version of a picture its own address, so a kept one is never
   stale; the proxy's signature (`ex`, `is` and `hm`) isn't part of the key,
   so a picture signed again is found. Past 256 MiB the least recently shown
-  go. Attachments' own files aren't kept.
+  go. Attachments' own files aren't kept. A signature lasts about a day, so
+  a saved message, or one in a window left open that long, can hold one that
+  expired: Discord answers 404, and the download asks
+  `POST /attachments/refresh-urls` to sign the link again, as Discord's
+  client does, then tries once more with the proxy's options it had.
 - `discord-build-number` holds the web client's build number as its page
   last gave it, which Yapfast sends with every request and the gateway's
   identify, as the web client does. A start with it kept connects at once
