@@ -7,7 +7,17 @@ Newest version first. Each change has a short title, then the details.
 
 0.6.1
 -----
-In short: older pictures load again.
+In short: older pictures load again, and PDFs open in Kairo.
+
+
+NEW
+
+  Read PDFs in Kairo
+    A PDF sent in a chat has an Open button (the eye) on its file card.
+    It opens over the window a page at a time: the arrow keys, Page Up and
+    Page Down, or the round buttons either side turn pages, and a long
+    page scrolls. Save and Close are at the top, and Escape closes it.
+    Only the page you're on is drawn, and closing it frees the memory.
 
 
 FIXED

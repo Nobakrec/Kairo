@@ -2700,6 +2700,13 @@ pub enum Command {
         item: String,
         index: usize,
     },
+    /// Kairo: download a PDF attachment to read; it arrives as
+    /// [`Event::Pdf`].
+    ViewPdf {
+        room: String,
+        item: String,
+        index: usize,
+    },
     /// Play an attachment's video where its poster shows, at most `width`
     /// by `height` pixels, on `speakers`, stopping any other; it goes as
     /// [`Event::Video`].
@@ -4940,6 +4947,7 @@ impl Command {
             | Command::SaveAttachment { room, .. }
             | Command::CopyAttachment { room, .. }
             | Command::ViewImage { room, .. }
+            | Command::ViewPdf { room, .. }
             | Command::PlayVideo { room, .. }
             | Command::PlayVoiceMessage { room, .. }
             | Command::MoveVoiceMessage { room, .. }
@@ -5142,6 +5150,13 @@ pub enum Event {
         item: String,
         index: usize,
         picture: Result<Arc<Picture>, &'static str>,
+    },
+    /// Kairo: the PDF [`Command::ViewPdf`] asked for, or why it can't show.
+    Pdf {
+        room: String,
+        item: String,
+        index: usize,
+        document: Result<Arc<crate::pdf::Document>, &'static str>,
     },
     /// A new message to notify the person of.
     Notify(Notification),

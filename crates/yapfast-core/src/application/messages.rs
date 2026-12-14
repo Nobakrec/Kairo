@@ -358,6 +358,39 @@ impl Application {
         })]
     }
 
+    /// Kairo: opens a message's PDF to read, downloading it; the viewer
+    /// shows it loading meanwhile.
+    pub(super) fn view_pdf(&mut self, item: String, index: usize) -> Vec<Effect> {
+        let Some(name) = self
+            .state
+            .message(&item)
+            .and_then(|message| message.attachments.get(index))
+            .map(|attachment| attachment.name.clone())
+        else {
+            return vec![];
+        };
+        // Only Discord's messages: Matrix's attachments have no address.
+        let Some(room) = self
+            .state
+            .room_of(&item)
+            .filter(|room| room.starts_with("discord:"))
+            .cloned()
+        else {
+            return vec![];
+        };
+        let preview = self.state.preview;
+        self.state.pdf = Some(crate::application::PdfViewer {
+            item: item.clone(),
+            index,
+            name,
+            document: preview.then_some(Err("PDFs open once Kairo is signed in.")),
+        });
+        if preview {
+            return vec![];
+        }
+        vec![Effect::Backend(Command::ViewPdf { room, item, index })]
+    }
+
     pub(super) fn copy_attachment(&self, item: String, index: usize) -> Vec<Effect> {
         if self.state.preview
             || !self

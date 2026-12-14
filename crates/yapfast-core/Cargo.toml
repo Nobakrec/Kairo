@@ -47,6 +47,10 @@ emojis = "0.9"
 futures-util.workspace = true
 # Decode received images with bounded dimensions before the UI sees them.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+# Kairo: PDF attachments shown page by page in the viewer, drawn on the
+# processor (MIT/Apache-2.0, pure Rust). Its fonts stand in for the ones a
+# PDF names without carrying.
+hayro = "0.10"
 # Discord's large badge pictures are SVGs; the window's kit builds it too.
 resvg = { version = "0.49", default-features = false }
 # An animated GIF's frame timings, read without decoding its pictures; the

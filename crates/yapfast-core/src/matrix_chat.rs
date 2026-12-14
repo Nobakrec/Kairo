@@ -613,6 +613,8 @@ impl Matrix {
             Command::Pin { .. } | Command::SuppressEmbeds { .. } => {}
             // Matrix's attachments have no address, which copying asks for.
             Command::CopyAttachment { .. } => {}
+            // Kairo reads PDFs only from Discord's messages.
+            Command::ViewPdf { .. } => {}
             Command::Delete { room, item } => {
                 let result = match (active_timeline(open.as_ref(), &room), parse_item(&item)) {
                     (Some(timeline), Some(id)) => timeline.redact(&id, None).await.map_err(|_| ()),

@@ -70,6 +70,7 @@ pub mod meter;
 pub mod network;
 pub mod new_tags;
 pub mod noise;
+pub mod pdf;
 pub mod picture;
 #[cfg(feature = "discord")]
 pub mod playback;

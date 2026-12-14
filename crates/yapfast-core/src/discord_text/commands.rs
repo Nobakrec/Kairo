@@ -158,6 +158,7 @@ pub fn command(
         | Command::SaveAttachment { room, .. }
         | Command::CopyAttachment { room, .. }
         | Command::ViewImage { room, .. }
+        | Command::ViewPdf { room, .. }
         | Command::VisibleMessages { room, .. }
         | Command::Earlier(room)
         | Command::Later(room)
@@ -366,6 +367,7 @@ pub fn command(
             index,
             ..
         } => channel.view_image(discord, done, request, item, index),
+        Command::ViewPdf { item, index, .. } => channel.view_pdf(discord, done, item, index),
         Command::Earlier(room) if !channel.earlier(discord, done) => {
             let _ = events.send(Event::HistoryLoaded {
                 room,
@@ -495,6 +497,7 @@ pub fn finished(
         | Done::EmbedsSuppressed { room, .. }
         | Done::Picture { room, .. }
         | Done::Image { room, .. }
+        | Done::Pdf { room, .. }
         | Done::Saved { room, .. }
         | Done::Copied { room, .. }
         | Done::Failed { room, .. } => room.clone(),
@@ -531,6 +534,22 @@ pub fn finished(
         }
         (Done::Saved { name, result, .. }, _) => {
             let _ = events.send(Event::Saved { room, name, result });
+        }
+        (
+            Done::Pdf {
+                item,
+                index,
+                document,
+                ..
+            },
+            _,
+        ) => {
+            let _ = events.send(Event::Pdf {
+                room,
+                item,
+                index,
+                document,
+            });
         }
         (Done::Copied { picture, .. }, _) => {
             let _ = events.send(Event::Copied(picture));

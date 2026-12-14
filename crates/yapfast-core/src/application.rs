@@ -511,6 +511,16 @@ struct ForwardSent {
     notes_unsent: Vec<(String, String)>,
 }
 
+/// Kairo: a message's PDF attachment open to read: `None` while it
+/// downloads, then the file or why it can't show.
+#[derive(Clone, Debug)]
+pub struct PdfViewer {
+    pub item: String,
+    pub index: usize,
+    pub name: String,
+    pub document: Option<Result<Arc<crate::pdf::Document>, &'static str>>,
+}
+
 /// An image attachment shown large, and the message's other images to step to.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Viewer {
@@ -1044,6 +1054,8 @@ pub struct AppState {
     pub topic: Option<Arc<chat::Topic>>,
     /// The image viewer, open over the selected room.
     pub viewer: Option<Viewer>,
+    /// Kairo: a PDF attachment open to read, over the selected room.
+    pub pdf: Option<PdfViewer>,
     /// The video playing in the selected room.
     pub video: Option<chat::Video>,
     /// The voice message playing, or paused, in the selected room.
@@ -2182,6 +2194,12 @@ pub enum Action {
         item: String,
         index: usize,
     },
+    /// Kairo: open an item's PDF attachment to read.
+    ViewPdf {
+        item: String,
+        index: usize,
+    },
+    ClosePdf,
     /// Play an item's video attachment where it shows, at most `width` by
     /// `height` pixels.
     PlayVideo {
@@ -4278,6 +4296,11 @@ impl Application {
             Action::SaveAttachment { item, index, path } => self.save_attachment(item, index, path),
             Action::CopyAttachment { item, index } => self.copy_attachment(item, index),
             Action::ViewImage { item, index } => self.view_image(item, index),
+            Action::ViewPdf { item, index } => self.view_pdf(item, index),
+            Action::ClosePdf => {
+                self.state.pdf = None;
+                vec![]
+            }
             Action::PlayVideo {
                 item,
                 index,
@@ -5337,6 +5360,20 @@ impl Application {
                     && viewer.request == request
                 {
                     viewer.pictures.insert(index, Some(picture));
+                }
+            }
+            Event::Pdf {
+                room,
+                item,
+                index,
+                document,
+            } => {
+                if self.state.room_of(&item) == Some(&room)
+                    && let Some(pdf) = &mut self.state.pdf
+                    && pdf.item == item
+                    && pdf.index == index
+                {
+                    pdf.document = Some(document);
                 }
             }
             Event::Picture { url, picture } => self.keep_picture(url, picture),

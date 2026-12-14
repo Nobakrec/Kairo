@@ -1564,6 +1564,52 @@ impl OpenChannel {
         });
     }
 
+    /// Kairo: downloads a PDF attachment and reads it for the viewer.
+    pub fn view_pdf(
+        &mut self,
+        discord: &Discord,
+        done: &UnboundedSender<Done>,
+        item: String,
+        index: usize,
+    ) {
+        let room = self.room.clone();
+        let Some(url) = self
+            .attachment(&item, index)
+            .map(|attachment| attachment.url.clone())
+        else {
+            let _ = done.send(Done::Pdf {
+                room,
+                item,
+                index,
+                document: Err("This file is no longer available."),
+            });
+            return;
+        };
+        let (discord, done) = (discord.clone(), done.clone());
+        self.tasks.spawn(async move {
+            let document = match discord.download_now(&url, crate::pdf::MOST_BYTES).await {
+                Ok(data) => tokio::task::spawn_blocking(move || crate::pdf::Document::open(data))
+                    .await
+                    .ok()
+                    .flatten()
+                    .ok_or("Kairo can't read this PDF. Save it to open it elsewhere."),
+                Err(error) => {
+                    let status = error
+                        .downcast_ref::<Refused>()
+                        .map(|Refused(status)| status.as_u16());
+                    tracing::warn!(?status, "could not download a PDF to view");
+                    Err("Kairo couldn't download this PDF from Discord. Try again.")
+                }
+            };
+            let _ = done.send(Done::Pdf {
+                room,
+                item,
+                index,
+                document,
+            });
+        });
+    }
+
     /// Downloads an image attachment at viewing size, through Discord's media
     /// proxy, and decodes it for the viewer.
     pub fn view_image(

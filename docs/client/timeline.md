@@ -151,6 +151,14 @@ slash command, where one may write, is written in the composer
   (alone when the message has none).
   Saving, from there or a file's card, asks where with the system's
   dialog, offering only the file's own name.
+- Kairo: a PDF's file card has Open, which reads it in the same viewer
+  (`image_viewer.rs`, `yapfast_core::pdf`): the core downloads it (64 MiB
+  at most) and parses it with hayro, keeping only its bytes, and the
+  window draws one page at a time off its thread, at the window's pixels
+  across the page's width (900 units at most), scrolling down. The arrows,
+  Page Up and Page Down or the round buttons turn pages; turning one lets go
+  of the last, and closing lets go of the file. Save and Close are in its
+  bar, and Escape closes it.
 - A video (`playback.rs`) shows its poster with a play mark; clicked, it
   plays in its cell, its frames coming through the stream worker's shared
   mapping as a watched stream's do (`video::Sources::clip`). While the

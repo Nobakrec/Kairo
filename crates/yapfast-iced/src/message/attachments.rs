@@ -404,18 +404,32 @@ pub fn file_row<'a>(
                 .color(theme.muted),
         );
     }
-    row![
+    let mut line = row![
         ctx.look.glyph(icon, FILE_ICON, theme.accent),
         container(words).width(Length::Fill).clip(true),
+    ]
+    .spacing(12)
+    .align_y(Alignment::Center);
+    // Kairo: a PDF reads in the viewer.
+    if yapfast_core::pdf::is_pdf(&attachment.name) {
+        line = line.push(
+            ctx.look
+                .icon_button(
+                    Icon::Eye,
+                    "Open",
+                    Message::Image(crate::image_viewer::Event::OpenPdf(item.to_owned(), index)),
+                )
+                .size(32.0, 20),
+        );
+    }
+    line.push(
         ctx.look
             .icon_button(
                 Icon::Download,
                 "Save",
-                Message::Image(crate::image_viewer::Event::Save(item.to_owned(), index))
+                Message::Image(crate::image_viewer::Event::Save(item.to_owned(), index)),
             )
             .size(32.0, 20),
-    ]
-    .spacing(12)
-    .align_y(Alignment::Center)
+    )
     .into()
 }

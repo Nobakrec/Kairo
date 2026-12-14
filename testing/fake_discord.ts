@@ -451,6 +451,8 @@ const { values: args } = parseArgs({
     servers: { type: "string", default: "1" },
     dms: { type: "string", default: "0" },
     images: { type: "string", default: "0" },
+    // Kairo: a two-page PDF posted in #general, for the PDF viewer.
+    pdf: { type: "boolean", default: false },
     channels: { type: "string", default: "0" },
     authors: { type: "string", default: "0" },
     members: { type: "string", default: "0" },
@@ -1076,6 +1078,32 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
   out.set(data, 8);
   view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
   return out;
+}
+
+/** Kairo: a two-page PDF, each page a coloured square and its number. */
+function twoPagePdf(): Uint8Array {
+  const page = (n: number, colour: string) =>
+    `${colour} rg 100 300 400 400 re f BT /F1 48 Tf 260 150 Td (Page ${n}) Tj ET`;
+  const contents = [page(1, "0.2 0.4 0.9"), page(2, "0.9 0.3 0.2")];
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 7 0 R >> >> >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R /Resources << /Font << /F1 7 0 R >> >> >>",
+    ...contents.map((c) => `<< /Length ${c.length} >>\nstream\n${c}\nendstream`),
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  objects.forEach((object, index) => {
+    offsets.push(pdf.length);
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const offset of offsets) pdf += `${String(offset).padStart(10, "0")} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return new TextEncoder().encode(pdf);
 }
 
 /** The Matrix fixture's sunset.png gradient, drawn at any size. */
@@ -1746,6 +1774,19 @@ const welcome = post(
 welcome.reactions.push({ name: "👍", id: null, users: new Set([users.carol.id, ALICE]) });
 post(GENERAL, users.bob, "", HISTORY_START + 60_000, { files: [sunsetFile] });
 post(GENERAL, users.bob, "", HISTORY_START + 120_000, { files: [notesFile] });
+if (args.pdf) {
+  post(GENERAL, users.bob, "", HISTORY_START + 150_000, {
+    files: [
+      addFile({
+        id: snowflake(HISTORY_START + 150_000, 1),
+        channel: GENERAL,
+        filename: "plan.pdf",
+        contentType: "application/pdf",
+        data: twoPagePdf(),
+      }),
+    ],
+  });
+}
 post(GENERAL, users.bob, "The welcome has the plan", HISTORY_START + 180_000, {
   reply: welcome.id,
 });

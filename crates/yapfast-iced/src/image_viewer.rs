@@ -80,6 +80,10 @@ pub enum Event {
     /// The pointer came onto a GIF's star: the favourites are asked for,
     /// if they haven't come.
     WantFavorites,
+    /// Kairo: a PDF's Open on its file card.
+    OpenPdf(String, usize),
+    /// A PDF's page drawn: its number, the width asked, and the picture.
+    PdfDrawn(usize, u32, Option<Arc<Picture>>),
 }
 
 /// What the window keeps of the viewer: the size it opened at, for its
@@ -89,6 +93,32 @@ pub struct Viewed {
     pub size: Option<(String, usize, Size)>,
     zoom: PictureZoom,
     avatar: Option<Avatar>,
+    pdf: PdfPages,
+}
+
+/// Kairo: the open PDF's page shown, and the one being drawn. Only the
+/// page shown is kept; each is drawn as it's turned to.
+#[derive(Default)]
+struct PdfPages {
+    page: usize,
+    /// The page drawn, at the width it was drawn for.
+    shown: Option<(usize, u32, Arc<Picture>)>,
+    drawing: Option<(usize, u32)>,
+    /// A page that couldn't be drawn.
+    failed: Option<usize>,
+}
+
+/// How wide a PDF's page shows at most, in the view's units.
+const PDF_WIDTH: f32 = 900.0;
+/// The list a PDF's page scrolls in, which turning a page scrolls to the top.
+const PDF_PAGE: &str = "pdf-page";
+
+/// The width a PDF's page shows at in the window `window`, and the
+/// window's pixels across it, which it's drawn at.
+fn pdf_width(window: Size) -> (f32, u32) {
+    let width = (window.width - SIDES).clamp(1.0, PDF_WIDTH).round();
+    let pixels = crate::pictures::window_pixels(width as u32, crate::widgets::pixel_scale());
+    (width, pixels)
 }
 
 struct Avatar {
@@ -114,7 +144,48 @@ fn avatar_url(url: &str) -> String {
 
 impl Viewed {
     pub fn is_open(&self, state: &AppState) -> bool {
-        self.avatar.is_some() || state.viewer.is_some()
+        self.avatar.is_some() || state.viewer.is_some() || state.pdf.is_some()
+    }
+
+    /// Draws the open PDF's page off the window's thread, unless it's
+    /// shown or being drawn at the width the window wants.
+    fn draw_pdf(&mut self, cx: &Cx<'_>) -> Task<Message> {
+        let Some(Some(Ok(document))) = cx.state().pdf.as_ref().map(|pdf| pdf.document.as_ref())
+        else {
+            return Task::none();
+        };
+        let page = self.pdf.page.min(document.pages - 1);
+        let (_, width) = pdf_width(cx.window);
+        let wanted = Some((page, width));
+        if self
+            .pdf
+            .shown
+            .as_ref()
+            .map(|(page, width, _)| (*page, *width))
+            == wanted
+            || self.pdf.drawing == wanted
+            || self.pdf.failed == Some(page)
+        {
+            return Task::none();
+        }
+        self.pdf.drawing = wanted;
+        let document = document.clone();
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || document.page(page, width).map(Arc::new))
+                    .await
+                    .ok()
+                    .flatten()
+            },
+            move |picture| Message::Image(Event::PdfDrawn(page, width, picture)),
+        )
+    }
+
+    /// Closes the open PDF, letting go of its file and page.
+    fn close_pdf(&mut self, cx: &mut Cx<'_>) {
+        cx.dispatch(Action::ClosePdf);
+        self.pdf = PdfPages::default();
+        cx.request(Request::Focus(Focus::Default));
     }
 
     /// Whether the picture shown is zoomed in.
@@ -185,6 +256,47 @@ impl Viewed {
                     avatar.waited = true;
                 }
             }
+            Event::OpenPdf(item, index) => {
+                self.close_avatar(cx);
+                if cx.state().viewer.is_some() {
+                    cx.dispatch(Action::CloseImage);
+                }
+                self.pdf = PdfPages::default();
+                cx.dispatch(Action::ViewPdf { item, index });
+                return iced::widget::operation::focus(crate::app::NOBODY);
+            }
+            Event::PdfDrawn(page, width, picture) => {
+                if self.pdf.drawing == Some((page, width)) {
+                    self.pdf.drawing = None;
+                    match picture {
+                        Some(picture) => self.pdf.shown = Some((page, width, picture)),
+                        None => self.pdf.failed = Some(page),
+                    }
+                }
+            }
+            Event::Close if cx.state().pdf.is_some() => self.close_pdf(cx),
+            Event::Step(step) if cx.state().pdf.is_some() => {
+                let pages = match cx
+                    .state()
+                    .pdf
+                    .as_ref()
+                    .and_then(|pdf| pdf.document.as_ref())
+                {
+                    Some(Ok(document)) => document.pages,
+                    _ => return Task::none(),
+                };
+                let page = self.pdf.page.saturating_add_signed(step).min(pages - 1);
+                if page != self.pdf.page {
+                    self.pdf.page = page;
+                    return Task::batch([
+                        self.draw_pdf(cx),
+                        iced::widget::operation::snap_to(
+                            iced::widget::Id::new(PDF_PAGE),
+                            iced::widget::scrollable::RelativeOffset::START,
+                        ),
+                    ]);
+                }
+            }
             Event::Close => {
                 if self.avatar.is_some() {
                     self.close_avatar(cx);
@@ -229,6 +341,18 @@ impl Viewed {
     /// core let go of (a busy channel lets the oldest go) closes, its full
     /// picture with it, and gives the keys back.
     pub fn sync(&mut self, cx: &mut Cx<'_>) -> Task<Message> {
+        // Kairo: an open PDF's page once its file comes, or the window
+        // changes width; its message let go of, it closes.
+        if let Some(pdf) = cx.state().pdf.as_ref() {
+            if cx.state().message(&pdf.item).is_none() {
+                self.close_pdf(cx);
+                return Task::none();
+            }
+            return self.draw_pdf(cx);
+        }
+        if self.pdf.shown.is_some() || self.pdf.drawing.is_some() {
+            self.pdf = PdfPages::default();
+        }
         let state = cx.state();
         let Some(viewer) = state.viewer.as_ref() else {
             self.size = None;
@@ -285,8 +409,8 @@ impl Viewed {
         use iced::keyboard::key::Named;
         match named {
             Some(Named::Escape) => self.update(Event::Close, cx),
-            Some(Named::ArrowLeft) => self.update(Event::Step(-1), cx),
-            Some(Named::ArrowRight) => self.update(Event::Step(1), cx),
+            Some(Named::ArrowLeft | Named::PageUp) => self.update(Event::Step(-1), cx),
+            Some(Named::ArrowRight | Named::PageDown) => self.update(Event::Step(1), cx),
             _ => Task::none(),
         }
     }
@@ -317,6 +441,9 @@ pub fn save(item: String, index: usize, state: &AppState) -> Task<Message> {
 
 /// The picture being viewed, over everything.
 pub fn view<'a>(viewed: &'a Viewed, cx: Ctx<'a>) -> Option<Element<'a, Message>> {
+    if let Some(pdf) = cx.state.pdf.as_ref() {
+        return Some(pdf_view(viewed, pdf, cx));
+    }
     View {
         s: &viewed.size,
         zoom: viewed.zoom,
@@ -567,6 +694,101 @@ impl<'a> View<'a> {
         .align_y(Alignment::Center)
         .into()
     }
+}
+
+/// Kairo: the open PDF's page, fitted to the window's width up to
+/// [`PDF_WIDTH`] and scrolling down, with its name and page above, Save and
+/// Close, and the round buttons either side turning pages.
+fn pdf_view<'a>(
+    viewed: &'a Viewed,
+    pdf: &'a yapfast_core::application::PdfViewer,
+    cx: Ctx<'a>,
+) -> Element<'a, Message> {
+    let view = View {
+        s: &viewed.size,
+        zoom: PictureZoom::default(),
+        cx,
+    };
+    let room = Size::new(
+        (cx.look.window.width - SIDES).max(1.0),
+        (cx.look.window.height - ENDS).max(1.0),
+    );
+    let (width, _) = pdf_width(cx.look.window);
+    let pages = match &pdf.document {
+        Some(Ok(document)) => document.pages,
+        _ => 0,
+    };
+    let page = viewed.pdf.page.min(pages.saturating_sub(1));
+    let shown = viewed
+        .pdf
+        .shown
+        .as_ref()
+        .filter(|(drawn, _, _)| *drawn == page)
+        .map(|(_, _, picture)| picture);
+    let note = match &pdf.document {
+        None => "Loading the PDF...",
+        Some(Err(error)) => error,
+        Some(Ok(_)) if viewed.pdf.failed == Some(page) => "Kairo can't show this page.",
+        Some(Ok(_)) if shown.is_none() => "Drawing the page...",
+        Some(Ok(_)) => "",
+    };
+    let content: Element<'a, Message> = match shown {
+        Some(picture) => {
+            let height = (width * picture.height as f32 / picture.width.max(1) as f32).round();
+            crate::widgets::scroll_view(
+                cx.shot(
+                    Shot::new(Some(picture), Size::new(width, height))
+                        .fit(Fit::Contain)
+                        .bare(),
+                ),
+            )
+            .id(iced::widget::Id::new(PDF_PAGE))
+            .width(width)
+            .height(room.height)
+            .into()
+        }
+        None => Space::new().width(width).height(room.height).into(),
+    };
+    let mut buttons = Vec::new();
+    if !cx.state.preview {
+        buttons.push(
+            cx.look
+                .face_button(
+                    cx.look.glyph(Icon::Download, 20, Color::WHITE),
+                    32.0,
+                    "Save",
+                    Message::Image(Event::Save(pdf.item.clone(), pdf.index)),
+                )
+                .below()
+                .into(),
+        );
+    }
+    buttons.push(
+        cx.look
+            .face_button(
+                cx.look.glyph(Icon::X, 20, Color::WHITE),
+                32.0,
+                "Close",
+                Message::Image(Event::Close),
+            )
+            .below()
+            .into(),
+    );
+    let scrim = cx.look.theme.token_colour("scrim", GROUND);
+    let mut shown = Viewer::new(
+        scrim,
+        content,
+        Size::new(width, room.height),
+        Message::Image(Event::Close),
+    )
+    .title(pdf.name.clone(), buttons);
+    if pages > 0 {
+        shown = shown.subtitle(format!("Page {} of {pages}", page + 1));
+    }
+    if pages > 1 {
+        shown = shown.over(view.step_buttons());
+    }
+    view.finish(shown, note)
 }
 
 /// A message's menu for one of its pictures or videos, at the pointer:

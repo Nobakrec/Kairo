@@ -157,6 +157,13 @@ pub enum Done {
         index: usize,
         picture: Result<Arc<Picture>, &'static str>,
     },
+    /// Kairo: a PDF downloaded and read for the viewer.
+    Pdf {
+        room: String,
+        item: String,
+        index: usize,
+        document: Result<Arc<crate::pdf::Document>, &'static str>,
+    },
     Saved {
         room: String,
         name: String,
