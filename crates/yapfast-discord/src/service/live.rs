@@ -254,6 +254,18 @@ pub(super) fn live_events(
             let Some(user) = data["user_id"].as_str().filter(|user| *user != me) else {
                 return vec![];
             };
+            // Kairo: Nitro's custom typing indicator comes as an undocumented
+            // `typing_indicator_style`. Its shape is logged once a session,
+            // to learn it before drawing it.
+            if !data["typing_indicator_style"].is_null() {
+                static LOGGED: std::sync::Once = std::sync::Once::new();
+                LOGGED.call_once(|| {
+                    tracing::info!(
+                        style = %data["typing_indicator_style"],
+                        "someone typed with a custom typing indicator"
+                    );
+                });
+            }
             let guild = data["guild_id"].as_str();
             let mut names = names
                 .write()
