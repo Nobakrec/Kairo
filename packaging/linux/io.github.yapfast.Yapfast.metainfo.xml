@@ -39,6 +39,7 @@
     <content_attribute id="social-contacts">intense</content_attribute>
   </content_rating>
   <releases>
+    <release version="0.6.2" date="2026-12-16"/>
     <release version="0.6.1" date="2026-12-14"/>
     <release version="0.6.0" date="2026-12-12"/>
     <release version="0.5.1" date="2026-12-07"/>

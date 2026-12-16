@@ -5,6 +5,80 @@ Kairo is Yapfast (github.com/yapfast/yapfast) with Vencord-style extras.
 Newest version first. Each change has a short title, then the details.
 
 
+0.6.2
+-----
+In short: everything new in Yapfast up to December 15, sticky notes,
+translating messages, writing tools, friend alerts, notes next to names
+and per-friend call sounds.
+
+
+NEW
+
+  Sticky notes
+    Right-click any empty spot in Kairo and choose New sticky note. Type
+    your reminder, drag the note by its top bar to move it, and close it
+    with its X. Notes stay where you left them after a restart (up to 30).
+
+  Translate messages
+    Right-click a message and choose Translate to see it in your
+    computer's language under the original. Hide Translation puts it away.
+
+  Writing tools (Settings > Kairo > Writing)
+    Text replacements: write pairs like brb=be right back, and the word
+    is swapped as you send. Timestamp tags: type {time 3pm} or
+    {date 2026-12-20}, and everyone sees that time in their own time zone.
+    Keyword alerts: get notified when someone's message has one of your
+    words, in any server or chat.
+
+  Fix embeds
+    Links you send to X, Bluesky, TikTok, Reddit and Instagram go through
+    sites that make their pictures and videos play in the preview. It's on
+    by default; the switch is in Settings > Kairo > Links.
+
+  Relationship alerts
+    A notification when a friend is no longer your friend, if you didn't
+    remove them yourself.
+
+  Notes next to names
+    Your Discord notes on people show beside their names in chats, and as
+    a small note mark in member lists (hover it to read the note).
+
+  Their own join and leave sounds
+    Right-click someone and choose Their sounds to pick a sound that plays
+    when they join or leave your call, in place of the usual one. Use the
+    usual sounds puts it back.
+
+  From Yapfast
+    Manage threads and forum posts, change Go Live quality while
+    streaming, hide your cursor when sharing a screen, mute a stream from
+    its right-click menu, simpler call menus with volume right in them,
+    mentions that match any part of a name, and plain folder icons.
+    Kairo also uses less memory for messages, pictures and icons.
+
+
+CHANGED
+
+  Volume booster removed
+    Yapfast's own volume sliders now reach 400%, so Kairo's booster isn't
+    needed.
+
+  Smaller builds folder
+    kairo.ps1 and Make Installer.cmd now delete old build files that the
+    latest build didn't use, and say how much space they freed.
+
+
+FIXED
+
+  The blocked accounts bar
+    "Looking for accounts you've blocked or ignored?" on the Friends page
+    stays closed once you close it.
+
+  From Yapfast
+    Scrolling up no longer snaps back to the bottom, streams that stalled
+    before their first picture recover, and channel and DM lists keep
+    their own scroll positions.
+
+
 0.6.1
 -----
 In short: older pictures load again, and PDFs open in Kairo.
