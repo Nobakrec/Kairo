@@ -876,6 +876,19 @@ impl Session<'_> {
             let guild = data["guild_id"].as_str().map(str::to_owned);
             let _ = self.shared.live.send(Live::Notify { guild, message });
         }
+        // Kairo's Relationship alerts: a friend who's no longer one, when
+        // this account didn't end it.
+        if *event == Event::RelationshipRemove
+            && crate::kairo_friends::on()
+            && let Some(id) = data["id"].as_str().or_else(|| data["user_id"].as_str())
+            && let Some(name) = self.tracker.friend_name(id)
+            && !crate::kairo_friends::ended_by_me(id)
+        {
+            let _ = self.shared.live.send(Live::FriendRemoved {
+                id: id.to_owned(),
+                name,
+            });
+        }
         if applied.unwrap_or_else(|| self.tracker.apply(event, data)) {
             self.publisher.changed();
             self.ask_previews();

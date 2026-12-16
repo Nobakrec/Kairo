@@ -1761,6 +1761,7 @@ impl Api {
 
     /// Ignores a friend request, cancels one, or ends a friendship.
     pub async fn remove_relationship(&self, user: &str, place: &str) -> Result<()> {
+        crate::kairo_friends::ending(user);
         let path = format!("/users/@me/relationships/{user}");
         let request = self.request(Method::DELETE, &path);
         self.empty(request.header("X-Context-Properties", context(place)))
@@ -1769,6 +1770,7 @@ impl Api {
 
     /// Blocks `user`, which ends a friendship or friend request with them.
     pub async fn block(&self, user: &str, place: &str) -> Result<()> {
+        crate::kairo_friends::ending(user);
         let path = format!("/users/@me/relationships/{user}");
         let request = with_json(self.request(Method::PUT, &path), &json!({"type": 2}));
         self.empty(request.header("X-Context-Properties", context(place)))

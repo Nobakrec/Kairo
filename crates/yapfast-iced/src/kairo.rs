@@ -51,6 +51,8 @@ pub struct Kairo {
     pub fix_embeds: bool,
     /// `{time 3pm}` and `{date 2026-12-20}` in what this account sends go as Discord's timestamps (`yapfast_core::kairo_text`).
     pub timestamps: bool,
+    /// A notification when a friend is no longer one and this account didn't end it (`yapfast_discord::kairo_friends`).
+    pub relationship_alerts: bool,
     /// The vertical layout, for a tall window or a portrait monitor.
     pub portrait: Portrait,
     /// The vertical layout is on now (always, or Auto with the window
@@ -126,6 +128,7 @@ impl Default for Kairo {
             app_links: true,
             fix_embeds: true,
             timestamps: true,
+            relationship_alerts: true,
             portrait: Portrait::Auto,
             portrait_now: false,
             portrait_members: false,
@@ -173,6 +176,7 @@ pub enum Switch {
     AppLinks,
     FixEmbeds,
     Timestamps,
+    RelationshipAlerts,
 }
 
 impl Kairo {
@@ -184,6 +188,7 @@ impl Kairo {
         yapfast_core::emoji::set_links_always(self.emoji_links_always);
         yapfast_core::discord::set_memory_saver(self.memory_saver);
         yapfast_core::links::set_app_links(self.app_links);
+        yapfast_core::yapfast_discord::kairo_friends::set(self.relationship_alerts);
         yapfast_core::kairo_text::set_timestamps(self.timestamps);
         yapfast_core::links::set_fix_embeds(self.fix_embeds);
     }
@@ -208,6 +213,7 @@ impl Kairo {
             Switch::AutoUpdate => self.auto_update,
             Switch::MemorySaver => self.memory_saver,
             Switch::AppLinks => self.app_links,
+            Switch::RelationshipAlerts => self.relationship_alerts,
             Switch::Timestamps => self.timestamps,
             Switch::FixEmbeds => self.fix_embeds,
         }
@@ -233,6 +239,7 @@ impl Kairo {
             Switch::AutoUpdate => &mut self.auto_update,
             Switch::MemorySaver => &mut self.memory_saver,
             Switch::AppLinks => &mut self.app_links,
+            Switch::RelationshipAlerts => &mut self.relationship_alerts,
             Switch::Timestamps => &mut self.timestamps,
             Switch::FixEmbeds => &mut self.fix_embeds,
         };

@@ -562,6 +562,12 @@ impl std::fmt::Debug for SharedNames {
 /// A message event from the gateway, for any channel.
 #[derive(Clone, Debug)]
 pub enum Live {
+    /// Kairo: a friend of this account's is no longer one, and this account
+    /// didn't end it.
+    FriendRemoved {
+        id: String,
+        name: String,
+    },
     /// INTERACTION_CREATE: Discord passed this account's interaction to its
     /// app, which gave it `id`. A message that answers it names that id in
     /// its `interaction_metadata`.

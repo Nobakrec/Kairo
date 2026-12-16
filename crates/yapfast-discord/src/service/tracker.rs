@@ -2240,6 +2240,22 @@ impl Tracker {
         }
     }
 
+    /// Kairo: `user`'s name when they're this account's friend, for
+    /// Relationship alerts.
+    pub(super) fn friend_name(&self, user: &str) -> Option<String> {
+        if !self.friends.iter().any(|friend| friend == user) {
+            return None;
+        }
+        let names = self.read_names();
+        Some(
+            names
+                .user_name(user)
+                .or_else(|| names.username(user))
+                .unwrap_or("A friend")
+                .to_owned(),
+        )
+    }
+
     fn read_names(&self) -> std::sync::RwLockReadGuard<'_, Names> {
         self.names
             .read()

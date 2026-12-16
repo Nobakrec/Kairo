@@ -579,6 +579,9 @@ catalog! {
         "Get notified when someone's message has one of these words, separated by commas.",
         "It notifies as a mention does, in any server or chat you can see, unless you're on Do Not Disturb.",
         "keyword notify highlight";
+    RelationshipAlerts in KairoPeople: "Relationship alerts",
+        "Get notified when a friend is no longer your friend, and you didn't remove them.", "Discord tells the same thing whoever ends a friendship, so Kairo leaves out the ones you ended from Kairo in the last two minutes.",
+        "unfriend removed friend notify";
     MemberCount in KairoPeople: "Member count",
         "How many members are online, and how many a server has, over its member list.", "",
         "online";
@@ -1038,6 +1041,7 @@ pub fn restore(key: Key, layout: &Layout, state: &AppState) -> Vec<Event> {
         Key::ReadableNames => kairo_back(Switch::ReadableNames),
         Key::ConnectionIcons => kairo_back(Switch::ConnectionIcons),
         Key::MemberCount => kairo_back(Switch::MemberCount),
+        Key::RelationshipAlerts => kairo_back(Switch::RelationshipAlerts),
         Key::Timestamps => kairo_back(Switch::Timestamps),
         Key::FixEmbeds => kairo_back(Switch::FixEmbeds),
         // The Kairo badge is a mark on this account's About Me on Discord,

@@ -825,6 +825,21 @@ pub fn live(
         let _ = events.send(Event::Captcha(page.clone()));
         return;
     }
+    if let Ok(Live::FriendRemoved { id, name }) = &event {
+        let _ = events.send(Event::Notify(crate::chat::Notification {
+            room: String::new(),
+            author: name.clone(),
+            author_id: id.clone(),
+            message: String::new(),
+            body: "is no longer your friend on Discord.".to_owned(),
+            avatar: None,
+            mention: true,
+            silent: false,
+            reply_author_id: String::new(),
+            reply_author: String::new(),
+        }));
+        return;
+    }
     if let Ok(Live::Notify { guild, message }) = &event {
         let _ = events.send(Event::Notify(notification(
             discord,

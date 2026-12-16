@@ -169,7 +169,9 @@ place leads to the page and no further.
   service Kairo draws an icon for shows it, as Yapfast does; a personal
   site, and any other service, its site's favicon from Google's favicon
   service, asked only for the site; `profile::connection_icon`), Kairo
-  badge and Member count. Kairo badge, off by default, puts
+  badge, Member count and Relationship alerts (on: a notification when a
+  friend is no longer one and this account didn't end it from Kairo in the
+  last two minutes; `yapfast_discord::kairo_friends`). Kairo badge, off by default, puts
   `kairo_mark::MARK`, three invisible characters, at the end of this
   account's About Me (`Action::KairoMark`, which reads the main profile and
   saves its bio) and takes it off again when switched off, with why under

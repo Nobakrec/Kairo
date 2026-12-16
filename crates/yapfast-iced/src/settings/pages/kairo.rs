@@ -83,7 +83,8 @@ impl<'a> Page<'a> {
             .push(self.kairo_switch(Key::ReadableNames, Switch::ReadableNames))
             .push(self.kairo_switch(Key::ConnectionIcons, Switch::ConnectionIcons))
             .push(badge.view(look))
-            .push(self.kairo_switch(Key::MemberCount, Switch::MemberCount));
+            .push(self.kairo_switch(Key::MemberCount, Switch::MemberCount))
+            .push(self.kairo_switch(Key::RelationshipAlerts, Switch::RelationshipAlerts));
         let words = &self.cx.layout.kairo_text;
         let writing = self
             .card(Card::KairoWriting)
