@@ -29,6 +29,7 @@ pub mod gift;
 pub mod guild;
 pub mod interactions;
 pub mod invite;
+pub mod kairo_words;
 pub mod limits;
 pub mod link;
 pub mod marked;

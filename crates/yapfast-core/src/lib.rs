@@ -51,6 +51,7 @@ pub mod encode;
 pub mod experiment;
 pub mod frames;
 pub mod kairo_mark;
+pub mod kairo_text;
 pub mod keybinds;
 pub mod layout_file;
 pub mod leveling;

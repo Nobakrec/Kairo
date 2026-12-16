@@ -154,7 +154,10 @@ place leads to the page and no further.
   rail's home tile that marks every unread server channel, thread and DM
   read (`Action::MarkAllRead`; the acks go to Discord in batches).
   Performance: Memory saver. Links: Open links in their apps
-  (`yapfast_core::links::app_link`). Layout: Show profiles in DMs
+  (`yapfast_core::links::app_link`) and Fix embeds, on by default, which
+  sends links to posts on X, Bluesky, TikTok, Reddit and Instagram through
+  FixupX or FxTwitter, FxBluesky, fxTikTok, rxddit and ddinstagram
+  (`links::with_fixed_embeds`, after the tracker strip). Layout: Show profiles in DMs
   (`profile_panel_hidden`, as the header's button keeps it) and Vertical
   layout, a dropdown of Off, Auto (the window taller than wide) and Always
   (`kairo::fit_portrait`): a narrower channel list, the member list and a
@@ -177,8 +180,15 @@ place leads to the page and no further.
   repository, read once a start from GitHub
   (`theme_remote::kairo_badge_list`), gives people by Discord id badges of
   their own instead (`{"users": {"<id>": ["Kairo Developer"]}}`, at most
-  four, 40 characters each). Voice: Volume booster, which lets people's
-  sliders reach 400% instead of 200%. A new Kairo setting goes here, in
+  four, 40 characters each). Writing: Text replacements (`word=text`
+  pairs, comma-separated, a word swapped only where it stands alone and
+  never in code), Timestamp tags (`{time 3pm}`, `{time 15:30}`,
+  `{time 2026-12-20 3:30pm}` and `{date 2026-12-20}` sent as Discord's
+  `<t:...>` in this computer's time; both `yapfast_core::kairo_text`, in
+  `outgoing_body`) and Keyword alerts (comma-separated words that notify
+  as a mention when they stand alone in someone else's message, unless on
+  Do Not Disturb; `yapfast_discord::kairo_words`, in the tracker's
+  `notifies`). The words are kept under `kairo_text`. A new Kairo setting goes here, in
   the catalog under its card, not on the page of the same subject.
 - Voice & Video (`voice.rs`), five cards in the order a call needs them.
   Devices: the microphone and speakers, each a dropdown of the devices the

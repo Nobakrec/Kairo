@@ -128,6 +128,8 @@ pub enum Pref {
     SystemTitleBar(bool),
     /// One of Kairo's switches; see [`crate::kairo`].
     Kairo(crate::kairo::Switch, bool),
+    /// Kairo's Text replacements (`true`) or Keyword alerts, as typed.
+    KairoText(bool, String),
     /// Kairo's vertical layout: off, Auto or always.
     Portrait(crate::kairo::Portrait),
     /// Kairo: the profile beside a DM, shown or kept closed.
@@ -467,6 +469,16 @@ impl Settings {
             Pref::MultipleWindows(on) => {
                 prefs.multiple_windows = on;
                 cx.keep("multiple_windows", on);
+            }
+            Pref::KairoText(replacements, typed) => {
+                let text = &mut cx.layout.kairo_text;
+                if replacements {
+                    text.replacements = typed;
+                } else {
+                    text.keywords = typed;
+                }
+                text.apply();
+                cx.keep("kairo_text", &cx.layout.kairo_text);
             }
             Pref::Kairo(switch, on) => {
                 cx.layout.kairo.set(switch, on);

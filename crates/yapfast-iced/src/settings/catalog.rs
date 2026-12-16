@@ -76,6 +76,7 @@ pub enum Card {
     KairoLayout,
     KairoPeople,
     KairoVoice,
+    KairoWriting,
 }
 
 impl Card {
@@ -125,6 +126,7 @@ impl Card {
             Card::KairoLayout => "Layout",
             Card::KairoPeople => "People",
             Card::KairoVoice => "Voice",
+            Card::KairoWriting => "Writing",
         }
     }
 
@@ -158,7 +160,8 @@ impl Card {
             | Card::KairoLinks
             | Card::KairoLayout
             | Card::KairoPeople
-            | Card::KairoVoice => Section::Kairo,
+            | Card::KairoVoice
+            | Card::KairoWriting => Section::Kairo,
         }
     }
 
@@ -565,6 +568,17 @@ catalog! {
     FixEmbeds in KairoLinks: "Fix embeds",
         "Links to X, Bluesky, TikTok, Reddit and Instagram posts you send get previews that play.", "Each link goes through FxTwitter, FixupX, FxBluesky, fxTikTok, rxddit or ddinstagram, which show the post's pictures and videos in Discord's preview. Only links you send change.",
         "fxtwitter embed preview twitter tiktok instagram";
+    Timestamps in KairoWriting: "Timestamp tags",
+        "Type {time 3pm} or {date 2026-12-20} to send a time each person sees in their own time zone.", "Also {time 15:30} and {time 2026-12-20 3:30pm}. Times are your computer's. A tag Kairo can't read goes as typed.",
+        "time zone timestamp date";
+    Replacements in KairoWriting: "Text replacements",
+        "Words you type, swapped for your text as you send: shrug=¯\\_(ツ)_/¯, brb=be right back.",
+        "Pairs are separated by commas, each written word=text. A word is swapped only where it stands on its own, and never in code.",
+        "text replace shortcut";
+    Keywords in KairoWriting: "Keyword alerts",
+        "Get notified when someone's message has one of these words, separated by commas.",
+        "It notifies as a mention does, in any server or chat you can see, unless you're on Do Not Disturb.",
+        "keyword notify highlight";
     MemberCount in KairoPeople: "Member count",
         "How many members are online, and how many a server has, over its member list.", "",
         "online";
@@ -1024,6 +1038,7 @@ pub fn restore(key: Key, layout: &Layout, state: &AppState) -> Vec<Event> {
         Key::ReadableNames => kairo_back(Switch::ReadableNames),
         Key::ConnectionIcons => kairo_back(Switch::ConnectionIcons),
         Key::MemberCount => kairo_back(Switch::MemberCount),
+        Key::Timestamps => kairo_back(Switch::Timestamps),
         Key::FixEmbeds => kairo_back(Switch::FixEmbeds),
         // The Kairo badge is a mark on this account's About Me on Discord,
         // which a card's Reset doesn't change: only its own switch does.

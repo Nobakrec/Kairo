@@ -276,6 +276,8 @@ pub struct Layout {
     /// Kairo's own features' switches, under `kairo`; see
     /// [`crate::kairo::Kairo`].
     pub kairo: crate::kairo::Kairo,
+    /// Kairo's writing tools' words, under `kairo_text`.
+    pub kairo_text: crate::kairo::KairoText,
 }
 
 /// The window's size while it isn't maximized, in the desktop's own units

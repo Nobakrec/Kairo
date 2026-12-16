@@ -84,10 +84,43 @@ impl<'a> Page<'a> {
             .push(self.kairo_switch(Key::ConnectionIcons, Switch::ConnectionIcons))
             .push(badge.view(look))
             .push(self.kairo_switch(Key::MemberCount, Switch::MemberCount));
+        let words = &self.cx.layout.kairo_text;
+        let writing = self
+            .card(Card::KairoWriting)
+            .push(
+                self.row(Key::Replacements)
+                    .below(
+                        form::field(
+                            theme,
+                            "kairo-replacements",
+                            "shrug=¯\\_(ツ)_/¯, brb=be right back",
+                            &words.replacements,
+                        )
+                        .on_input(|typed| pref(Pref::KairoText(true, typed))),
+                    )
+                    .view(look),
+            )
+            .push(self.kairo_switch(Key::Timestamps, Switch::Timestamps))
+            .push(
+                self.row(Key::Keywords)
+                    .below(
+                        form::field(theme, "kairo-keywords", "kairo, my name", &words.keywords)
+                            .on_input(|typed| pref(Pref::KairoText(false, typed))),
+                    )
+                    .view(look),
+            );
         form::sections(
-            [messages, server_list, performance, links, layout, people]
-                .into_iter()
-                .filter_map(|card| card.view(look)),
+            [
+                messages,
+                server_list,
+                performance,
+                links,
+                layout,
+                people,
+                writing,
+            ]
+            .into_iter()
+            .filter_map(|card| card.view(look)),
         )
     }
 

@@ -49,6 +49,8 @@ pub struct Kairo {
     pub app_links: bool,
     /// Links to posts on X, Bluesky, TikTok, Reddit and Instagram that this account sends go through a site that previews them (`yapfast_core::links::with_fixed_embeds`).
     pub fix_embeds: bool,
+    /// `{time 3pm}` and `{date 2026-12-20}` in what this account sends go as Discord's timestamps (`yapfast_core::kairo_text`).
+    pub timestamps: bool,
     /// The vertical layout, for a tall window or a portrait monitor.
     pub portrait: Portrait,
     /// The vertical layout is on now (always, or Auto with the window
@@ -123,10 +125,29 @@ impl Default for Kairo {
             memory_saver: true,
             app_links: true,
             fix_embeds: true,
+            timestamps: true,
             portrait: Portrait::Auto,
             portrait_now: false,
             portrait_members: false,
         }
+    }
+}
+
+/// Kairo's writing tools' words, kept in `layout.json` under `kairo_text`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct KairoText {
+    /// Text replacements: `word=text` pairs, comma-separated.
+    pub replacements: String,
+    /// Keyword alerts: words, comma-separated.
+    pub keywords: String,
+}
+
+impl KairoText {
+    /// Tells the core and the Discord service the words.
+    pub fn apply(&self) {
+        yapfast_core::kairo_text::set_replacements(&self.replacements);
+        yapfast_core::yapfast_discord::kairo_words::set(&self.keywords);
     }
 }
 
@@ -151,6 +172,7 @@ pub enum Switch {
     MemorySaver,
     AppLinks,
     FixEmbeds,
+    Timestamps,
 }
 
 impl Kairo {
@@ -162,6 +184,7 @@ impl Kairo {
         yapfast_core::emoji::set_links_always(self.emoji_links_always);
         yapfast_core::discord::set_memory_saver(self.memory_saver);
         yapfast_core::links::set_app_links(self.app_links);
+        yapfast_core::kairo_text::set_timestamps(self.timestamps);
         yapfast_core::links::set_fix_embeds(self.fix_embeds);
     }
 
@@ -185,6 +208,7 @@ impl Kairo {
             Switch::AutoUpdate => self.auto_update,
             Switch::MemorySaver => self.memory_saver,
             Switch::AppLinks => self.app_links,
+            Switch::Timestamps => self.timestamps,
             Switch::FixEmbeds => self.fix_embeds,
         }
     }
@@ -209,6 +233,7 @@ impl Kairo {
             Switch::AutoUpdate => &mut self.auto_update,
             Switch::MemorySaver => &mut self.memory_saver,
             Switch::AppLinks => &mut self.app_links,
+            Switch::Timestamps => &mut self.timestamps,
             Switch::FixEmbeds => &mut self.fix_embeds,
         };
         *field = on;

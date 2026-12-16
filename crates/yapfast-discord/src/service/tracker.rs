@@ -1577,10 +1577,20 @@ impl Tracker {
                 .private
                 .iter()
                 .any(|private| private.id == channel && (private.request || private.spam));
+        // Kairo's Keyword alerts: a word of the person's in someone else's
+        // message notifies as a mention would.
+        let keyword = author != self.me
+            && crate::kairo_words::hits(message["content"].as_str().unwrap_or_default());
         !unwanted
-            && self
-                .unreads
-                .notifies(message, &self.me, &self.my_roles, place, category, thread)
+            && (keyword
+                || self.unreads.notifies(
+                    message,
+                    &self.me,
+                    &self.my_roles,
+                    place,
+                    category,
+                    thread,
+                ))
     }
 
     /// Learns the status from settings, all or some of them, in base64.

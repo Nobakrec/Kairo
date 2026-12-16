@@ -350,6 +350,11 @@ impl Application {
         } else {
             std::borrow::Cow::Borrowed(text)
         };
+        // Kairo's Text replacements and timestamp tags.
+        let text = match crate::kairo_text::outgoing(&text) {
+            std::borrow::Cow::Owned(written) => std::borrow::Cow::Owned(written),
+            std::borrow::Cow::Borrowed(_) => text,
+        };
         // Kairo's Fix embeds.
         let text = if crate::links::fix_embeds() {
             match crate::links::with_fixed_embeds(&text) {

@@ -378,6 +378,7 @@ impl App {
         // times on the clock Messages chose; the games named by hand.
         layout.voice.apply();
         layout.kairo.apply();
+        layout.kairo_text.apply();
         layout.prefs.apply_clock();
         yapfast_core::discord::set_custom_games(&layout.prefs.game_executables);
         layout.prefs.apply_blocked_games();
