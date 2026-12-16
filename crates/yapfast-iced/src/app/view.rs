@@ -639,6 +639,10 @@ impl App {
         if let Some(peek) = crate::peek::view(self, self.ctx()) {
             layers = layers.push(peek);
         }
+        // Kairo's sticky notes, over the window and under what opens.
+        if let Some(notes) = crate::sticky::notes_view(self) {
+            layers = layers.push(notes);
+        }
         if let Some(face) = crate::rail::drag_face(&self.rail, self.ctx()) {
             layers = layers.push(face);
         }
@@ -916,6 +920,10 @@ impl App {
         }
         if let Some(prompt) = crate::mfa::view(&self.mfa, self.ctx()) {
             layers = layers.push(self.popup(L(Layer::Mfa), prompt));
+        }
+        // Kairo's New sticky note menu, at a right press nothing took.
+        if let Some(menu) = crate::sticky::menu_view(self) {
+            layers = layers.push(menu);
         }
         // A theme on trial's banner, over everything as Slint's is.
         if let Some(banner) = crate::settings::trial_banner(self.ctx()) {

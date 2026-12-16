@@ -309,6 +309,8 @@ pub struct App {
     pub mfa: mfa::Mfa,
     /// Manage Accounts' Add Account step.
     pub accounts: crate::accounts::Accounts,
+    /// Kairo's sticky notes' menu, drag and editors.
+    pub sticky: crate::sticky::Sticky,
 }
 
 impl App {
@@ -524,7 +526,9 @@ impl App {
             linking: None,
             mfa: mfa::Mfa::default(),
             accounts: Default::default(),
+            sticky: crate::sticky::Sticky::default(),
         };
+        app.sticky = crate::sticky::Sticky::new(&app.layout.sticky_notes);
         crate::window_bar::fit_window(&mut app);
         app.follow_protected();
         app.sync_cues();
@@ -794,6 +798,7 @@ impl App {
                 self.mfa.update(event, &mut cx)
             }
             Message::Accounts(event) => crate::accounts::update(self, event),
+            Message::Sticky(event) => crate::sticky::update(self, event),
             Message::Control(command) => crate::control_file::control(self, &command),
             Message::Timeline(event) => crate::timeline::update(self, event),
             Message::DismissNotice => crate::banners::dismiss_notice(self),

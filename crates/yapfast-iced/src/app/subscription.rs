@@ -307,6 +307,29 @@ impl App {
         {
             subscriptions.push(Subscription::run(push_to_talk_events).map(Message::PushToTalk));
         }
+        // Kairo's sticky notes: a right press nothing else took opens their
+        // menu, and a dragged note follows the pointer until it's let go.
+        if crate::signin::workspace(self) {
+            subscriptions.push(iced::event::listen_with(|event, status, _| match event {
+                iced::Event::Mouse(iced::mouse::Event::ButtonPressed(
+                    iced::mouse::Button::Right,
+                )) if status == iced::event::Status::Ignored => {
+                    Some(Message::Sticky(crate::sticky::Event::Pressed))
+                }
+                _ => None,
+            }));
+        }
+        if self.sticky.dragging() {
+            subscriptions.push(iced::event::listen_with(|event, _, _| match event {
+                iced::Event::Mouse(iced::mouse::Event::CursorMoved { position }) => {
+                    Some(Message::Sticky(crate::sticky::Event::Moved(position)))
+                }
+                iced::Event::Mouse(iced::mouse::Event::ButtonReleased(
+                    iced::mouse::Button::Left,
+                )) => Some(Message::Sticky(crate::sticky::Event::Drop)),
+                _ => None,
+            }));
+        }
         if self.call.grab.is_some() || self.call.resize.is_some() {
             subscriptions.push(iced::event::listen_with(|event, _, _| match event {
                 iced::Event::Mouse(iced::mouse::Event::CursorMoved { position }) => {

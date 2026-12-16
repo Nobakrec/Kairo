@@ -310,3 +310,16 @@ with the theme's inks in it (mentions, a notice's names, the topic) is laid
 out again in the new ones: the timeline's and the thread's rows at once,
 keeping their heights, and found cards, pins and a forum's guidelines as
 each is next taken in.
+
+## Kairo's sticky notes
+
+Notes the person leaves over the window (`sticky.rs`). A right press that
+nothing else takes, on empty room anywhere in the window, opens a one-row
+menu at the pointer, New sticky note, which puts a note there with its
+writing focused. A note is paper yellow in every theme, 220 units wide:
+its bar drags it (the window's pointer is heard only while one is
+dragged, and the note stays where its bar can be reached) and its × throws
+it away. The notes, at most 30, and where they sit are kept in
+`layout.json` under `sticky_notes` as each is written in, moved or thrown
+away; the window holds only their text and an editor for each. They draw
+over the window and under every card, menu and dialog that opens.

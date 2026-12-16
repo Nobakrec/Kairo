@@ -278,6 +278,8 @@ pub struct Layout {
     pub kairo: crate::kairo::Kairo,
     /// Kairo's writing tools' words, under `kairo_text`.
     pub kairo_text: crate::kairo::KairoText,
+    /// Kairo's sticky notes, under `sticky_notes`.
+    pub sticky_notes: Vec<crate::sticky::Note>,
 }
 
 /// The window's size while it isn't maximized, in the desktop's own units
