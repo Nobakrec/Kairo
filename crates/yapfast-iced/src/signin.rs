@@ -439,7 +439,7 @@ pub(crate) fn link_panel<'a>(ctx: crate::ctx::Ctx<'a>) -> Element<'a, Message> {
                 .font(BOLD)
                 .color(theme.text),
             text(
-                "Yapfast keeps your login in the system keyring, and none is running. \
+                "Kairo keeps your login in the system keyring, and none is running. \
                  It can keep it in a file that only your user can read instead."
             )
             .size(14)
@@ -474,7 +474,7 @@ pub(crate) fn link_panel<'a>(ctx: crate::ctx::Ctx<'a>) -> Element<'a, Message> {
                 row![
                     ctx.look.glyph(Icon::TriangleAlert, 18, theme.danger),
                     text(
-                        "Discord doesn't allow apps like Yapfast on personal accounts. \
+                        "Discord doesn't allow apps like Kairo on personal accounts. \
                          Linking puts your account at some risk of being suspended."
                     )
                     .size(14)
@@ -499,7 +499,7 @@ pub(crate) fn link_panel<'a>(ctx: crate::ctx::Ctx<'a>) -> Element<'a, Message> {
             if ctx.state.discord_session_kept {
                 panel = panel.push(
                     text(
-                        "Yapfast forgot your login on this computer. If you pasted a \
+                        "Kairo forgot your login on this computer. If you pasted a \
                          token, the app or browser you copied it from is still signed in.",
                     )
                     .size(14)
@@ -774,7 +774,7 @@ pub fn verify_banner<'a>(cx: Ctx<'a>) -> Option<Element<'a, Message>> {
                         .font(BOLD)
                         .color(theme.text),
                     text(
-                        "Use your Matrix recovery key, or verify Yapfast in another client \
+                        "Use your Matrix recovery key, or verify Kairo in another client \
                          and check again."
                     )
                     .size(14)

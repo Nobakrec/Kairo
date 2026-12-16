@@ -83,7 +83,7 @@ fn title<'a>(words: &'a str, ink: Color) -> Element<'a, Message> {
 /// A stock profile section is only its title and content. An installed
 /// theme that names `card_section` gives it a frame and a 22 px title bar,
 /// as the Slint theme's `SectionBox` did.
-fn section_box<'a>(
+pub(crate) fn section_box<'a>(
     theme: &crate::theme::Theme,
     words: &'a str,
     content: Element<'a, Message>,
@@ -221,6 +221,9 @@ pub(super) fn profile_body<'a>(
         && badge_count > 0
         && (mode == Mode::Docked || badge_count <= 6);
     let under = badges && mode == Mode::Card && !ctx.state.preview && !beside && badge_count > 0;
+    // Streamer mode covers the name with the display names, or with the
+    // usernames when the name is the username.
+    let name = ctx.cover_name(&profile.name, Some(&profile.handle), name);
     let mut names = column![name].spacing(2);
     if let Some(line) = handle_line(ctx, shown, &inks, mode, beside) {
         names = names.push(line);
@@ -240,6 +243,17 @@ pub(super) fn profile_body<'a>(
     if mode != Mode::Side && badges && badge_count > 0 && !beside && !under {
         body = body.push(badge_rows(ctx, shown));
     }
+    // What a plugin adds to the open person's card: under their own
+    // details, above its notes, as the `profile.badges` slot says.
+    #[cfg(feature = "plugins")]
+    if let Some(badges) = crate::plugin_slots::badges(
+        ctx,
+        &profile.id,
+        &inks,
+        badges && !profile.badges.is_empty(),
+    ) {
+        body = body.push(badges);
+    }
     // Discord's card shows the first activity on its own tile, with the
     // edge of the next behind it when there are more; that edge opens the
     // full profile's Activity tab.
@@ -251,26 +265,33 @@ pub(super) fn profile_body<'a>(
             crate::profile::activity::activity_card_view(ctx, first, &inks, menu, false, look.bot);
         // The voice card is the last of Discord's cards: one more behind.
         let voice = crate::people::voice_spot(ctx.state, &profile.id).is_some();
-        body = body.push(activity_tiles(
-            card,
-            look.activities.len() > 1 || voice,
-            &inks,
-            mode,
+        body = body.push(ctx.cover(
+            crate::privacy::Detail::Statuses,
+            activity_tiles(card, look.activities.len() > 1 || voice, &inks, mode),
         ));
     } else if !mode.large()
         && let Some(card) = crate::profile::activity::voice_card(ctx, &profile.id, &inks, true)
     {
         // With nothing else going on, the call they're in is the card.
-        body = body.push(activity_tiles(card, false, &inks, mode));
+        body = body.push(ctx.cover(
+            crate::privacy::Detail::Statuses,
+            activity_tiles(card, false, &inks, mode),
+        ));
     }
     if !mode.large() && !look.own && (!profile.friends.is_empty() || !profile.servers.is_empty()) {
-        body = body.push(mutual_line(ctx, shown, &inks, mode));
+        body = body.push(ctx.cover(
+            crate::privacy::Detail::Profiles,
+            mutual_line(ctx, shown, &inks, mode),
+        ));
     }
     if private {
         body = body.push(private_note(profile, &inks));
     }
     if let Some(bio) = &look.bio {
-        body = body.push(bio_view(ctx, bio, &inks, mode));
+        body = body.push(ctx.cover(
+            crate::privacy::Detail::Profiles,
+            bio_view(ctx, bio, &inks, mode),
+        ));
     }
     if mode.full() && (profile.created.is_some() || profile.joined.is_some()) {
         // The DM's panel writes the account's date as plain text in the
@@ -279,7 +300,10 @@ pub(super) fn profile_body<'a>(
         body = body.push(section_box(
             theme,
             "Member Since",
-            member_since(ctx, shown, &inks, panel),
+            ctx.cover(
+                crate::privacy::Detail::Profiles,
+                member_since(ctx, shown, &inks, panel),
+            ),
             inks.ink,
             true,
         ));
@@ -288,7 +312,10 @@ pub(super) fn profile_body<'a>(
         body = body.push(
             column![
                 title("Friends Since", inks.ink),
-                text(look.friends_since.as_str()).size(14).color(inks.ink2),
+                ctx.cover(
+                    crate::privacy::Detail::Profiles,
+                    text(look.friends_since.as_str()).size(14).color(inks.ink2),
+                ),
             ]
             .spacing(6),
         );
@@ -297,7 +324,10 @@ pub(super) fn profile_body<'a>(
         body = body.push(section_box(
             theme,
             "Roles",
-            role_chips(ctx, shown, &inks),
+            ctx.cover(
+                crate::privacy::Detail::Profiles,
+                role_chips(ctx, shown, &inks),
+            ),
             inks.ink,
             mode.full(),
         ));
@@ -315,10 +345,24 @@ pub(super) fn profile_body<'a>(
         );
     }
     if mode.large() && look.note_editable {
-        body = body.push(note_editor(ctx, &inks));
+        body = body.push(ctx.cover(crate::privacy::Detail::Profiles, note_editor(ctx, &inks)));
     }
     if !look.note.is_empty() {
-        body = body.push(text(look.note.as_str()).size(13).color(inks.ink3));
+        body = body.push(ctx.cover(
+            crate::privacy::Detail::Profiles,
+            text(look.note.as_str()).size(13).color(inks.ink3),
+        ));
+    }
+    // The sections plugins add to a person's card and full profile
+    // (`profile.section`), each a section as Member Since and Roles are,
+    // after Yapfast's own.
+    #[cfg(feature = "plugins")]
+    {
+        body = body.extend(crate::plugin_slots::profile_sections(
+            ctx,
+            &profile.id,
+            &inks,
+        ));
     }
     if mode == Mode::Card && look.own && !look.previewing {
         let pencil = ctx.look.icon(Icon::Pencil, 18, rgb(theme.on_accent));
@@ -533,7 +577,10 @@ fn profile_top<'a>(
         }),
     ];
     if !look.thought.is_empty() {
-        top = top.push(thought_bubble(ctx, shown, mode, width, inks));
+        top = top.push(ctx.cover(
+            crate::privacy::Detail::Statuses,
+            thought_bubble(ctx, shown, mode, width, inks),
+        ));
     }
     if mode != Mode::Side && (look.offer != Offer::None || !profile.id.is_empty()) {
         top = top.push(
@@ -638,7 +685,12 @@ pub(super) fn profile_avatar<'a>(
         );
         avatar = avatar.push(Pic::new(dot, ring_size).at(at));
     }
-    avatar.width(ring).height(ring).into()
+    // Streamer mode covers the picture whole, with the avatars.
+    ctx.private_shape(
+        crate::privacy::Detail::Avatars,
+        avatar.width(ring).height(ring),
+        ring / 2.0,
+    )
 }
 
 /// What they're up to, a thought beside the picture: two lines at most,
@@ -946,12 +998,36 @@ fn handle_line<'a>(
     }
     let mut line = row![].spacing(6).align_y(Alignment::Center);
     if !profile.handle.is_empty() {
-        let words: std::borrow::Cow<'a, str> = if profile.pronouns.is_empty() {
-            profile.handle.as_str().into()
+        let hides = |detail| ctx.privacy.covers(detail);
+        if profile.pronouns.is_empty() {
+            line = line.push(ctx.cover(
+                crate::privacy::Detail::Usernames,
+                selectable(ctx, profile.handle.as_str(), 14.0, REGULAR, inks.ink),
+            ));
+        } else if hides(crate::privacy::Detail::Usernames)
+            || hides(crate::privacy::Detail::Profiles)
+        {
+            // Each covered as it is chosen: the username, then the
+            // pronouns.
+            line = line
+                .push(ctx.cover(
+                    crate::privacy::Detail::Usernames,
+                    selectable(ctx, profile.handle.as_str(), 14.0, REGULAR, inks.ink),
+                ))
+                .push(selectable(ctx, "\u{2022}", 14.0, REGULAR, inks.ink))
+                .push(ctx.cover(
+                    crate::privacy::Detail::Profiles,
+                    selectable(ctx, profile.pronouns.as_str(), 14.0, REGULAR, inks.ink),
+                ));
         } else {
-            format!("{} \u{2022} {}", profile.handle, profile.pronouns).into()
-        };
-        line = line.push(selectable(ctx, words, 14.0, REGULAR, inks.ink));
+            line = line.push(selectable(
+                ctx,
+                format!("{} \u{2022} {}", profile.handle, profile.pronouns),
+                14.0,
+                REGULAR,
+                inks.ink,
+            ));
+        }
     }
     if badges {
         line = line.push(badge_rows(ctx, shown));
@@ -1089,14 +1165,11 @@ fn profile_actions<'a>(
 /// shows over it, and a click opens its page when it has one.
 pub(crate) fn badge_rows<'a>(ctx: crate::ctx::Ctx<'a>, shown: &'a Shown) -> Element<'a, Message> {
     let profile = shown.look.profile();
-    let mut rows = column![].spacing(4);
+    let mut faces: Vec<Element<'a, Message>> = Vec::new();
     // Kairo's badges first: Kairo's logo in the accent, its words on hover.
-    let kairo = shown
-        .look
-        .kairo
-        .iter()
-        .map(|badge| -> Element<'a, Message> {
-            let logo = ctx.look.glyph(Icon::Logo, 18, ctx.look.theme.accent);
+    for badge in &shown.look.kairo {
+        let logo = ctx.look.glyph(Icon::Logo, 18, ctx.look.theme.accent);
+        faces.push(
             tooltip(
                 container(logo).center_x(20).center_y(20),
                 controls::tip(ctx.look.theme, badge.as_str()),
@@ -1104,9 +1177,10 @@ pub(crate) fn badge_rows<'a>(ctx: crate::ctx::Ctx<'a>, shown: &'a Shown) -> Elem
             )
             .gap(6)
             .delay(BADGE_TIP_DELAY)
-            .into()
-        });
-    let discords = profile.badges.iter().map(|badge| -> Element<'a, Message> {
+            .into(),
+        );
+    }
+    for badge in &profile.badges {
         let picture: Element<'a, Message> =
             match crate::profile::profile_picture(ctx, shown, &badge.icon, 20, 20, false) {
                 Some(picture) => Pic::square(picture, 20.0).into(),
@@ -1126,30 +1200,42 @@ pub(crate) fn badge_rows<'a>(ctx: crate::ctx::Ctx<'a>, shown: &'a Shown) -> Elem
             Some(level) => badge_level_tip(ctx, shown, level),
             None => controls::tip(ctx.look.theme, badge.description.as_str()),
         };
-        tooltip(face, tip, tooltip::Position::Top)
-            .gap(6)
-            .delay(BADGE_TIP_DELAY)
-            .into()
-    });
-    let mut faces = kairo.chain(discords).peekable();
+        faces.push(
+            tooltip(face, tip, tooltip::Position::Top)
+                .gap(6)
+                .delay(BADGE_TIP_DELAY)
+                .into(),
+        );
+    }
+    // A plugin's picture badges stand in the same row after the person's
+    // own, as Discord's badges do, not in a pill of their own below it.
+    #[cfg(feature = "plugins")]
+    faces.extend(crate::plugin_slots::badge_faces(ctx, &profile.id));
+    let mut rows = column![].spacing(4);
+    let mut faces = faces.into_iter().peekable();
     while faces.peek().is_some() {
         let mut pill = row![].spacing(2);
         for face in faces.by_ref().take(12) {
             pill = pill.push(face);
         }
-        let (ground, edge) = (
-            crate::style::MEMBER_HOVER,
-            crate::style::faded(crate::style::MEMBER_HOVER, 0.33),
-        );
-        rows = rows.push(
-            container(pill)
-                .padding([1, 3])
-                .height(24)
-                .align_y(Alignment::Center)
-                .style(move |_| crate::style::outlined(ground, edge, 8.0)),
-        );
+        rows = rows.push(badge_pill(pill));
     }
     rows.into()
+}
+
+/// A row of badges in Discord's pill: 24 px tall, the member hover's ground
+/// in a faint edge, 8 px corners. A plugin's picture badges are drawn in one.
+pub(crate) fn badge_pill<'a>(pill: iced::widget::Row<'a, Message>) -> Element<'a, Message> {
+    let (ground, edge) = (
+        crate::style::MEMBER_HOVER,
+        crate::style::faded(crate::style::MEMBER_HOVER, 0.33),
+    );
+    container(pill)
+        .padding([1, 3])
+        .height(24)
+        .align_y(Alignment::Center)
+        .style(move |_| crate::style::outlined(ground, edge, 8.0))
+        .into()
 }
 
 /// The tooltip of a badge that levels up, set by Discord's own values:
@@ -1412,32 +1498,57 @@ fn role_chips<'a>(ctx: crate::ctx::Ctx<'a>, shown: &'a Shown, inks: &Inks) -> El
     let mut chips = row![].spacing(4);
     for role in &profile.roles {
         let dot = role.color.map_or(faint, hex);
-        chips = chips.push(
-            container(
-                row![
-                    container(Space::new())
-                        .width(12)
-                        .height(12)
-                        .style(move |_| rounded(dot, dot_radius)),
-                    text(role.name.as_str()).size(12).font(SEMIBOLD).color(ink)
-                ]
-                .spacing(6)
-                .align_y(Alignment::Center),
-            )
-            .padding(Padding {
-                right: 8.0,
-                left: 6.0,
-                ..Padding::ZERO
-            })
-            .height(24)
-            .align_y(Alignment::Center)
-            .style(move |_| container::Style {
-                border: crate::style::edge(faded(ink, 0.2), chip_radius),
-                ..Default::default()
-            }),
-        );
+        let chip: Element<'a, Message> = container(
+            row![
+                container(Space::new())
+                    .width(12)
+                    .height(12)
+                    .style(move |_| rounded(dot, dot_radius)),
+                text(role.name.as_str()).size(12).font(SEMIBOLD).color(ink)
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        )
+        .padding(Padding {
+            right: 8.0,
+            left: 6.0,
+            ..Padding::ZERO
+        })
+        .height(24)
+        .align_y(Alignment::Center)
+        .style(move |_| container::Style {
+            border: crate::style::edge(faded(ink, 0.2), chip_radius),
+            ..Default::default()
+        })
+        .into();
+        // What plugins add about the role.
+        #[cfg(feature = "plugins")]
+        let chip: Element<'a, Message> = iced::widget::mouse_area(chip)
+            .on_right_press(Message::PluginRows(
+                yapfast_core::plugins::ui::Target::Role,
+                role_subject(ctx, &role.id),
+            ))
+            .into();
+        chips = chips.push(chip);
     }
     chips.wrap().vertical_spacing(4).into()
+}
+
+/// What a role's menu names it by: `<server>:<role>`, the server the
+/// profile is shown in (the open conversation's), so a plugin can read the
+/// server's roles or open its settings; the role's id alone outside one.
+#[cfg(feature = "plugins")]
+fn role_subject(ctx: crate::ctx::Ctx<'_>, role: &str) -> String {
+    match ctx
+        .state
+        .selected
+        .as_deref()
+        .and_then(yapfast_core::discord::parse_room)
+        .filter(|(server, _)| *server != yapfast_core::discord::DM_GUILD)
+    {
+        Some((server, _)) => format!("{server}:{role}"),
+        None => role.to_owned(),
+    }
 }
 
 /// Their accounts on other services: each one's name, verified, and
@@ -1485,6 +1596,9 @@ pub(super) fn connection_rows<'a>(
                 |handle| Pic::square(handle, 24.0),
             );
         let entry = row![icon, words].spacing(8).align_y(Alignment::Center);
+        // Streamer mode covers each account, as Discord's Hide Personal
+        // Information hides connections; a click still opens it.
+        let entry = ctx.cover(crate::privacy::Detail::Profiles, entry);
         list = list.push(match &connection.url {
             Some(url) => Element::from(
                 button(entry)
@@ -1492,7 +1606,7 @@ pub(super) fn connection_rows<'a>(
                     .on_press(Message::Link(url.clone(), Point::ORIGIN))
                     .style(|_, _| iced::widget::button::Style::default()),
             ),
-            None => entry.into(),
+            None => entry,
         });
     }
     list.into()

@@ -243,6 +243,11 @@ pub enum Icon {
     Gamepad,
     Music,
     Tv,
+    PlatformDesktop,
+    PlatformWeb,
+    PlatformMobile,
+    PlatformConsole,
+    PlatformVr,
     Video,
     Trophy,
     Logo,
@@ -290,6 +295,8 @@ pub enum Icon {
     Mic,
     MicOff,
     Keyboard,
+    /// The Plugins settings page, and a plugin's own.
+    Plugins,
     Headphones,
     HeadphoneOff,
     Settings,
@@ -323,6 +330,8 @@ pub enum Icon {
     ZoomOut,
     /// Up and down arrows: a Sort menu.
     ArrowsUpDown,
+    /// Left and right arrows: split view's Swap sides.
+    ArrowsLeftRight,
     /// Two sliders: a Filter menu, as the inbox's Mentions tab has.
     FiltersHorizontal,
     /// Two ticks: the inbox's Mark All as Read.
@@ -342,6 +351,13 @@ pub enum Icon {
     PlayMark,
     Play,
     Pause,
+    /// To the previous and the next song: a plugin's media buttons.
+    SkipBack,
+    SkipForward,
+    /// A media player's shuffle and repeat (all, and the one song).
+    Shuffle,
+    Repeat,
+    RepeatOne,
     Volume,
     VolumeOff,
     Link,
@@ -397,7 +413,6 @@ pub enum Icon {
     /// as Vencord's PlatformIndicators shows them beside a name.
     Smartphone,
     Monitor,
-    Globe,
     Ban,
     GitHub,
     Image,
@@ -420,6 +435,16 @@ pub enum Icon {
     UserCircle,
     FolderPlus,
     CopyPlus,
+    Globe,
+    Translate,
+    Bold,
+    Italic,
+    Strikethrough,
+    Code,
+    PencilOff,
+    TextCase,
+    Bot,
+    Sparkles,
     /// A window with an arrow into it: a pop-out's Return.
     WindowReturn,
     Connection(ConnectionIcon),
@@ -486,7 +511,7 @@ connection_icons! {
 impl Icon {
     /// Every icon but the connections' (which packs can't replace), in the
     /// enum's order: Kairo's Custom images lists them.
-    pub const ALL: [Self; 168] = [
+    pub const ALL: [Self; 189] = [
         Self::SmilePlus,
         Self::Smile,
         Self::Pencil,
@@ -506,6 +531,11 @@ impl Icon {
         Self::Gamepad,
         Self::Music,
         Self::Tv,
+        Self::PlatformDesktop,
+        Self::PlatformWeb,
+        Self::PlatformMobile,
+        Self::PlatformConsole,
+        Self::PlatformVr,
         Self::Video,
         Self::Trophy,
         Self::Logo,
@@ -547,6 +577,7 @@ impl Icon {
         Self::Mic,
         Self::MicOff,
         Self::Keyboard,
+        Self::Plugins,
         Self::Headphones,
         Self::HeadphoneOff,
         Self::Settings,
@@ -572,6 +603,7 @@ impl Icon {
         Self::ZoomIn,
         Self::ZoomOut,
         Self::ArrowsUpDown,
+        Self::ArrowsLeftRight,
         Self::FiltersHorizontal,
         Self::CheckDouble,
         Self::ForumPost,
@@ -584,6 +616,11 @@ impl Icon {
         Self::PlayMark,
         Self::Play,
         Self::Pause,
+        Self::SkipBack,
+        Self::SkipForward,
+        Self::Shuffle,
+        Self::Repeat,
+        Self::RepeatOne,
         Self::Volume,
         Self::VolumeOff,
         Self::Link,
@@ -654,10 +691,36 @@ impl Icon {
         Self::UserCircle,
         Self::FolderPlus,
         Self::CopyPlus,
+        Self::Translate,
+        Self::Bold,
+        Self::Italic,
+        Self::Strikethrough,
+        Self::Code,
+        Self::PencilOff,
+        Self::TextCase,
+        Self::Bot,
+        Self::Sparkles,
         Self::WindowReturn,
     ];
 
-    /// The public theme-icon name for this glyph, if packs can replace it.
+    /// The side of the square a platform mark is drawn in, as Vencord's
+    /// PlatformIndicators draws it: 20 for a desktop, web, console or VR mark,
+    /// 17 for the phone (its picture is 2:3 and sits centred in the square),
+    /// each 3 less in a member list (`small`). `None` for any other icon.
+    pub fn platform_side(self, small: bool) -> Option<u32> {
+        let side = match self {
+            Self::PlatformDesktop
+            | Self::PlatformWeb
+            | Self::PlatformConsole
+            | Self::PlatformVr => 20,
+            Self::PlatformMobile => 17,
+            _ => return None,
+        };
+        Some(if small { side - 3 } else { side })
+    }
+
+    /// The public theme-icon name for this glyph. The two kit-only drawings
+    /// have no package replacement. Kairo's Custom images names icons so.
     pub fn name(self) -> Option<Cow<'static, str>> {
         let special = match self {
             Self::PlayMark => "play",
@@ -710,6 +773,11 @@ impl Icon {
             }
             Icon::Play => icon!("play.svg"),
             Icon::Pause => icon!("pause.svg"),
+            Icon::SkipBack => icon!("skip-back.svg"),
+            Icon::Shuffle => icon!("shuffle.svg"),
+            Icon::Repeat => icon!("repeat.svg"),
+            Icon::RepeatOne => icon!("repeat-one.svg"),
+            Icon::SkipForward => icon!("skip-forward.svg"),
             Icon::Volume => icon!("volume-2.svg"),
             Icon::VolumeOff => icon!("volume-x.svg"),
             Icon::Link => icon!("external-link.svg"),
@@ -739,6 +807,7 @@ impl Icon {
             Icon::ZoomIn => icon!("zoom-in.svg"),
             Icon::ZoomOut => icon!("zoom-out.svg"),
             Icon::ArrowsUpDown => icon!("arrows-up-down.svg"),
+            Icon::ArrowsLeftRight => icon!("arrows-left-right.svg"),
             Icon::FiltersHorizontal => icon!("filters-horizontal.svg"),
             Icon::CheckDouble => icon!("check-double.svg"),
             Icon::ForumPost => icon!("message-square-text.svg"),
@@ -767,9 +836,11 @@ impl Icon {
             Icon::Monitor => {
                 r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M4.5 3h15A2.5 2.5 0 0 1 22 5.5v9a2.5 2.5 0 0 1-2.5 2.5H14v2h3a1 1 0 1 1 0 2H7a1 1 0 1 1 0-2h3v-2H4.5A2.5 2.5 0 0 1 2 14.5v-9A2.5 2.5 0 0 1 4.5 3M4 5v10h16V5z"/></svg>"#
             }
-            Icon::Globe => {
-                r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.75 5.6 3.75 9S14.5 18.4 12 21M12 3c-2.5 2.6-3.75 5.6-3.75 9S9.5 18.4 12 21"/></svg>"#
-            }
+            Icon::PlatformDesktop => icon!("platform-desktop.svg"),
+            Icon::PlatformWeb => icon!("platform-web.svg"),
+            Icon::PlatformMobile => icon!("platform-mobile.svg"),
+            Icon::PlatformConsole => icon!("platform-console.svg"),
+            Icon::PlatformVr => icon!("platform-vr.svg"),
             Icon::Video => icon!("video.svg"),
             Icon::Trophy => icon!("trophy.svg"),
             Icon::Logo => icon!("logo.svg"),
@@ -831,6 +902,7 @@ impl Icon {
             Icon::Mic => icon!("mic.svg"),
             Icon::MicOff => icon!("mic-off.svg"),
             Icon::Keyboard => icon!("keyboard.svg"),
+            Icon::Plugins => icon!("plugins.svg"),
             Icon::Headphones => icon!("headphones.svg"),
             Icon::HeadphoneOff => icon!("headphone-off.svg"),
             Icon::Settings => icon!("settings.svg"),
@@ -881,6 +953,16 @@ impl Icon {
             Icon::UserCircle => icon!("user-circle.svg"),
             Icon::FolderPlus => icon!("folder-plus.svg"),
             Icon::CopyPlus => icon!("copy-plus.svg"),
+            Icon::Globe => icon!("globe.svg"),
+            Icon::Translate => icon!("translate.svg"),
+            Icon::Bold => icon!("bold.svg"),
+            Icon::Italic => icon!("italic.svg"),
+            Icon::Strikethrough => icon!("strikethrough.svg"),
+            Icon::Code => icon!("code.svg"),
+            Icon::PencilOff => icon!("pencil-off.svg"),
+            Icon::TextCase => icon!("text-case.svg"),
+            Icon::Bot => icon!("bot.svg"),
+            Icon::Sparkles => icon!("sparkles.svg"),
             Icon::WindowReturn => icon!("window-return.svg"),
             Icon::VideoOff => icon!("video-off.svg"),
             Icon::Maximize => icon!("maximize.svg"),
@@ -923,6 +1005,17 @@ mod tests {
     use iced::advanced::image::Handle;
 
     use super::{Icon, Icons};
+
+    #[test]
+    fn platform_marks_have_vencords_sizes() {
+        assert_eq!(Icon::PlatformDesktop.platform_side(false), Some(20));
+        assert_eq!(Icon::PlatformWeb.platform_side(true), Some(17));
+        assert_eq!(Icon::PlatformConsole.platform_side(false), Some(20));
+        assert_eq!(Icon::PlatformVr.platform_side(true), Some(17));
+        assert_eq!(Icon::PlatformMobile.platform_side(false), Some(17));
+        assert_eq!(Icon::PlatformMobile.platform_side(true), Some(14));
+        assert_eq!(Icon::Gamepad.platform_side(false), None);
+    }
 
     fn pixels(handle: &Handle) -> (u32, u32) {
         match handle {

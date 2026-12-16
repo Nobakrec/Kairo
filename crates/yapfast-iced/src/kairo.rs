@@ -23,8 +23,6 @@ pub struct Kairo {
     pub show_usernames: bool,
     /// The time on the message a reply quotes.
     pub reply_timestamps: bool,
-    /// People's voice and stream sliders go to 400.
-    pub volume_boost: bool,
     /// Read All under the DM home on the server rail.
     pub read_all_button: bool,
     /// Each profile connection with its service's icon.
@@ -113,7 +111,6 @@ impl Default for Kairo {
             member_count: true,
             show_usernames: true,
             reply_timestamps: true,
-            volume_boost: true,
             read_all_button: true,
             connection_icons: true,
             readable_names: true,
@@ -141,7 +138,6 @@ pub enum Switch {
     MemberCount,
     ShowUsernames,
     ReplyTimestamps,
-    VolumeBoost,
     ReadAllButton,
     ConnectionIcons,
     ReadableNames,
@@ -175,7 +171,6 @@ impl Kairo {
             Switch::MemberCount => self.member_count,
             Switch::ShowUsernames => self.show_usernames,
             Switch::ReplyTimestamps => self.reply_timestamps,
-            Switch::VolumeBoost => self.volume_boost,
             Switch::ReadAllButton => self.read_all_button,
             Switch::ConnectionIcons => self.connection_icons,
             Switch::ReadableNames => self.readable_names,
@@ -199,7 +194,6 @@ impl Kairo {
             Switch::MemberCount => &mut self.member_count,
             Switch::ShowUsernames => &mut self.show_usernames,
             Switch::ReplyTimestamps => &mut self.reply_timestamps,
-            Switch::VolumeBoost => &mut self.volume_boost,
             Switch::ReadAllButton => &mut self.read_all_button,
             Switch::ConnectionIcons => &mut self.connection_icons,
             Switch::ReadableNames => &mut self.readable_names,
@@ -212,15 +206,6 @@ impl Kairo {
         };
         *field = on;
         self.apply();
-    }
-
-    /// How far a person's voice and stream sliders go.
-    pub fn person_slider(&self) -> u32 {
-        if self.volume_boost {
-            u32::from(yapfast_core::volume::MAX_PERCENT)
-        } else {
-            200
-        }
     }
 }
 
@@ -261,8 +246,5 @@ mod tests {
         assert!(!kept.member_count);
         assert!(kept.message_logger, "on unless turned off");
         assert!(!kept.emoji_links_always, "off unless turned on");
-        let mut kairo = Kairo::default();
-        kairo.set(Switch::VolumeBoost, false);
-        assert_eq!(kairo.person_slider(), 200);
     }
 }

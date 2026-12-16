@@ -254,6 +254,9 @@ catalog! {
         "Shows your own stream's preview at its resolution and frame rate.",
         "Uses more resources and applies to the next stream.",
         "go live screen share";
+    HideShareCursor in Video: "Hide cursor when sharing",
+        "Keeps your mouse pointer out of shared screens and windows. Applies to your next stream.",
+        "", "go live screen share screenshare";
     RawMicrophone in VoiceAdvanced: "Raw microphone",
         "Sends your microphone as it comes, for a mic you already process yourself.",
         if cfg!(windows) {
@@ -393,6 +396,8 @@ catalog! {
         "So you can see them from anywhere in the app.", "voice users";
     BoostGoal in Sidebar: "Show boost goal",
         "The server's boost progress bar over its channels.", "", "boosts progress";
+    PlainFolderIcons in Sidebar: "Use plain folder icons",
+        "Replace server previews in closed folders with a single coloured icon.", "", "server list rail";
     ActivityCards in Sidebar: "Show activity cards",
         "What people in the server are playing, above its member list.",
         "Off, only the Activity heading stays, and its eye shows them again.", "";
@@ -560,9 +565,6 @@ catalog! {
     MemberCount in KairoPeople: "Member count",
         "How many members are online, and how many a server has, over its member list.", "",
         "online";
-    VolumeBoost in KairoVoice: "Volume booster",
-        "People's voice and stream volume sliders go to 400% instead of 200%.", "",
-        "louder volume boost";
 }
 
 impl Key {
@@ -893,6 +895,7 @@ pub fn restore(key: Key, layout: &Layout, state: &AppState) -> Vec<Event> {
         Key::RoomEcho if voice.reduce_room_echo => call(Voice::Dereverb(false)),
         Key::GpuEncoding => back_on(voice.gpu_encoding, Pref::GpuEncoding),
         Key::LivePreview => back_off(voice.enhanced_live_preview, Pref::EnhancedLivePreview),
+        Key::HideShareCursor => back_off(voice.hide_share_cursor, Pref::HideShareCursor),
         Key::RawMicrophone if modules.raw => call(Voice::RawMicrophone(false)),
         Key::StereoMicrophone if modules.stereo => call(Voice::StereoMicrophone(false)),
         Key::Bitrate if modules.bitrate_kbps != DEFAULT_KBPS => {
@@ -950,6 +953,7 @@ pub fn restore(key: Key, layout: &Layout, state: &AppState) -> Vec<Event> {
         Key::SubmenusSlide => back_on(layout.submenus_slide, Pref::SubmenusSlide),
         Key::DockPeople if layout.dock_people => call(Voice::DockPeople(false)),
         Key::BoostGoal => back_on(prefs.boost_goal, Pref::BoostGoal),
+        Key::PlainFolderIcons => back_off(prefs.plain_folder_icons, Pref::PlainFolderIcons),
         Key::ActivityCards if state.activity_cards_hidden => {
             look(Look::Profile(Cosmetic::MemberActivity, true))
         }
@@ -1017,7 +1021,6 @@ pub fn restore(key: Key, layout: &Layout, state: &AppState) -> Vec<Event> {
         Key::ReadableNames => kairo_back(Switch::ReadableNames),
         Key::ConnectionIcons => kairo_back(Switch::ConnectionIcons),
         Key::MemberCount => kairo_back(Switch::MemberCount),
-        Key::VolumeBoost => kairo_back(Switch::VolumeBoost),
         // The Kairo badge is a mark on this account's About Me on Discord,
         // which a card's Reset doesn't change: only its own switch does.
         _ => Vec::new(),

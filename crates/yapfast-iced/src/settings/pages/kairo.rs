@@ -83,21 +83,10 @@ impl<'a> Page<'a> {
             .push(self.kairo_switch(Key::ConnectionIcons, Switch::ConnectionIcons))
             .push(badge.view(look))
             .push(self.kairo_switch(Key::MemberCount, Switch::MemberCount));
-        let voice = self
-            .card(Card::KairoVoice)
-            .push(self.kairo_switch(Key::VolumeBoost, Switch::VolumeBoost));
         form::sections(
-            [
-                messages,
-                server_list,
-                performance,
-                links,
-                layout,
-                people,
-                voice,
-            ]
-            .into_iter()
-            .filter_map(|card| card.view(look)),
+            [messages, server_list, performance, links, layout, people]
+                .into_iter()
+                .filter_map(|card| card.view(look)),
         )
     }
 
