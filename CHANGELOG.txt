@@ -58,6 +58,11 @@ NEW
 
 CHANGED
 
+  Compact menus
+    Right-click menus have shorter rows and less space between groups,
+    so long ones no longer fill the screen. Turn off Compact menus in
+    Settings > Kairo > Layout for the old spacing.
+
   Volume booster removed
     Yapfast's own volume sliders now reach 400%, so Kairo's booster isn't
     needed.

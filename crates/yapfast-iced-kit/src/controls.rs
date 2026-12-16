@@ -754,14 +754,49 @@ pub fn separator<'a, M: Clone + 'a>(theme: &Theme) -> Element<'a, M> {
 
 /// The line between a context menu's groups of rows as Discord draws it:
 /// 17 px, its line 8 px down.
+/// Kairo's Compact menus: right-click menus with shorter rows and gaps.
+static COMPACT_MENUS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Turns Kairo's Compact menus on or off.
+pub fn set_compact_menus(on: bool) {
+    COMPACT_MENUS.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn compact_menus() -> bool {
+    COMPACT_MENUS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// How tall a context menu's row stands, as [`App::context_item`] draws
+/// it: one with a second line, one with an icon or a tick, or a plain one
+/// with its room under it.
+pub fn context_row_height(subtitle: bool, iconic: bool) -> f32 {
+    match (compact_menus(), subtitle, iconic) {
+        (true, true, _) => 42.0,
+        (true, false, _) => 28.0,
+        (false, true, _) => 51.0,
+        (false, false, true) => 36.0,
+        (false, false, false) => 34.0,
+    }
+}
+
+/// How much room a menu's separator takes, line and gaps.
+pub fn menu_separator_height() -> f32 {
+    2.0 * separator_gap() + 1.0
+}
+
+fn separator_gap() -> f32 {
+    if compact_menus() { 4.0 } else { 8.0 }
+}
+
 pub fn menu_separator<'a, M: Clone + 'a>(theme: &Theme) -> Element<'a, M> {
     let line = if theme.bonfire {
         crate::style::hex(0x35353a)
     } else {
         theme.line
     };
+    let gap = separator_gap();
     container(bar(line, Length::Fill, 1))
-        .padding(iced::Padding::ZERO.top(8).bottom(8))
+        .padding(iced::Padding::ZERO.top(gap).bottom(gap))
         .into()
 }
 
@@ -875,7 +910,9 @@ impl crate::look::Look<'_> {
         press: M,
     ) -> Element<'a, M> {
         let iconic = item.icon.is_some() || matches!(item.check, Check::Current | Check::Box(_));
-        let height = if item.subtitle.is_some() {
+        let height = if compact_menus() {
+            context_row_height(item.subtitle.is_some(), iconic)
+        } else if item.subtitle.is_some() {
             51.0
         } else if iconic {
             36.0
@@ -888,7 +925,7 @@ impl crate::look::Look<'_> {
             ITEM
         };
         let row = self.menu_row(item, None, keys, light, press, height);
-        if iconic {
+        if iconic || compact_menus() {
             row
         } else {
             container(row).padding(iced::Padding::ZERO.bottom(2)).into()

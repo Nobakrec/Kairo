@@ -585,6 +585,9 @@ catalog! {
     NotesByNames in KairoPeople: "Notes next to names",
         "Your Discord notes on people show beside their names in chats and member lists.", "Only you see your notes. They're read once when Kairo connects and stay current as you change them.",
         "notes note names remember";
+    CompactMenus in KairoLayout: "Compact menus",
+        "Right-click menus with shorter rows and less space between them.", "Turn it off for Discord's roomier spacing.",
+        "menu right click context spacing small";
     MemberCount in KairoPeople: "Member count",
         "How many members are online, and how many a server has, over its member list.", "",
         "online";
@@ -1044,6 +1047,7 @@ pub fn restore(key: Key, layout: &Layout, state: &AppState) -> Vec<Event> {
         Key::ReadableNames => kairo_back(Switch::ReadableNames),
         Key::ConnectionIcons => kairo_back(Switch::ConnectionIcons),
         Key::MemberCount => kairo_back(Switch::MemberCount),
+        Key::CompactMenus => kairo_back(Switch::CompactMenus),
         Key::NotesByNames => kairo_back(Switch::NotesByNames),
         Key::RelationshipAlerts => kairo_back(Switch::RelationshipAlerts),
         Key::Timestamps => kairo_back(Switch::Timestamps),

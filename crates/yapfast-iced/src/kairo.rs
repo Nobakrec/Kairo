@@ -55,6 +55,8 @@ pub struct Kairo {
     pub relationship_alerts: bool,
     /// Shows this account's notes on people next to their names.
     pub notes_by_names: bool,
+    /// Right-click menus with shorter rows and gaps.
+    pub compact_menus: bool,
     /// The vertical layout, for a tall window or a portrait monitor.
     pub portrait: Portrait,
     /// The vertical layout is on now (always, or Auto with the window
@@ -132,6 +134,7 @@ impl Default for Kairo {
             timestamps: true,
             relationship_alerts: true,
             notes_by_names: true,
+            compact_menus: true,
             portrait: Portrait::Auto,
             portrait_now: false,
             portrait_members: false,
@@ -181,6 +184,7 @@ pub enum Switch {
     Timestamps,
     RelationshipAlerts,
     NotesByNames,
+    CompactMenus,
 }
 
 impl Kairo {
@@ -192,6 +196,7 @@ impl Kairo {
         yapfast_core::emoji::set_links_always(self.emoji_links_always);
         yapfast_core::discord::set_memory_saver(self.memory_saver);
         yapfast_core::links::set_app_links(self.app_links);
+        yapfast_iced_kit::controls::set_compact_menus(self.compact_menus);
         yapfast_core::yapfast_discord::kairo_friends::set(self.relationship_alerts);
         yapfast_core::kairo_text::set_timestamps(self.timestamps);
         yapfast_core::links::set_fix_embeds(self.fix_embeds);
@@ -217,6 +222,7 @@ impl Kairo {
             Switch::AutoUpdate => self.auto_update,
             Switch::MemorySaver => self.memory_saver,
             Switch::AppLinks => self.app_links,
+            Switch::CompactMenus => self.compact_menus,
             Switch::NotesByNames => self.notes_by_names,
             Switch::RelationshipAlerts => self.relationship_alerts,
             Switch::Timestamps => self.timestamps,
@@ -244,6 +250,7 @@ impl Kairo {
             Switch::AutoUpdate => &mut self.auto_update,
             Switch::MemorySaver => &mut self.memory_saver,
             Switch::AppLinks => &mut self.app_links,
+            Switch::CompactMenus => &mut self.compact_menus,
             Switch::NotesByNames => &mut self.notes_by_names,
             Switch::RelationshipAlerts => &mut self.relationship_alerts,
             Switch::Timestamps => &mut self.timestamps,

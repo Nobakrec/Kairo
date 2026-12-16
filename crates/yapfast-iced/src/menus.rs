@@ -2303,7 +2303,7 @@ impl<'a> View<'a> {
             .enumerate()
             .map(|(index, entry)| {
                 let line = if entry.separated && index > 0 {
-                    SEPARATOR
+                    crate::controls::menu_separator_height()
                 } else {
                     0.0
                 };
@@ -2311,7 +2311,7 @@ impl<'a> View<'a> {
             })
             .sum::<f32>()
             + if entries.get(*at).is_some_and(|entry| entry.separated) && *at > 0 {
-                SEPARATOR
+                crate::controls::menu_separator_height()
             } else {
                 0.0
             };
@@ -2374,7 +2374,7 @@ impl<'a> View<'a> {
         for (index, entry) in entries.iter().enumerate() {
             if entry.separated && index > 0 {
                 rows = rows.push(crate::controls::menu_separator(theme));
-                full += SEPARATOR;
+                full += crate::controls::menu_separator_height();
             }
             full += row_height(entry);
             let light = Light::Lit(live && menu.sub_lit == Some(index) && !entry.disabled);
@@ -2632,23 +2632,12 @@ pub fn toggle_pin(app: &mut App, index: usize) {
     app.dirty = true;
 }
 
-/// A separator's height between rows, as `controls::menu_separator`
-/// draws it: a line with 8 px either side.
-const SEPARATOR: f32 = 17.0;
-
 /// How tall a menu row stands, as `Look::context_item` draws it.
 fn row_height(row: &MenuRow) -> f32 {
     use crate::controls::Check;
-    if row.subtitle.is_some() {
-        51.0
-    } else if row.icon.is_some()
-        || (row.submenu.is_empty() && matches!(row.check, Check::Current | Check::Box(_)))
-    {
-        36.0
-    } else {
-        // 32 px and 2 under, or 34 with a submenu's arrow.
-        34.0
-    }
+    let iconic = row.icon.is_some()
+        || (row.submenu.is_empty() && matches!(row.check, Check::Current | Check::Box(_)));
+    crate::controls::context_row_height(row.subtitle.is_some(), iconic)
 }
 
 /// Whether a row of `rows` has a tick, so that all leave room for one.
