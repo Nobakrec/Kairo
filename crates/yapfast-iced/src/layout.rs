@@ -278,6 +278,9 @@ pub struct Layout {
     pub kairo: crate::kairo::Kairo,
     /// Kairo's writing tools' words, under `kairo_text`.
     pub kairo_text: crate::kairo::KairoText,
+    /// Kairo: the Friends page's note about blocked and ignored accounts,
+    /// once closed, stays closed.
+    pub blocked_note_closed: bool,
     /// Kairo's sticky notes, under `sticky_notes`.
     pub sticky_notes: Vec<crate::sticky::Note>,
 }

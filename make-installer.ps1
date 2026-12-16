@@ -47,8 +47,8 @@ $env:CARGO_ENCODED_RUSTFLAGS = $flags -join [char]0x1f
 # this installer puts on people's computers would never update themselves.
 $env:YAPFAST_RELEASE = '1'
 Write-Host 'Building Kairo for release. The first time takes a while.'
-cargo build --locked --release
-if ($LASTEXITCODE -ne 0) { throw 'The build failed; see the errors above.' }
+$code = Invoke-KairoBuild (Join-Path $root 'target\release') @('--locked', '--release')
+if ($code -ne 0) { throw 'The build failed; see the errors above.' }
 Remove-Item Env:\CARGO_ENCODED_RUSTFLAGS
 Remove-Item Env:\YAPFAST_RELEASE
 $exe = Join-Path $root 'target\release\yapfast.exe'

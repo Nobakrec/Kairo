@@ -3,6 +3,9 @@
 #
 #   .\kairo.ps1               build and run
 #   .\kairo.ps1 -BuildOnly    just build
+#
+# Each build deletes the old build files it no longer uses, so the target
+# folder doesn't grow with every version.
 #   .\kairo.ps1 -EmojiLinks   run with emoji always sent as links (to test FakeNitro)
 #   . .\kairo.ps1 -SetupOnly  only set up this window's tools (make-installer.ps1 uses it)
 #
@@ -53,6 +56,55 @@ if (-not $nasm) {
 $env:NASM = $nasm
 $env:Path = "$(Split-Path $nasm);$env:Path"
 
+# Builds with Cargo, then deletes what earlier builds left in the profile's
+# folder that this build no longer uses: old versions of Kairo's crates and
+# of its dependencies, which pile up to tens of GB. Cargo names each built
+# piece with a hash and tells which pieces the build used, so only pieces
+# no build of this code needs go; at worst a deleted piece is built again.
+# Returns Cargo's exit code.
+function Invoke-KairoBuild([string]$ProfileDir, [string[]]$CargoArgs) {
+    $used = New-Object 'System.Collections.Generic.HashSet[string]'
+    $hash = [regex]'-([0-9a-f]{16})(?=[.\\/]|$)'
+    cargo build @CargoArgs --message-format json-render-diagnostics | ForEach-Object {
+        if (-not $_.StartsWith('{')) { Write-Host $_; return }
+        foreach ($m in $hash.Matches($_)) { [void]$used.Add($m.Groups[1].Value) }
+    }
+    $code = $LASTEXITCODE
+    if ($code -ne 0 -or $used.Count -lt 50 -or -not (Test-Path $ProfileDir)) { return $code }
+    $freed = 0L
+    foreach ($folder in 'deps', 'build', '.fingerprint') {
+        $path = Join-Path $ProfileDir $folder
+        if (-not (Test-Path $path)) { continue }
+        Get-ChildItem -LiteralPath $path -Force | ForEach-Object {
+            $m = $hash.Match($_.Name)
+            if ($m.Success -and -not $used.Contains($m.Groups[1].Value)) {
+                if ($_.PSIsContainer) {
+                    $freed += (Get-ChildItem -LiteralPath $_.FullName -Recurse -File -Force -ErrorAction SilentlyContinue |
+                        Measure-Object Length -Sum).Sum
+                } else {
+                    $freed += $_.Length
+                }
+                Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+    # Incremental builds' caches a month unused.
+    $incremental = Join-Path $ProfileDir 'incremental'
+    if (Test-Path $incremental) {
+        Get-ChildItem -LiteralPath $incremental -Directory |
+            Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-30) } |
+            ForEach-Object {
+                $freed += (Get-ChildItem -LiteralPath $_.FullName -Recurse -File -Force -ErrorAction SilentlyContinue |
+                    Measure-Object Length -Sum).Sum
+                Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
+            }
+    }
+    if ($freed -gt 0) {
+        Write-Host ("Deleted {0:N1} GB of old build files." -f ($freed / 1GB))
+    }
+    return $code
+}
+
 if ($SetupOnly) { return }
 
 if ($EmojiLinks) { $env:YAPFAST_EMOJI_LINKS = 'always' }
@@ -63,9 +115,7 @@ $fast = Join-Path $PSScriptRoot 'target\fast'
 New-Item -ItemType Directory -Force -Path $fast | Out-Null
 Copy-Item $changelog (Join-Path $fast 'CHANGELOG.txt')
 
-if ($BuildOnly) {
-    cargo build --locked --profile fast
-} else {
-    cargo run --locked --profile fast
-}
+$code = Invoke-KairoBuild $fast @('--locked', '--profile', 'fast')
+if ($code -ne 0 -or $BuildOnly) { exit $code }
+cargo run --locked --profile fast
 exit $LASTEXITCODE

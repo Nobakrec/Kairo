@@ -169,7 +169,12 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
             app.friends.add_sent = false;
             return Task::batch([app.sync(), operation::focus(ADD_FIELD)]);
         }
-        Event::DismissNote => app.friends.note_closed = true,
+        Event::DismissNote => {
+            app.friends.note_closed = true;
+            // Kairo: closed for good, not until the next start.
+            app.layout.blocked_note_closed = true;
+            crate::layout::store(app.client.root(), "blocked_note_closed", true);
+        }
         Event::Settings => {
             return app.update(crate::app::settings(crate::settings::Event::Open(
                 crate::settings::Section::Discord,
@@ -490,7 +495,7 @@ fn friends_list<'a>(ctx: crate::ctx::Ctx<'a>) -> Element<'a, Message> {
     });
     // Discord's note shows once some account is blocked or ignored.
     let anyone = !ctx.state.discord_blocked.is_empty() || !ctx.state.discord_ignored.is_empty();
-    if anyone && !ctx.friends.note_closed {
+    if anyone && !ctx.friends.note_closed && !ctx.layout.blocked_note_closed {
         page = page.push(blocked_note(ctx)).push(Space::new().height(4));
     }
     page = page
