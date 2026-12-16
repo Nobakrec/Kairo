@@ -45,6 +45,9 @@ pub enum Message {
     Accounts(crate::accounts::Event),
     /// Kairo's sticky notes.
     Sticky(crate::sticky::Event),
+    /// Kairo's Translate: a message's translation and the language it was
+    /// in, or why it didn't come.
+    Translated(String, Result<(String, String), String>),
     /// A command from the test display's control file.
     Control(String),
     /// The timeline: its scrolling, its rows and what's done on them

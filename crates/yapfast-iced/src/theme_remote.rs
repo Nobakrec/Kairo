@@ -48,7 +48,7 @@ static PREVIEWS_AT_ONCE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_
 /// cookies, HTTPS only, redirects only between GitHub's hosts, a short
 /// connection timeout, a stalled-read timeout and a limit on the whole
 /// request.
-fn client() -> Result<reqwest::Client, String> {
+pub(crate) fn client() -> Result<reqwest::Client, String> {
     static CLIENT: std::sync::OnceLock<Result<reqwest::Client, String>> =
         std::sync::OnceLock::new();
     CLIENT

@@ -243,6 +243,8 @@ pub struct Context {
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum MenuAct {
+    /// Kairo: show or hide a message's translation.
+    Translate,
     /// Takes a kept deleted row off the timeline.
     #[cfg(feature = "plugins")]
     HideDeleted,
@@ -742,6 +744,14 @@ pub fn open_menu(app: &mut App, index: usize, at: Point) -> Task<Message> {
     // Kairo offers it.
     if !message.raw.is_empty() {
         rows.push(row(MenuAct::CopyTextLink, "Copy Raw Text", Icon::Copy).key(message.raw.clone()));
+    }
+    // Kairo's Translate, for a message with words.
+    if !message.raw.trim().is_empty() {
+        rows.push(if crate::translate::showing(&message.item) {
+            row(MenuAct::Translate, "Hide Translation", Icon::Translate)
+        } else {
+            row(MenuAct::Translate, "Translate", Icon::Translate)
+        });
     }
     if crate::timeline::selection::copied_selection(app).is_some() {
         rows.push(row(
@@ -1517,6 +1527,15 @@ pub fn act(
         MenuAct::Pin => {
             app.client.dispatch(Action::PinMessage(item));
             Task::batch([app.sync(), focus])
+        }
+        MenuAct::Translate => {
+            let raw = app
+                .client
+                .state()
+                .message(&item)
+                .map(|message| message.raw.clone())
+                .unwrap_or_default();
+            Task::batch([crate::translate::toggle(app, item, raw), focus])
         }
         MenuAct::MarkUnread => {
             app.client.dispatch(Action::MarkUnread(item));

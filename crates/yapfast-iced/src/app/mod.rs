@@ -799,6 +799,10 @@ impl App {
             }
             Message::Accounts(event) => crate::accounts::update(self, event),
             Message::Sticky(event) => crate::sticky::update(self, event),
+            Message::Translated(item, result) => {
+                crate::translate::arrived(item, result);
+                Task::none()
+            }
             Message::Control(command) => crate::control_file::control(self, &command),
             Message::Timeline(event) => crate::timeline::update(self, event),
             Message::DismissNotice => crate::banners::dismiss_notice(self),

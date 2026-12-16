@@ -337,3 +337,13 @@ it: an invite opens its Join dialog, an app's authorization, a gift and
 an event their dialogs (see [dialogs](dialogs.md)), a server, channel or
 message goes
 there, and a person's opens their card.
+
+## Kairo's Translate
+
+A message with words has Translate in its menu (`translate.rs`), which
+shows it in this computer's language (`sys_locale`) under its text,
+"Translated from es" over it; the row then reads Hide Translation. The
+message's raw text, 4000 characters at most, goes to Google Translate's
+free web endpoint (`translate.googleapis.com/translate_a/single`,
+`client=gtx`), as Vencord's Translate sends it, only when asked; the
+translations shown are held for this run only.

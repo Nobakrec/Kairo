@@ -363,6 +363,33 @@ pub fn message_content<'a>(
                 .color(theme.muted),
         );
     }
+    // Kairo's Translate: the message in this computer's language, under it.
+    if let Some(shown) = crate::translate::shown(&message.item) {
+        let small = theme.type_size("small", 12.0);
+        let (note, words) = match shown {
+            crate::translate::Shown::Waiting => ("Translating...".to_owned(), None),
+            crate::translate::Shown::Done { text, from } => {
+                (format!("Translated from {from}"), Some(text))
+            }
+            crate::translate::Shown::Failed(error) => (error, None),
+        };
+        let mut block = iced::widget::column![
+            text(note)
+                .size(small)
+                .font(theme.font("small", REGULAR))
+                .color(theme.muted)
+        ]
+        .spacing(2);
+        if let Some(words) = words {
+            block = block.push(
+                text(words)
+                    .size(text_size(ctx))
+                    .font(theme.font("body", REGULAR))
+                    .color(theme.secondary),
+            );
+        }
+        content = content.push(block);
+    }
     // A deleted message of pictures or files alone, which has no text to
     // turn red, says so.
     if message.logged

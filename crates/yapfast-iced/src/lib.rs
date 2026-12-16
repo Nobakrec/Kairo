@@ -157,6 +157,7 @@ mod suggest;
 mod switcher;
 mod sync;
 mod tag_card;
+mod translate;
 use yapfast_iced_kit::theme;
 mod theme_art;
 mod theme_chrome;
