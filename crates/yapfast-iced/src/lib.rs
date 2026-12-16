@@ -102,6 +102,7 @@ mod pane_fold;
 mod peek;
 mod people;
 mod person_menu;
+mod person_sounds;
 mod picker;
 mod pictures;
 #[cfg(feature = "plugins")]

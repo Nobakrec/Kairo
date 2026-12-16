@@ -245,6 +245,11 @@ pub struct Context {
 pub enum MenuAct {
     /// Kairo: show or hide a message's translation.
     Translate,
+    /// Kairo: pick a person's own join or leave sound, or take theirs away;
+    /// the row's key is their id.
+    JoinSound,
+    LeaveSound,
+    ClearSounds,
     /// Takes a kept deleted row off the timeline.
     #[cfg(feature = "plugins")]
     HideDeleted,
@@ -1212,6 +1217,14 @@ fn carry_out(app: &mut App, row: &MenuRow, ticked: Option<bool>, stays: bool) ->
             ])
         }
         MenuAct::CopyTextLink => Task::batch([focus, iced::clipboard::write(row.key.clone())]),
+        MenuAct::JoinSound | MenuAct::LeaveSound => Task::batch([
+            focus,
+            crate::person_sounds::pick(row.key.clone(), row.act == MenuAct::JoinSound),
+        ]),
+        MenuAct::ClearSounds => {
+            crate::person_sounds::clear(app, &row.key);
+            focus
+        }
         MenuAct::Streamer => {
             Task::batch([focus, Task::done(crate::privacy_notice::choose(&row.key))])
         }
@@ -1527,6 +1540,14 @@ pub fn act(
         MenuAct::Pin => {
             app.client.dispatch(Action::PinMessage(item));
             Task::batch([app.sync(), focus])
+        }
+        MenuAct::JoinSound | MenuAct::LeaveSound => Task::batch([
+            focus,
+            crate::person_sounds::pick(item, act == MenuAct::JoinSound),
+        ]),
+        MenuAct::ClearSounds => {
+            crate::person_sounds::clear(app, &item);
+            focus
         }
         MenuAct::Translate => {
             let raw = app

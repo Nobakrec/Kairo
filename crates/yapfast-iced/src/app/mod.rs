@@ -799,6 +799,12 @@ impl App {
             }
             Message::Accounts(event) => crate::accounts::update(self, event),
             Message::Sticky(event) => crate::sticky::update(self, event),
+            Message::PersonSound(user, join, result) => {
+                if let Some(result) = result {
+                    crate::person_sounds::chosen(self, &user, join, result);
+                }
+                Task::none()
+            }
             Message::Translated(item, result) => {
                 crate::translate::arrived(item, result);
                 Task::none()

@@ -53,6 +53,12 @@ member list, the DMs, and the lists still to come build on it.
   timeout and its length, a nickname, a note) opens the person dialog,
   with its options, field and "Don't ask again", and sends the
   answer to the core.
+  Kairo adds Inspect Profile and, for anyone but this account, Their
+  sounds: Join sound... and Leave sound... pick a file of their own
+  (`person_sounds.rs`, decoded as Settings → Sounds decodes and kept under
+  `custom-sounds/people/`), played in place of the usual join or leave
+  sound when they alone came into or left the call; Use the usual sounds
+  takes them away.
 - Profiles (`profile/`): `look.rs` works out what a profile shows once
   each time the core's view of it changes (its theme's inks, the status's
   bubble, activities, the bio laid out, the mutual line, the tabs). The

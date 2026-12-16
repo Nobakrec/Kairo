@@ -651,8 +651,17 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
 /// rings while one does, a pop-out whose tile went closes, and the frames
 /// follow what shows.
 pub fn call_sync(app: &mut App) -> Task<Message> {
+    // Kairo: a friend's own join or leave sound in place of the usual one.
+    let changes = crate::person_sounds::changes(app);
     for (sound, share) in app.client.take_sounds() {
-        play_at(app, sound, share);
+        match crate::person_sounds::instead(app, &changes, sound) {
+            Some(samples) if heard_now(app, sound) => {
+                let voice = &app.client.state().voice;
+                let gain = app.layout.voice.sound_gain(sound) * share.clamp(0.0, 1.0);
+                yapfast_core::sounds::play_decoded(samples, gain, voice.speaker.as_deref());
+            }
+            _ => play_at(app, sound, share),
+        }
     }
     let voice = &app.client.state().voice;
     let watching: Vec<String> = voice
@@ -767,19 +776,26 @@ pub(crate) fn play(app: &App, sound: Sound) {
 
 /// [`play`] at `share` of its loudness, as a plugin gating a notification
 /// may ask (`notification_pre_show` `volume`).
-pub(crate) fn play_at(app: &App, sound: Sound, share: f32) {
+/// Whether `sound` plays now: not while deafened, not a message's with
+/// Kairo's Notification sound off, and none in streamer mode's silence.
+fn heard_now(app: &App, sound: Sound) -> bool {
     let voice = &app.client.state().voice;
     if voice.active() && voice.deafened && !matches!(sound, Sound::Deafen | Sound::Undeafen) {
-        return;
+        return false;
     }
     // Kairo's Notifications → Notification sound.
     if matches!(sound, Sound::Message | Sound::Mention) && !app.layout.kairo.notification_sound {
-        return;
+        return false;
     }
     // Streamer mode's Disable Sounds, as Discord's: none of Yapfast's cues.
-    if crate::privacy::sounds_silenced(app) {
+    !crate::privacy::sounds_silenced(app)
+}
+
+pub(crate) fn play_at(app: &App, sound: Sound, share: f32) {
+    if !heard_now(app, sound) {
         return;
     }
+    let voice = &app.client.state().voice;
     // A plugin with `sounds.replace` plays its own for the events it names,
     // or another of Yapfast's, as loud and on the speakers Yapfast's own
     // would be, at the share of that its replacement asks; else the sound

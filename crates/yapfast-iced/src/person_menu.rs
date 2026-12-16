@@ -116,6 +116,13 @@ pub fn open_person_menu(
     // Kairo's Inspect Profile, then the rows plugins add.
     let mut rows = rows;
     rows.extend(inspect_row(state, user));
+    let own = state.account.as_deref().is_some_and(|account| {
+        yapfast_core::discord::sender_user(account).unwrap_or(account)
+            == yapfast_core::discord::sender_user(user).unwrap_or(user)
+    });
+    if !own {
+        rows.extend(sound_row(app.client.root(), user));
+    }
     // The rows plugins add to a person's menu, after its own.
     #[cfg(feature = "plugins")]
     if !rows.is_empty()
@@ -187,6 +194,26 @@ pub fn open_person_menu(
 /// their user ID, username and when the account was made, each copied by
 /// a click, their avatar at full size and their Discord page, opened in
 /// the browser. None for someone who isn't on Discord.
+/// Kairo's Sounds submenu: the person's own join and leave sounds.
+fn sound_row(root: &std::path::Path, user: &str) -> Option<MenuRow> {
+    let id = yapfast_core::discord::sender_user(user).unwrap_or(user);
+    if id.is_empty() || !id.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let mut rows = vec![
+        MenuRow::plain(MenuAct::JoinSound, "Join sound...").key(id.to_owned()),
+        MenuRow::plain(MenuAct::LeaveSound, "Leave sound...").key(id.to_owned()),
+    ];
+    if crate::person_sounds::has(root, id) {
+        rows.push(MenuRow::plain(MenuAct::ClearSounds, "Use the usual sounds").key(id.to_owned()));
+    }
+    Some(MenuRow {
+        icon: Some(Icon::Volume),
+        submenu: rows,
+        ..MenuRow::plain(MenuAct::JoinSound, "Their sounds").key(id.to_owned())
+    })
+}
+
 fn inspect_row(state: &AppState, user: &str) -> Option<MenuRow> {
     let id = yapfast_core::discord::sender_user(user).unwrap_or(user);
     if id.is_empty() || !id.bytes().all(|byte| byte.is_ascii_digit()) {
