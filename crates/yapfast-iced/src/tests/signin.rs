@@ -50,7 +50,7 @@ fn says_a_pasted_token_can_sign_its_app_out_and_that_unlinking_left_it() {
     let mut app = start(&folder, false);
     let note = "Pasting a token from another app can make Discord sign that app out. \
                 The QR code is the safe way to link.";
-    let kept = "Yapfast forgot your login on this computer. If you pasted a token, \
+    let kept = "Kairo forgot your login on this computer. If you pasted a token, \
                 the app or browser you copied it from is still signed in.";
     assert!(shows(&app, note));
     assert!(!shows(&app, kept));
