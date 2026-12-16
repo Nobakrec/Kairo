@@ -59,6 +59,12 @@ member list, the DMs, and the lists still to come build on it.
   `custom-sounds/people/`), played in place of the usual join or leave
   sound when they alone came into or left the call; Use the usual sounds
   takes them away.
+- Kairo's notes next to names (Settings → Kairo, on by default): the
+  discord crate reads every note this account has once as the session
+  starts (`kairo_notes.rs`, `GET /users/@me/notes`) and keeps each
+  `USER_NOTE_UPDATE`; a message's name line shows the note's first line
+  (40 letters at most) in the muted ink, and the member list a note mark
+  with the whole note on hover.
 - Profiles (`profile/`): `look.rs` works out what a profile shows once
   each time the core's view of it changes (its theme's inks, the status's
   bubble, activities, the bio laid out, the mutual line, the tabs). The

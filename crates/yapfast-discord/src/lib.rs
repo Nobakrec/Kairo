@@ -30,6 +30,7 @@ pub mod guild;
 pub mod interactions;
 pub mod invite;
 pub mod kairo_friends;
+pub mod kairo_notes;
 pub mod kairo_words;
 pub mod limits;
 pub mod link;

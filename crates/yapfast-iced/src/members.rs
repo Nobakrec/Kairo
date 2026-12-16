@@ -3073,6 +3073,19 @@ impl<'a> View<'a> {
             .kairo
             .platform_indicators
             .then(|| platform_marks(&look.id));
+        // Kairo's notes next to names: a note's mark, the note on hover.
+        if self.cx.layout.kairo.notes_by_names
+            && let Some(note) = crate::message::note_on(&look.id)
+        {
+            after = after.push(
+                tooltip(
+                    self.cx.look.glyph(Icon::StickyNote, 14, theme.muted),
+                    controls::tip(theme, note.to_string()),
+                    tooltip::Position::Top,
+                )
+                .gap(6),
+            );
+        }
         for (icon, status) in platforms.into_iter().flatten() {
             let ink = platform_ink(theme, status);
             after = after.push(self.cx.look.glyph(icon, 14, ink).opacity(opacity));

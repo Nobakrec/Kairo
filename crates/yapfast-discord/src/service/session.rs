@@ -86,6 +86,16 @@ pub(super) async fn run(
         let api = shared.api.clone();
         tokio::spawn(async move { api.learn_build_number().await });
     }
+    // Kairo: every note at once, for the names that show them.
+    {
+        let api = shared.api.clone();
+        tokio::spawn(async move {
+            match api.all_notes().await {
+                Ok(all) => crate::kairo_notes::fill(&all),
+                Err(error) => tracing::debug!(%error, "could not read this account's notes"),
+            }
+        });
+    }
     loop {
         snapshots.send_modify(|snapshot| Arc::make_mut(snapshot).status = Status::Connecting);
         let connect = async {

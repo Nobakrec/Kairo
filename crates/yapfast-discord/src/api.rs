@@ -1795,6 +1795,13 @@ impl Api {
             .await
     }
 
+    /// Every note this account has, by user id (Kairo's notes next to
+    /// names).
+    pub async fn all_notes(&self) -> Result<serde_json::Value> {
+        self.json(self.request(Method::GET, "/users/@me/notes"))
+            .await
+    }
+
     /// This account's note on `user`; empty when it has none.
     pub async fn note(&self, user: &str) -> Result<String> {
         let path = format!("/users/@me/notes/{user}");

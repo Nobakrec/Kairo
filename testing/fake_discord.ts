@@ -7739,6 +7739,11 @@ async function api(req: Request, path: string, origin: string): Promise<Response
     return empty();
   }
 
+  // Every note of Alice's at once, by user id (Kairo's notes next to names).
+  if (method === "GET" && path === "/users/@me/notes") {
+    return json(Object.fromEntries(notes));
+  }
+
   // Alice's notes on people: Discord answers 404 for someone she has none on.
   if ((m = path.match(/^\/users\/@me\/notes\/(\d+)$/))) {
     const id = m[1]!;

@@ -582,6 +582,9 @@ catalog! {
     RelationshipAlerts in KairoPeople: "Relationship alerts",
         "Get notified when a friend is no longer your friend, and you didn't remove them.", "Discord tells the same thing whoever ends a friendship, so Kairo leaves out the ones you ended from Kairo in the last two minutes.",
         "unfriend removed friend notify";
+    NotesByNames in KairoPeople: "Notes next to names",
+        "Your Discord notes on people show beside their names in chats and member lists.", "Only you see your notes. They're read once when Kairo connects and stay current as you change them.",
+        "notes note names remember";
     MemberCount in KairoPeople: "Member count",
         "How many members are online, and how many a server has, over its member list.", "",
         "online";
@@ -1041,6 +1044,7 @@ pub fn restore(key: Key, layout: &Layout, state: &AppState) -> Vec<Event> {
         Key::ReadableNames => kairo_back(Switch::ReadableNames),
         Key::ConnectionIcons => kairo_back(Switch::ConnectionIcons),
         Key::MemberCount => kairo_back(Switch::MemberCount),
+        Key::NotesByNames => kairo_back(Switch::NotesByNames),
         Key::RelationshipAlerts => kairo_back(Switch::RelationshipAlerts),
         Key::Timestamps => kairo_back(Switch::Timestamps),
         Key::FixEmbeds => kairo_back(Switch::FixEmbeds),

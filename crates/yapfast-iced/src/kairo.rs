@@ -53,6 +53,8 @@ pub struct Kairo {
     pub timestamps: bool,
     /// A notification when a friend is no longer one and this account didn't end it (`yapfast_discord::kairo_friends`).
     pub relationship_alerts: bool,
+    /// Shows this account's notes on people next to their names.
+    pub notes_by_names: bool,
     /// The vertical layout, for a tall window or a portrait monitor.
     pub portrait: Portrait,
     /// The vertical layout is on now (always, or Auto with the window
@@ -129,6 +131,7 @@ impl Default for Kairo {
             fix_embeds: true,
             timestamps: true,
             relationship_alerts: true,
+            notes_by_names: true,
             portrait: Portrait::Auto,
             portrait_now: false,
             portrait_members: false,
@@ -177,6 +180,7 @@ pub enum Switch {
     FixEmbeds,
     Timestamps,
     RelationshipAlerts,
+    NotesByNames,
 }
 
 impl Kairo {
@@ -213,6 +217,7 @@ impl Kairo {
             Switch::AutoUpdate => self.auto_update,
             Switch::MemorySaver => self.memory_saver,
             Switch::AppLinks => self.app_links,
+            Switch::NotesByNames => self.notes_by_names,
             Switch::RelationshipAlerts => self.relationship_alerts,
             Switch::Timestamps => self.timestamps,
             Switch::FixEmbeds => self.fix_embeds,
@@ -239,6 +244,7 @@ impl Kairo {
             Switch::AutoUpdate => &mut self.auto_update,
             Switch::MemorySaver => &mut self.memory_saver,
             Switch::AppLinks => &mut self.app_links,
+            Switch::NotesByNames => &mut self.notes_by_names,
             Switch::RelationshipAlerts => &mut self.relationship_alerts,
             Switch::Timestamps => &mut self.timestamps,
             Switch::FixEmbeds => &mut self.fix_embeds,

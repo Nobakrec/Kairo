@@ -1142,6 +1142,7 @@ fn keep_note(notes: &Notes, user: &str, note: &str) {
         notes.clear();
     }
     notes.insert(user.to_owned(), note.to_owned());
+    crate::kairo_notes::keep(user, note);
 }
 
 impl Discord {

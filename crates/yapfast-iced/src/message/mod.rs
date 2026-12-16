@@ -1810,6 +1810,18 @@ fn author_name_line<'a>(
                 .wrapping(text::Wrapping::None),
         );
     }
+    // Kairo's notes next to names: this account's note on them, cut short.
+    if ctx.layout.kairo.notes_by_names
+        && let Some(note) = note_on(&message.sender)
+    {
+        line = line.push(
+            text(short_note(&note))
+                .size(theme.type_size("small", 13.0))
+                .font(theme.font("small", REGULAR))
+                .color(theme.muted)
+                .wrapping(text::Wrapping::None),
+        );
+    }
     if let Some(tag) = cosmetics.tag(message.tag.as_ref()) {
         let size = text_size(ctx) * 0.72;
         let chip = ctx.tag_chip(
@@ -2605,4 +2617,20 @@ pub fn content_width_of(ctx: crate::ctx::Ctx<'_>, row: usize) -> f32 {
 /// whole lane.
 fn editing_row(ctx: crate::ctx::Ctx<'_>, message: &yapfast_core::chat::ChatMessage) -> bool {
     ctx.composer.editing.as_deref() == Some(message.item.as_str())
+}
+
+/// This account's note on a Discord sender or user id, if it has one.
+pub(crate) fn note_on(sender: &str) -> Option<std::sync::Arc<str>> {
+    let user = yapfast_core::discord::sender_user(sender).unwrap_or(sender);
+    yapfast_core::yapfast_discord::kairo_notes::of(user)
+}
+
+/// A note's first line, at most 40 letters, after a dot.
+pub(crate) fn short_note(note: &str) -> String {
+    let line = note.lines().next().unwrap_or_default().trim();
+    let mut short: String = line.chars().take(40).collect();
+    if short.len() < line.len() {
+        short.push('…');
+    }
+    format!("· {short}")
 }
