@@ -350,6 +350,15 @@ impl Application {
         } else {
             std::borrow::Cow::Borrowed(text)
         };
+        // Kairo's Fix embeds.
+        let text = if crate::links::fix_embeds() {
+            match crate::links::with_fixed_embeds(&text) {
+                std::borrow::Cow::Owned(fixed) => std::borrow::Cow::Owned(fixed),
+                std::borrow::Cow::Borrowed(_) => text,
+            }
+        } else {
+            text
+        };
         if self.state.preview {
             return text.into_owned();
         }

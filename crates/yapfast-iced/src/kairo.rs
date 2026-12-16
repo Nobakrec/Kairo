@@ -47,6 +47,8 @@ pub struct Kairo {
     /// Spotify, Steam, Zoom, Teams and Epic links open in their apps
     /// when installed (`yapfast_core::links::app_link`).
     pub app_links: bool,
+    /// Links to posts on X, Bluesky, TikTok, Reddit and Instagram that this account sends go through a site that previews them (`yapfast_core::links::with_fixed_embeds`).
+    pub fix_embeds: bool,
     /// The vertical layout, for a tall window or a portrait monitor.
     pub portrait: Portrait,
     /// The vertical layout is on now (always, or Auto with the window
@@ -120,6 +122,7 @@ impl Default for Kairo {
             auto_update: true,
             memory_saver: true,
             app_links: true,
+            fix_embeds: true,
             portrait: Portrait::Auto,
             portrait_now: false,
             portrait_members: false,
@@ -147,6 +150,7 @@ pub enum Switch {
     AutoUpdate,
     MemorySaver,
     AppLinks,
+    FixEmbeds,
 }
 
 impl Kairo {
@@ -158,6 +162,7 @@ impl Kairo {
         yapfast_core::emoji::set_links_always(self.emoji_links_always);
         yapfast_core::discord::set_memory_saver(self.memory_saver);
         yapfast_core::links::set_app_links(self.app_links);
+        yapfast_core::links::set_fix_embeds(self.fix_embeds);
     }
 
     /// Whether `switch` is on.
@@ -180,6 +185,7 @@ impl Kairo {
             Switch::AutoUpdate => self.auto_update,
             Switch::MemorySaver => self.memory_saver,
             Switch::AppLinks => self.app_links,
+            Switch::FixEmbeds => self.fix_embeds,
         }
     }
 
@@ -203,6 +209,7 @@ impl Kairo {
             Switch::AutoUpdate => &mut self.auto_update,
             Switch::MemorySaver => &mut self.memory_saver,
             Switch::AppLinks => &mut self.app_links,
+            Switch::FixEmbeds => &mut self.fix_embeds,
         };
         *field = on;
         self.apply();

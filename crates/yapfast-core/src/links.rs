@@ -363,6 +363,66 @@ fn escape(text: &str, out: &mut String) {
     }
 }
 
+/// Kairo's Fix embeds (Settings > Kairo, on by default: the window turns
+/// it on as it starts).
+static FIX_EMBEDS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Turns Kairo's Fix embeds on or off.
+pub fn set_fix_embeds(on: bool) {
+    FIX_EMBEDS.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether links this account sends go through a site that previews them.
+pub fn fix_embeds() -> bool {
+    FIX_EMBEDS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Kairo: `text` with each link to a post on X, Bluesky, TikTok, Reddit or
+/// Instagram on the site that previews it in Discord with its pictures and
+/// videos: FxTwitter and FixupX, FxBluesky, fxTikTok, rxddit and
+/// ddinstagram. A link to a site's front page, with no post, stays.
+pub fn with_fixed_embeds(text: &str) -> Cow<'_, str> {
+    let mut fixed = String::new();
+    let mut copied = 0;
+    for range in addresses(text) {
+        let Some(link) = fixed_embed(&text[range.clone()]) else {
+            continue;
+        };
+        fixed.push_str(&text[copied..range.start]);
+        fixed.push_str(&link);
+        copied = range.end;
+    }
+    if copied == 0 {
+        return Cow::Borrowed(text);
+    }
+    fixed.push_str(&text[copied..]);
+    Cow::Owned(fixed)
+}
+
+/// `link` on the host that previews it, or `None` when it has none.
+fn fixed_embed(link: &str) -> Option<String> {
+    let rest = link
+        .strip_prefix("https://")
+        .or_else(|| link.strip_prefix("http://"))?;
+    let (host, path) = rest.split_once('/')?;
+    if path.is_empty() || path.starts_with('?') || path.starts_with('#') {
+        return None;
+    }
+    let bare = host.to_ascii_lowercase();
+    let bare = bare.strip_prefix("www.").unwrap_or(&bare);
+    let bare = bare.strip_prefix("mobile.").unwrap_or(bare);
+    let to = match bare {
+        "x.com" => "fixupx.com",
+        "twitter.com" => "fxtwitter.com",
+        "bsky.app" => "fxbsky.app",
+        "tiktok.com" | "vm.tiktok.com" => "tnktok.com",
+        "reddit.com" | "old.reddit.com" => "rxddit.com",
+        "instagram.com" => "ddinstagram.com",
+        _ => return None,
+    };
+    Some(format!("https://{to}/{path}"))
+}
+
 /// `text` with the tracking parameters taken out of its web addresses:
 /// those that only tell a site or an advertiser who shared a link and
 /// where it was clicked. The rest of each address stays as typed.
@@ -651,5 +711,25 @@ mod tests {
         let started = std::time::Instant::now();
         assert_eq!(plain_with_links(&text).unwrap().len(), text.len() * 2 - 6);
         assert!(started.elapsed() < std::time::Duration::from_secs(1));
+    }
+
+    #[test]
+    fn kairo_fixes_embeds_of_posts_only() {
+        assert_eq!(
+            super::with_fixed_embeds(
+                "look https://x.com/a/status/1 and https://www.instagram.com/reel/Ab/ and https://x.com/"
+            ),
+            "look https://fixupx.com/a/status/1 and https://ddinstagram.com/reel/Ab/ and https://x.com/"
+        );
+        assert_eq!(
+            super::with_fixed_embeds(
+                "https://vm.tiktok.com/ZM1/ https://old.reddit.com/r/a/comments/b"
+            ),
+            "https://tnktok.com/ZM1/ https://rxddit.com/r/a/comments/b"
+        );
+        assert_eq!(
+            super::with_fixed_embeds("https://example.com/a"),
+            "https://example.com/a"
+        );
     }
 }

@@ -562,6 +562,9 @@ catalog! {
         "Other Kairo users see a Kairo badge on your profile.",
         "It works by adding a few invisible characters to the end of your About Me; turning this off takes them away. Discord and its apps show nothing different.",
         "about me";
+    FixEmbeds in KairoLinks: "Fix embeds",
+        "Links to X, Bluesky, TikTok, Reddit and Instagram posts you send get previews that play.", "Each link goes through FxTwitter, FixupX, FxBluesky, fxTikTok, rxddit or ddinstagram, which show the post's pictures and videos in Discord's preview. Only links you send change.",
+        "fxtwitter embed preview twitter tiktok instagram";
     MemberCount in KairoPeople: "Member count",
         "How many members are online, and how many a server has, over its member list.", "",
         "online";
@@ -1021,6 +1024,7 @@ pub fn restore(key: Key, layout: &Layout, state: &AppState) -> Vec<Event> {
         Key::ReadableNames => kairo_back(Switch::ReadableNames),
         Key::ConnectionIcons => kairo_back(Switch::ConnectionIcons),
         Key::MemberCount => kairo_back(Switch::MemberCount),
+        Key::FixEmbeds => kairo_back(Switch::FixEmbeds),
         // The Kairo badge is a mark on this account's About Me on Discord,
         // which a card's Reset doesn't change: only its own switch does.
         _ => Vec::new(),

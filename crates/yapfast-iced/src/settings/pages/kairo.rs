@@ -40,7 +40,8 @@ impl<'a> Page<'a> {
             .push(self.kairo_switch(Key::MemorySaver, Switch::MemorySaver));
         let links = self
             .card(Card::KairoLinks)
-            .push(self.kairo_switch(Key::AppLinks, Switch::AppLinks));
+            .push(self.kairo_switch(Key::AppLinks, Switch::AppLinks))
+            .push(self.kairo_switch(Key::FixEmbeds, Switch::FixEmbeds));
         let mode = Portrait::ALL
             .iter()
             .position(|mode| *mode == kairo.portrait)
