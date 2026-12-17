@@ -3770,6 +3770,12 @@ impl Discord {
 
     /// The items on a wishlist, by the id a profile gave, as Discord's client
     /// fetches them for either its own account or someone else.
+    /// What this account owns from Discord's shop, for the profile editor.
+    pub async fn owned_collectibles(&self) -> Result<Vec<crate::wishlist::Owned>> {
+        crate::wishlist::owned(&self.api.collectibles_purchases().await?)
+            .ok_or_else(|| anyhow!("could not understand Discord's answer"))
+    }
+
     pub async fn wishlist(&self, id: &str) -> Result<Vec<crate::wishlist::Item>> {
         crate::wishlist::parse(&self.api.wishlist(id).await?)
             .ok_or_else(|| anyhow!("could not understand Discord's answer"))

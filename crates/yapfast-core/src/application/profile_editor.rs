@@ -9,7 +9,10 @@
 //! in docs/discord/people.md.
 
 use super::*;
-use crate::chat::{OwnProfile, Permission, PickedPicture, ProfileChange, ProfilePicture, Wishlist};
+use crate::chat::{
+    Collectible, OwnProfile, Owned, Permission, PickedPicture, ProfileChange, ProfilePicture,
+    Wishlist,
+};
 
 /// The longest name, pronouns and bio Discord takes, in characters: a
 /// server nickname and a display name alike.
@@ -60,8 +63,37 @@ pub struct Sent {
     pub theme: Option<[u32; 2]>,
     pub name_style: Option<crate::chat::NameStyle>,
     pub tag: Option<Option<String>>,
+    /// Kairo: what's worn from the shop, as chosen then.
+    pub worn: Worn,
     /// [`ProfileEditor::picture_edits`] then.
     pub picture_edits: u32,
+}
+
+/// Kairo: the decoration, effect and nameplate chosen in the editor, each
+/// none while it stays as it is, then its SKU, or none for none.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Worn {
+    pub decoration: Option<Option<String>>,
+    pub effect: Option<Option<String>>,
+    pub nameplate: Option<Option<String>>,
+}
+
+impl Worn {
+    pub fn get(&self, kind: Collectible) -> &Option<Option<String>> {
+        match kind {
+            Collectible::Decoration => &self.decoration,
+            Collectible::Effect => &self.effect,
+            Collectible::Nameplate => &self.nameplate,
+        }
+    }
+
+    fn get_mut(&mut self, kind: Collectible) -> &mut Option<Option<String>> {
+        match kind {
+            Collectible::Decoration => &mut self.decoration,
+            Collectible::Effect => &mut self.effect,
+            Collectible::Nameplate => &mut self.nameplate,
+        }
+    }
 }
 
 /// A banner colour that isn't one, as written.
@@ -103,6 +135,11 @@ pub struct ProfileEditor {
     pub chosen_tag: Option<Option<String>>,
     /// The server tag last saved here, which is no longer a change.
     pub kept_tag: Option<Option<String>>,
+    /// Kairo: what this account owns from the shop, what's chosen of it, and
+    /// what was last saved here, which is no longer a change.
+    pub owned: Owned,
+    pub chosen: Worn,
+    pub kept: Worn,
     /// Saved, or failed part way, and waiting for what Discord now has.
     pub refreshing: bool,
     /// What the last save sent.
@@ -319,6 +356,9 @@ impl ProfileEditor {
                 .chosen_tag
                 .clone()
                 .filter(|chosen| self.main() && Some(chosen) != self.kept_tag.as_ref()),
+            decoration: self.worn_change(Collectible::Decoration),
+            effect: self.worn_change(Collectible::Effect),
+            nameplate: self.worn_change(Collectible::Nameplate),
             theme: self
                 .theme()
                 .ok()
@@ -340,8 +380,21 @@ impl ProfileEditor {
             || change.accent.is_some()
             || change.theme.is_some()
             || change.primary_server.is_some()
-            || change.name_style.is_some();
+            || change.name_style.is_some()
+            || change.decoration.is_some()
+            || change.effect.is_some()
+            || change.nameplate.is_some();
         some.then_some(change)
+    }
+}
+
+impl ProfileEditor {
+    /// What's chosen from the shop, when it's not what was last saved.
+    fn worn_change(&self, kind: Collectible) -> Option<Option<String>> {
+        self.chosen
+            .get(kind)
+            .clone()
+            .filter(|chosen| self.main() && Some(chosen) != self.kept.get(kind).as_ref())
     }
 }
 
@@ -574,6 +627,28 @@ impl Application {
         }
     }
 
+    /// Lists what this account owns from the shop, the first time the
+    /// editor asks, and again after a failure.
+    pub(super) fn open_collectibles(&mut self) -> Vec<Effect> {
+        let Some(editor) = self.state.edited_profile().filter(|editor| editor.main()) else {
+            return vec![];
+        };
+        if matches!(editor.owned, Owned::Loading | Owned::Loaded(_)) {
+            return vec![];
+        }
+        editor.owned = Owned::Loading;
+        vec![Effect::Backend(Command::Discord(
+            DiscordCommand::OwnedCollectibles,
+        ))]
+    }
+
+    /// Wears something owned from the shop, by its SKU; empty for none.
+    pub(super) fn choose_collectible(&mut self, kind: Collectible, sku: String) {
+        if let Some(editor) = self.state.edited_profile() {
+            *editor.chosen.get_mut(kind) = Some(Some(sku).filter(|sku| !sku.is_empty()));
+        }
+    }
+
     /// Picks the server whose tag to wear; an empty id for no tag.
     pub(super) fn choose_server_tag(&mut self, server: String) {
         if let Some(editor) = self.state.edited_profile() {
@@ -687,6 +762,7 @@ impl Application {
         editor.colour = colour_text(profile.accent);
         editor.reset_look();
         editor.chosen_tag = None;
+        editor.chosen = Worn::default();
         editor.avatar = PictureEdit::Keep;
         editor.banner = PictureEdit::Keep;
         editor.picture_edits += 1;
@@ -728,6 +804,7 @@ impl Application {
             theme: editor.theme().ok().flatten(),
             name_style: editor.name_style(),
             tag: editor.chosen_tag.clone(),
+            worn: editor.chosen.clone(),
             picture_edits: editor.picture_edits,
         });
         vec![Effect::Backend(Command::Discord(
@@ -764,6 +841,20 @@ impl Application {
                 let sent = sent.clone();
                 editor.error = None;
                 editor.kept_tag.clone_from(&sent.tag);
+                for kind in [
+                    Collectible::Decoration,
+                    Collectible::Effect,
+                    Collectible::Nameplate,
+                ] {
+                    if sent.worn.get(kind).is_some() {
+                        editor.kept.get_mut(kind).clone_from(sent.worn.get(kind));
+                        // The profile read back wears it now; what was
+                        // chosen since stays chosen.
+                        if editor.chosen.get(kind) == sent.worn.get(kind) {
+                            *editor.chosen.get_mut(kind) = None;
+                        }
+                    }
+                }
                 editor.kept_theme = sent.theme;
                 editor.kept_style = sent.name_style;
                 if let Some(profile) = editor.profile.as_mut() {

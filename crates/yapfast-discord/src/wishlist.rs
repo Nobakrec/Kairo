@@ -290,3 +290,52 @@ mod tests {
         assert_eq!(parse(&json!({"message": "Unknown"})), None);
     }
 }
+
+/// Something this account owns from Discord's shop, as `GET
+/// /users/@me/collectibles-purchases` lists it: a bundle gives one of each
+/// thing in it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Owned {
+    /// Discord's number for its kind: 0 a decoration, 1 a profile effect, 2 a
+    /// nameplate, 3 a profile frame.
+    pub kind: u64,
+    /// The SKU it was sold as, which Discord's client equips it by.
+    pub sku: String,
+    pub name: String,
+    pub picture: Option<String>,
+}
+
+/// What this account owns, the newest first as Discord sends them, each once.
+pub fn owned(value: &Value) -> Option<Vec<Owned>> {
+    let mut owned: Vec<Owned> = Vec::new();
+    for product in value.as_array()? {
+        let product_name = text(&product["name"]).unwrap_or_default();
+        for item in product["items"].as_array().into_iter().flatten() {
+            let (Some(kind), Some(sku)) = (item["type"].as_u64(), text(&item["sku_id"])) else {
+                continue;
+            };
+            if owned
+                .iter()
+                .any(|known| known.sku == sku && known.kind == kind)
+            {
+                continue;
+            }
+            let name = [&item["label"], &item["title"], &product["name"]]
+                .into_iter()
+                .find_map(text)
+                .unwrap_or(product_name);
+            let picture = match kind {
+                // As profiles show them, by SKU, so a worn one is found by it.
+                DECORATION | NAMEPLATE => Some(shop_asset(sku, None)),
+                _ => collectible_item_picture(sku, item),
+            };
+            owned.push(Owned {
+                kind,
+                sku: sku.to_owned(),
+                name: name.to_owned(),
+                picture,
+            });
+        }
+    }
+    Some(owned)
+}

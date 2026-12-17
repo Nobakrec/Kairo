@@ -1795,6 +1795,16 @@ impl Api {
             .await
     }
 
+    /// What this account owns from Discord's shop: decorations, profile
+    /// effects, nameplates and frames, by the product they came in.
+    pub async fn collectibles_purchases(&self) -> Result<Value> {
+        self.json(self.request(
+            Method::GET,
+            "/users/@me/collectibles-purchases?variants_return_style=2",
+        ))
+        .await
+    }
+
     /// Every note this account has, by user id (Kairo's notes next to
     /// names).
     pub async fn all_notes(&self) -> Result<serde_json::Value> {

@@ -103,6 +103,45 @@ pub(super) fn command(
                 let _ = events.send(Event::Wishlist { id, wishlist });
             });
         }
+        DiscordCommand::OwnedCollectibles => {
+            let Ok(discord) = discord else {
+                let _ = events.send(Event::Owned(crate::chat::Owned::Failed));
+                return None;
+            };
+            let discord = discord.clone();
+            tokio::spawn(async move {
+                use crate::chat::{Collectible, Owned, OwnedCollectible};
+                let owned = match discord.owned_collectibles().await {
+                    Ok(items) => Owned::Loaded(
+                        items
+                            .into_iter()
+                            .filter_map(|item| {
+                                let kind = match item.kind {
+                                    0 => Collectible::Decoration,
+                                    1 => Collectible::Effect,
+                                    2 => Collectible::Nameplate,
+                                    _ => return None,
+                                };
+                                Some(OwnedCollectible {
+                                    kind,
+                                    sku: item.sku,
+                                    name: item.name,
+                                    picture: item.picture,
+                                })
+                            })
+                            .collect(),
+                    ),
+                    Err(error) => {
+                        tracing::warn!(
+                            error = format!("{error:#}"),
+                            "could not read what this account owns from the shop"
+                        );
+                        Owned::Failed
+                    }
+                };
+                let _ = events.send(Event::Owned(owned));
+            });
+        }
         // Read-only: what the board names comes from `GET /games` and the
         // applications' public objects.
         DiscordCommand::ProfileBoard { user, widgets } => {
@@ -454,6 +493,19 @@ fn main_bodies(change: &ProfileChange) -> (Value, Value) {
     }
     if let Some(theme) = change.theme {
         profile.insert("theme_colors".into(), serde_json::json!(theme));
+    }
+    // Kairo: what's worn from the shop, by SKU, as Discord's editor sends it.
+    if let Some(decoration) = &change.decoration {
+        user.insert(
+            "avatar_decoration_sku_id".into(),
+            serde_json::json!(decoration),
+        );
+    }
+    if let Some(nameplate) = &change.nameplate {
+        user.insert("nameplate_sku_id".into(), serde_json::json!(nameplate));
+    }
+    if let Some(effect) = &change.effect {
+        profile.insert("profile_effect_id".into(), serde_json::json!(effect));
     }
     if let Some(style) = &change.name_style {
         user.insert(

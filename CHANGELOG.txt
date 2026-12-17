@@ -43,6 +43,11 @@ NEW
     Your Discord notes on people show beside their names in chats, and as
     a small note mark in member lists (hover it to read the note).
 
+  Wear what you own from the Shop
+    In Edit Profile, the Nameplate, Avatar Decoration and Profile Effect
+    tiles now open a list of the ones you own. Pick one, or "No ...", and
+    Save Changes. Profile frames still go through Discord's Shop for now.
+
   Their own join and leave sounds
     Right-click someone and choose Their sounds to pick a sound that plays
     when they join or leave your call, in place of the usual one. Use the
@@ -73,6 +78,11 @@ CHANGED
 
 
 FIXED
+
+  Server tag list
+    Edit Profile's server tag list shows each tag with its badge and the
+    server's name, with a tick on the one you're wearing, instead of
+    names and tags run together.
 
   The blocked accounts bar
     "Looking for accounts you've blocked or ignored?" on the Friends page

@@ -1110,6 +1110,19 @@ does:
    for none. The client's own code has `primary_guild_id` for `PATCH
    /users/@me` too, but its editor doesn't save the tag that way.
 
+Kairo also wears what this account owns from Discord's shop. The
+Nameplate, Avatar Decoration and Profile Effect tiles each open a list of
+what it owns of that kind, from `GET
+/users/@me/collectibles-purchases?variants_return_style=2` (asked once per
+editor; a bundle gives one row for each thing in it), with "No ..." at the
+top and the Shop's link at the foot. What's chosen saves by SKU with the
+rest: `avatar_decoration_sku_id` and `nameplate_sku_id` in `PATCH
+/users/@me`, `profile_effect_id` in `PATCH /users/@me/profile`, each
+`null` for none. Discord refuses what the account doesn't own. Profile
+frames have no documented way to equip one yet, so the Frame tile still
+opens the Shop. The Server Tag list shows each tag as profiles do, its
+badge with it, the server's name after it, and a tick on the one worn.
+
 Discord answers each with USER_UPDATE, which brings the new name and
 avatar to the account panel, messages and member lists. A picture goes
 as for server profiles: the same crop and size, as a data URI, or `null`

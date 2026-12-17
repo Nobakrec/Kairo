@@ -3142,6 +3142,10 @@ pub enum Action {
     LoadOwnProfile,
     /// Pick the server whose tag to wear in the profile editor; empty for none.
     ChooseServerTag(String),
+    /// Kairo: list what this account owns from the shop, once.
+    OpenCollectibles,
+    /// Kairo: wear one of them by its SKU in the profile editor; empty for none.
+    ChooseCollectible(crate::chat::Collectible, String),
     /// Set the name style from its window; colours are hex, joined by commas.
     ChooseNameStyle {
         font: u8,
@@ -5735,6 +5739,11 @@ impl Application {
             Action::OpenActivityButton(press) => self.open_activity_button(press),
             Action::LoadOwnProfile => self.load_own_profile(),
             Action::OpenWishlist => self.open_wishlist(),
+            Action::OpenCollectibles => self.open_collectibles(),
+            Action::ChooseCollectible(kind, sku) => {
+                self.choose_collectible(kind, sku);
+                vec![]
+            }
             Action::ChooseServerTag(server) => {
                 self.choose_server_tag(server);
                 vec![]
@@ -6174,6 +6183,11 @@ impl Application {
             Event::ActivityPeople { room, people } => self.show_activity_people(room, people),
             Event::KeptProfile { user, profile } => return self.show_kept_profile(user, profile),
             Event::Wishlist { id, wishlist } => self.wishlist_loaded(&id, wishlist),
+            Event::Owned(owned) => {
+                if let Some(editor) = self.state.edited_profile() {
+                    editor.owned = owned;
+                }
+            }
             Event::ProfileBoard { user, widgets } => self.profile_board_named(&user, widgets),
             Event::ProfileRecent { user, recent } => self.profile_recent_came(&user, recent),
             Event::ActivityLinks {

@@ -795,6 +795,13 @@ function timeOf(id: string): number {
 // served under /media/v1/collectibles-shop/{sku}/static.
 const COLLECTIBLES_PATH = /^\/media\/v1\/collectibles-shop\/(\d+)\/(static|animated|video)$/;
 
+/** What Alice owns from Discord's shop: a decoration, a nameplate and an effect. */
+const OWNED = [
+  { type: 0, sku_id: "7001", asset: "a_7001", label: "Night Sky" },
+  { type: 2, sku_id: "7002", asset: "nameplates/violet/", label: "Violet Haze", palette: "violet" },
+  { type: 1, sku_id: "7003", title: "Embers", thumbnailPreviewSrc: "" },
+];
+
 function wireUser(user: User) {
   const { decoration, nameplate, style, effect: _effect, ...rest } = user;
   return {
@@ -3018,7 +3025,7 @@ const fillers = Array.from({ length: env ? 0 : Math.max(0, Number(args.servers) 
   }
   return {
     id,
-    properties: { id, name: `Filler ${index + 2}`, owner_id: users.bob.id, icon: null, banner: null, premium_tier: index % 4 },
+    properties: { id, name: `Filler ${index + 2}`, owner_id: users.bob.id, icon: null, banner: null, premium_tier: index % 4, profile: { tag: `FIL${index + 2}`, badge: "crew" } },
     channels,
     roles: [
       { id, name: "@everyone", permissions: String(EVERYONE), position: 0, color: 0, hoist: false, managed: false, mentionable: false, flags: 0 },
@@ -7739,6 +7746,14 @@ async function api(req: Request, path: string, origin: string): Promise<Response
     return empty();
   }
 
+  // What Alice owns from the shop (Kairo's profile editor wears them).
+  if (method === "GET" && path === "/users/@me/collectibles-purchases") {
+    return json([
+      { sku_id: "7001", name: "Night Sky", purchase_type: 1, items: OWNED.filter((item) => item.sku_id !== "7003") },
+      { sku_id: "7003", name: "Embers", purchase_type: 1, items: OWNED.filter((item) => item.sku_id === "7003") },
+    ]);
+  }
+
   // Every note of Alice's at once, by user id (Kairo's notes next to names).
   if (method === "GET" && path === "/users/@me/notes") {
     return json(Object.fromEntries(notes));
@@ -8089,6 +8104,17 @@ async function api(req: Request, path: string, origin: string): Promise<Response
     }
     if ("global_name" in body) alice.global_name = body.global_name || null;
     if ("username" in body) alice.username = String(body.username);
+    // What she owns from the shop, by SKU; anything else is refused.
+    if ("avatar_decoration_sku_id" in body) {
+      const sku = body.avatar_decoration_sku_id;
+      if (sku !== null && !OWNED.some((item) => item.type === 0 && item.sku_id === sku)) return json({ message: "Unknown SKU", code: 10013 }, 400);
+      alice.decoration = sku ?? undefined;
+    }
+    if ("nameplate_sku_id" in body) {
+      const sku = body.nameplate_sku_id;
+      if (sku !== null && !OWNED.some((item) => item.type === 2 && item.sku_id === sku)) return json({ message: "Unknown SKU", code: 10013 }, 400);
+      alice.nameplate = sku === null ? undefined : { sku, palette: "violet" };
+    }
     const wire = { ...wireUser(users.alice), premium_type: nitro ? 2 : 0 };
     dispatch("USER_UPDATE", wire);
     return json(wire);
@@ -8123,6 +8149,11 @@ async function api(req: Request, path: string, origin: string): Promise<Response
       aliceProfile.accent_color = colour;
     }
     if (typeof body.pronouns === "string" || body.pronouns === null) aliceProfile.pronouns = body.pronouns ?? "";
+    if ("profile_effect_id" in body) {
+      const sku = body.profile_effect_id;
+      if (sku !== null && !OWNED.some((item) => item.type === 1 && item.sku_id === sku)) return json({ message: "Unknown SKU", code: 10013 }, 400);
+      (users.alice as any).effect = sku ?? undefined;
+    }
     if (typeof body.bio === "string" || body.bio === null) aliceProfile.bio = body.bio ?? "";
     dispatch("USER_UPDATE", {
       ...wireUser(users.alice),

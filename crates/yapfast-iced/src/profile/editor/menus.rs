@@ -4,7 +4,7 @@
 use crate::widgets::scroll_view;
 use iced::{
     Alignment, Color, Element, Length, Padding,
-    widget::{button, column, container, opaque, row, text},
+    widget::{Space, button, column, container, opaque, row, text},
 };
 use yapfast_core::{application::ProfileEditor, chat::ProfilePicture};
 
@@ -172,26 +172,62 @@ pub(super) fn tag_picker<'a>(
     ));
     let list = (editor.pop == Some(Pop::Tag)).then(|| tag_list(ctx, editor));
     Popover::new(chip, list, Side::Below)
-        .width(Width::Own(270.0))
+        .width(Width::Own(300.0))
         .gap(4.0)
         .outside(message(Event::Pop(None)))
         .into()
 }
 
 /// The servers whose tags can be worn, found by name or tag, under No
-/// Server Tag.
+/// Server Tag: each its tag as profiles show it, badge and all, and the
+/// server's name after it, with a tick on the one worn or chosen.
 pub(super) fn tag_list<'a>(ctx: crate::ctx::Ctx<'a>, editor: &'a Editor) -> Element<'a, Message> {
     let theme = ctx.look.theme;
     let state = ctx.state;
-    let chosen = state
+    // The one chosen here, or else the one the profile wears now.
+    let worn = editor
+        .shown
+        .look
+        .profile()
+        .tag
+        .as_ref()
+        .and_then(|tag| tag.guild)
+        .map(|guild| guild.to_string());
+    let chosen = match state
         .profile_editor
         .as_ref()
         .and_then(|core| core.chosen_tag.clone())
-        .flatten();
+    {
+        Some(chosen) => chosen,
+        None => worn,
+    };
     let query = editor.tag_query.trim().to_lowercase();
-    let mut rows = column![ctx.look.menu_item(
-        item("No Server Tag".into(), None, false),
-        Light::Pointer,
+    let tick = |on: bool| -> Element<'a, Message> {
+        if on {
+            ctx.look.glyph(Icon::Check, 16, theme.accent_text()).into()
+        } else {
+            Space::new().width(16).height(16).into()
+        }
+    };
+    let entry = |face: Element<'a, Message>, on: bool, press: Message| {
+        button(
+            row![face, tick(on)]
+                .spacing(8)
+                .height(32)
+                .align_y(Alignment::Center),
+        )
+        .padding([0, 8])
+        .width(Length::Fill)
+        .on_press(press)
+        .style(controls::lit_style(None, theme.hover, 4.0))
+    };
+    let mut rows = column![entry(
+        text("No Server Tag")
+            .size(14)
+            .color(theme.text)
+            .width(Length::Fill)
+            .into(),
+        chosen.is_none(),
         message(Event::Tag(String::new())),
     )]
     .spacing(2);
@@ -206,13 +242,35 @@ pub(super) fn tag_list<'a>(ctx: crate::ctx::Ctx<'a>, editor: &'a Editor) -> Elem
             continue;
         }
         let id = server_id(&server.id);
-        let mut entry = item(format!("{}  {}", server.name, tag.text).into(), None, false);
-        if chosen.as_deref() == Some(id) {
-            entry.check = Check::Current;
-        }
-        rows = rows.push(ctx.look.menu_item(
-            entry,
-            Light::Pointer,
+        let chip = ctx.tag_chip(
+            &tag.text,
+            tag.badge.as_deref(),
+            crate::looks::Chip {
+                size: 12.0,
+                font: crate::fonts::SEMIBOLD,
+                height: 20.0,
+                pad: 6.0,
+                radius: 4.0,
+                fill: faded(theme.text, 0.08),
+                ink: theme.text,
+            },
+            1.0,
+        );
+        let name = container(
+            text(server.name.as_str())
+                .size(13)
+                .color(theme.muted)
+                .wrapping(text::Wrapping::None),
+        )
+        .width(Length::Fill)
+        .clip(true);
+        rows = rows.push(entry(
+            row![chip, name]
+                .spacing(8)
+                .align_y(Alignment::Center)
+                .width(Length::Fill)
+                .into(),
+            chosen.as_deref() == Some(id),
             message(Event::Tag(id.to_owned())),
         ));
     }

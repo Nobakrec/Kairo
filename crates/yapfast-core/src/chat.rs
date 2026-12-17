@@ -1171,6 +1171,38 @@ pub struct WishlistItem {
     pub picture: Option<String>,
 }
 
+/// A kind of thing from Discord's shop that a profile wears.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Collectible {
+    /// Around the avatar.
+    Decoration,
+    /// Over the profile.
+    Effect,
+    /// Behind the name in member lists and on the account's card.
+    Nameplate,
+}
+
+/// Something this account owns from Discord's shop.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnedCollectible {
+    pub kind: Collectible,
+    /// The SKU it's equipped by.
+    pub sku: String,
+    pub name: String,
+    /// The address of its still picture.
+    pub picture: Option<String>,
+}
+
+/// What this account owns, as far as Yapfast has asked.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Owned {
+    #[default]
+    Unasked,
+    Loading,
+    Loaded(Vec<OwnedCollectible>),
+    Failed,
+}
+
 /// A Discord wishlist, as far as Yapfast has asked for it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Wishlist {
@@ -4203,6 +4235,8 @@ pub enum DiscordCommand {
     Wishlist {
         id: String,
     },
+    /// What this account owns from Discord's shop; [`Event::Owned`] follows.
+    OwnedCollectibles,
     /// Name the games and applications on someone's board, read-only;
     /// [`Event::ProfileBoard`] follows.
     ProfileBoard {
@@ -5063,6 +5097,11 @@ pub struct ProfileChange {
     pub name_style: Option<Option<NameStyle>>,
     /// The server whose tag the main profile wears, `None` for no tag.
     pub primary_server: Option<Option<String>>,
+    /// Kairo: the SKU of the decoration, profile effect and nameplate the
+    /// main profile wears, `None` for none.
+    pub decoration: Option<Option<String>>,
+    pub effect: Option<Option<String>>,
+    pub nameplate: Option<Option<String>>,
 }
 
 /// A change to how the Discord account stands with someone.
@@ -5326,6 +5365,8 @@ pub enum Event {
         id: String,
         wishlist: Wishlist,
     },
+    /// What [`DiscordCommand::OwnedCollectibles`] found.
+    Owned(Owned),
     /// The board [`DiscordCommand::ProfileBoard`] named, with what Discord
     /// didn't say left as it was.
     ProfileBoard {

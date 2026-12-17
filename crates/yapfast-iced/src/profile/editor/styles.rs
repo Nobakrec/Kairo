@@ -9,7 +9,7 @@ use iced::{
 };
 use yapfast_core::{
     application::{ProfileEditor, ProfileText},
-    chat::ProfilePicture,
+    chat::{Collectible, ProfilePicture},
 };
 
 use crate::profile::Mode;
@@ -128,8 +128,75 @@ pub(super) fn customize<'a>(
     // The account's nameplate fills its tile, still and as strong as
     // under the pointer, with the avatar and name over it, as the
     // account card composes it; without one, the empty row and add.
-    let nameplate_face: Element<'a, Message> =
-        match crate::members::account_plate(ctx, 42.0, true, false) {
+    // Kairo: what's owned from the shop is worn from these tiles, in the
+    // main profile; a server's has none of its own.
+    let wearable = ready && core.main();
+    let pick = |kind: Collectible| {
+        if wearable {
+            Some(message(Event::Pop(Some(super::owned::pop(kind)))))
+        } else {
+            shop()
+        }
+    };
+    let chosen_still = |kind: Collectible, size: f32| -> Option<Element<'a, Message>> {
+        let Some(Some(sku)) = core.chosen.get(kind) else {
+            return None;
+        };
+        let url = super::owned::picture_of(core, sku)?;
+        let still = crate::profile::profile_picture(
+            ctx,
+            shown,
+            &url,
+            (size * 2.0) as u32,
+            (size * 2.0) as u32,
+            false,
+        )?;
+        Some(Pic::square(still, size).radius(6.0).into())
+    };
+    let plate_sku = ctx
+        .state
+        .account_nameplate
+        .as_ref()
+        .and_then(|plate| super::owned::sku_of(&plate.picture))
+        .unwrap_or_default();
+    let worn_plate = super::owned::worn(core, plate_sku, Collectible::Nameplate);
+    let worn_decoration = super::owned::worn(
+        core,
+        if core.chosen.decoration.is_some() {
+            ""
+        } else {
+            profile
+                .decoration
+                .as_deref()
+                .and_then(super::owned::sku_of)
+                .unwrap_or_default()
+        },
+        Collectible::Decoration,
+    );
+    let worn_effect = super::owned::worn(
+        core,
+        profile.effect.as_deref().unwrap_or_default(),
+        Collectible::Effect,
+    );
+    let plate_chosen = core.chosen.nameplate.is_some();
+    let nameplate_face: Element<'a, Message> = match (
+        chosen_still(Collectible::Nameplate, 40.0),
+        crate::members::account_plate(ctx, 42.0, true, false).filter(|_| !plate_chosen),
+    ) {
+        (Some(still), _) => row![
+            still,
+            text(profile.name.as_str())
+                .size(15)
+                .font(BOLD)
+                .color(theme.text)
+                .wrapping(text::Wrapping::None),
+        ]
+        .spacing(8)
+        .padding([0, 6])
+        .height(42)
+        .align_y(Alignment::Center)
+        .into(),
+        (None, plate) => match plate {
             Some((plate, palette)) => PlateRow::new(
                 row![
                     ctx.avatar(profile.avatar.as_deref(), &profile.name, 35.0, 17.5, 1.0),
@@ -168,8 +235,22 @@ pub(super) fn customize<'a>(
             .padding([0, 8])
             .align_y(Alignment::Center)
             .into(),
-        };
-    let nameplate = cell(ctx, nameplate_face, 42.0, None, shop());
+        },
+    };
+    let nameplate = super::owned::picker(
+        ctx,
+        editor,
+        core,
+        Collectible::Nameplate,
+        worn_plate,
+        cell(
+            ctx,
+            nameplate_face,
+            42.0,
+            None,
+            pick(Collectible::Nameplate),
+        ),
+    );
     let avatar = cell(
         ctx,
         ctx.avatar(profile.avatar.as_deref(), &profile.name, 72.0, 36.0, 1.0),
@@ -193,7 +274,15 @@ pub(super) fn customize<'a>(
         },
         100.0,
         None,
-        shop(),
+        pick(Collectible::Decoration),
+    );
+    let decoration = super::owned::picker(
+        ctx,
+        editor,
+        core,
+        Collectible::Decoration,
+        worn_decoration,
+        decoration,
     );
     let style = cell(
         ctx,
@@ -253,16 +342,23 @@ pub(super) fn customize<'a>(
         accent.map(|accent| (accent, accent)),
         banner_enabled.then(|| message(Event::Pick(ProfilePicture::Banner))),
     );
-    let effect = cell(
-        ctx,
-        match crate::profile::cosmetic::effect_tile(ctx, shown, Size::new(TILE, 100.0)) {
+    let effect_face = match core.chosen.effect {
+        Some(Some(_)) => chosen_still(Collectible::Effect, 80.0)
+            .unwrap_or_else(|| text("Effect on").size(13).color(theme.text).into()),
+        Some(None) => plus(),
+        None => match crate::profile::cosmetic::effect_tile(ctx, shown, Size::new(TILE, 100.0)) {
             Some(tile) => tile,
             None if profile.effect.is_some() => text("Effect on").size(13).color(theme.text).into(),
             None => plus(),
         },
-        100.0,
-        None,
-        shop(),
+    };
+    let effect = super::owned::picker(
+        ctx,
+        editor,
+        core,
+        Collectible::Effect,
+        worn_effect,
+        cell(ctx, effect_face, 100.0, None, pick(Collectible::Effect)),
     );
     let frame = cell(ctx, plus(), 100.0, None, shop());
     let line = theme.line;

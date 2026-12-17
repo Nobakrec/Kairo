@@ -37,6 +37,7 @@ use crate::{
 mod card;
 mod colour;
 mod menus;
+mod owned;
 mod page;
 mod styles;
 
@@ -86,6 +87,10 @@ pub enum Pop {
     More,
     Top,
     Bottom,
+    /// Kairo: the lists of what's owned from the shop.
+    Decoration,
+    Effect,
+    Nameplate,
 }
 
 /// What's done in the editor.
@@ -108,6 +113,8 @@ pub enum Event {
     Hsv(Hsv),
     Tag(String),
     TagQuery(String),
+    /// Kairo: wear something owned, by its SKU; empty for none.
+    Wear(yapfast_core::chat::Collectible, String),
     Tab(Tab),
     ToggleBoardWidget(usize),
     Side(bool),
@@ -297,9 +304,19 @@ fn preview(state: &AppState, editor: &ProfileEditor) -> ProfileView {
         wishlist_place: fallback.and_then(|own| own.wishlist_place.clone()),
         wishlist: editor.wishlist.clone(),
         tag,
-        // What the editor doesn't change comes from the profile it read.
-        decoration: fallback.and_then(|own| own.decoration.clone()),
-        effect: fallback.and_then(|own| own.effect.clone()),
+        // What's chosen from the shop, else what the profile it read wears.
+        decoration: match &editor.chosen.decoration {
+            None => fallback.and_then(|own| own.decoration.clone()),
+            Some(None) => None,
+            Some(Some(sku)) => sku
+                .parse()
+                .ok()
+                .map(|sku| yapfast_core::yapfast_discord::collectibles::picture(sku).into()),
+        },
+        effect: match &editor.chosen.effect {
+            None => fallback.and_then(|own| own.effect.clone()),
+            Some(chosen) => chosen.clone(),
+        },
         badges: fallback.map(|own| own.badges.clone()).unwrap_or_default(),
         connections: fallback
             .map(|own| own.connections.clone())
@@ -489,7 +506,15 @@ impl Editor {
                 editor.editing = None;
                 editor.tag_query.clear();
                 match editor.pop {
-                    Some(Pop::Tag) => return operation::focus(Id::new(TAG_SEARCH)),
+                    Some(Pop::Tag) => {
+                        // The tags' badges are asked for as the list opens.
+                        cx.touch();
+                        return operation::focus(Id::new(TAG_SEARCH));
+                    }
+                    Some(Pop::Decoration | Pop::Effect | Pop::Nameplate) => {
+                        cx.dispatch(Action::OpenCollectibles);
+                        return Task::none();
+                    }
                     Some(pop @ (Pop::Top | Pop::Bottom)) => {
                         let core = cx.state().profile_editor.as_ref();
                         let code = core.map_or("", |core| match pop {
@@ -505,6 +530,10 @@ impl Editor {
             Event::Tag(server) => {
                 editor.pop = None;
                 cx.dispatch(Action::ChooseServerTag(server));
+            }
+            Event::Wear(kind, sku) => {
+                editor.pop = None;
+                cx.dispatch(Action::ChooseCollectible(kind, sku));
             }
             Event::TagQuery(query) => {
                 editor.tag_query = query;
@@ -726,6 +755,19 @@ pub(super) fn editor_pictures(ctx: crate::ctx::Ctx<'_>) -> Vec<String> {
             .and_then(|tag| tag.badge.as_deref())
             .map(str::to_owned),
     );
+    // Kairo: what an open list shows, and the server tags' badges.
+    if let Some(core) = ctx.state.profile_editor.as_ref() {
+        urls.extend(owned::pictures(editor, core));
+    }
+    if editor.pop == Some(Pop::Tag) {
+        urls.extend(
+            ctx.state
+                .servers
+                .iter()
+                .filter_map(|server| server.tag.as_ref()?.badge.as_deref())
+                .map(str::to_owned),
+        );
+    }
     // The effect's still, on its tile.
     urls.extend(crate::profile::cosmetic::effect_pictures(
         ctx.state,
