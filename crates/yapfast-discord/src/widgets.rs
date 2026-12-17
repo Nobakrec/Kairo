@@ -276,3 +276,132 @@ mod tests {
         assert_eq!(widgets[0].games[1].name, "Unknown game");
     }
 }
+
+/// Discord's type for a game list by the heading Discord's client gives it.
+pub fn kind_of(title: &str) -> Option<&'static str> {
+    Some(match title {
+        "Favorite Game" => "favorite_games",
+        "Games in Rotation" => "current_games",
+        "Want to Play" => "want_to_play_games",
+        "Games I Like" => "played_games",
+        _ => return None,
+    })
+}
+
+/// The most games a list of this type holds, as Discord allows.
+pub fn most_of(kind: &str) -> usize {
+    match kind {
+        "favorite_games" => 1,
+        "current_games" => 5,
+        _ => 20,
+    }
+}
+
+/// A game list as it's to be saved: its type and its games in order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct List {
+    pub kind: String,
+    pub games: Vec<WidgetGame>,
+}
+
+/// The board to send to `PUT /users/@me/widgets`: the widgets the profile
+/// has now (`current`, the profile's answer) in their order, each game list
+/// among `lists` with its new games and those not among them gone, then the
+/// lists that are new. What isn't a game list stays as it came, as Discord
+/// replaces the whole board.
+pub fn board_body(current: &Value, lists: &[List]) -> Value {
+    let mut widgets: Vec<Value> = Vec::new();
+    let mut placed = std::collections::HashSet::new();
+    for widget in current["widgets"].as_array().into_iter().flatten() {
+        let kind = widget["data"]["type"].as_str().unwrap_or_default();
+        let is_list = matches!(
+            kind,
+            "favorite_games" | "current_games" | "want_to_play_games" | "played_games"
+        );
+        if !is_list {
+            widgets.push(widget.clone());
+            continue;
+        }
+        let Some(list) = lists.iter().find(|list| list.kind == kind) else {
+            continue;
+        };
+        if placed.insert(kind) {
+            let mut widget = widget.clone();
+            widget["data"]["games"] = games_body(list);
+            if let Some(map) = widget.as_object_mut() {
+                map.remove("updated_at");
+            }
+            widgets.push(widget);
+        }
+    }
+    for list in lists {
+        if !placed.contains(list.kind.as_str()) {
+            widgets.push(serde_json::json!({
+                "data": {"type": list.kind, "games": games_body(list)},
+            }));
+        }
+    }
+    serde_json::json!({ "widgets": widgets })
+}
+
+fn games_body(list: &List) -> Value {
+    list.games
+        .iter()
+        .take(most_of(&list.kind))
+        .map(|game| {
+            let mut entry = serde_json::json!({ "game_id": game.id });
+            if let Some(comment) = game.comment.as_deref().filter(|c| !c.trim().is_empty()) {
+                entry["comment"] = comment.trim().into();
+            }
+            if !game.tags.is_empty() {
+                entry["tags"] = game.tags.clone().into();
+            }
+            entry
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod board_tests {
+    use super::*;
+
+    fn game(id: &str) -> WidgetGame {
+        WidgetGame {
+            id: id.into(),
+            ..WidgetGame::default()
+        }
+    }
+
+    #[test]
+    fn a_board_keeps_what_isnt_a_list_and_drops_lists_taken_away() {
+        let current = serde_json::json!({"widgets": [
+            {"id": "1", "updated_at": "x", "data": {"type": "application", "application_id": "9"}},
+            {"id": "2", "data": {"type": "played_games", "games": [{"game_id": "5"}]}},
+            {"id": "3", "data": {"type": "want_to_play_games", "games": [{"game_id": "6"}]}},
+        ]});
+        let body = board_body(
+            &current,
+            &[
+                List {
+                    kind: "played_games".into(),
+                    games: vec![game("7"), game("8")],
+                },
+                List {
+                    kind: "favorite_games".into(),
+                    games: vec![WidgetGame {
+                        comment: Some(" best ".into()),
+                        ..game("8")
+                    }],
+                },
+            ],
+        );
+        assert_eq!(
+            body,
+            serde_json::json!({"widgets": [
+                {"id": "1", "updated_at": "x", "data": {"type": "application", "application_id": "9"}},
+                {"id": "2", "data": {"type": "played_games", "games": [{"game_id": "7"}, {"game_id": "8"}]}},
+                {"data": {"type": "favorite_games", "games": [{"game_id": "8", "comment": "best"}]}},
+            ]})
+        );
+    }
+}

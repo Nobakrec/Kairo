@@ -36,6 +36,22 @@ fn interval() -> Duration {
     }
 }
 
+/// Kairo: the games Discord knows whose names match `query`, by id and
+/// name, from the list kept for detection; none before it's been fetched.
+/// It reads the disk, so the async side calls it off its threads.
+pub fn search_catalog(query: &str, most: usize) -> Vec<(String, String)> {
+    let Some(path) = std::env::var_os("YAPFAST_DISCORD_GAMES_CACHE")
+        .map(PathBuf::from)
+        .or_else(crate::cache::games_file)
+    else {
+        return Vec::new();
+    };
+    catalog::search(&path, query, most).unwrap_or_else(|error| {
+        tracing::debug!(%error, "could not search the game list");
+        Vec::new()
+    })
+}
+
 pub(crate) fn start(
     api: Arc<Api>,
     rescan: mpsc::UnboundedReceiver<oneshot::Sender<()>>,

@@ -939,6 +939,19 @@ const memberNicks = new Map<string, string>();
 /** Server profiles by user: avatar and banner hashes, bio and pronouns. */
 const serverProfiles = new Map<string, { avatar: string | null; banner: string | null; bio: string; pronouns: string }>();
 /** Alice's main profile, which PATCH /users/@me/profile changes. */
+/** Alice's profile board (Kairo's editor changes it), and the games Discord knows. */
+let aliceWidgets: unknown[] = [
+  { id: "801", data: { type: "played_games", games: [{ game_id: "900001" }, { game_id: "900002" }] } },
+  { id: "802", data: { type: "application", application_id: "900009" } },
+];
+const KNOWN_GAMES: Record<string, string> = {
+  "900001": "Portal 2",
+  "900002": "Stardew Valley",
+  "900003": "Minecraft",
+  "900004": "Team Fortress 2",
+  "900005": "ULTRAKILL",
+};
+
 const aliceProfile = { bio: "", pronouns: "", banner: null as string | null, accent_color: null as number | null };
 /** Pictures uploaded as avatars and banners, by hash, served from the CDN. */
 const uploadedPictures = new Map<string, { type: string; data: Uint8Array }>();
@@ -1151,6 +1164,7 @@ function wireProfile(user: User, guild: string | null, origin: string) {
     accent_color: carol ? 0x5865f2 : null,
   };
   return {
+    ...(user === users.alice ? { widgets: aliceWidgets } : {}),
     user: { ...wireUser(user), banner: profile.banner, accent_color: profile.accent_color, bio: profile.bio },
     user_profile: {
       ...profile, profile_effect: user.effect ? { id: user.effect, expires_at: null } : null,
@@ -7744,6 +7758,18 @@ async function api(req: Request, path: string, origin: string): Promise<Response
     else nicknames.delete(id);
     dispatch("RELATIONSHIP_UPDATE", wireRelationship(id, 1));
     return empty();
+  }
+
+  // Games by id, for boards; an unknown id is left out, as Discord does.
+  if (method === "GET" && path === "/games") {
+    const ids = url.searchParams.getAll("game_ids");
+    return json(ids.filter((id) => KNOWN_GAMES[id]).map((id) => ({ id, name: KNOWN_GAMES[id], media: {} })));
+  }
+  // Alice's whole board at once, as Kairo's editor saves it.
+  if (method === "PUT" && path === "/users/@me/widgets") {
+    const body: any = await req.json().catch(() => ({}));
+    aliceWidgets = (body.widgets ?? []).map((widget: any, index: number) => ({ id: widget.id ?? String(810 + index), data: widget.data }));
+    return json(aliceWidgets);
   }
 
   // What Alice owns from the shop (Kairo's profile editor wears them).

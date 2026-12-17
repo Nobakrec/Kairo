@@ -95,8 +95,8 @@ pub use polls::{
     ANSWER_LIMIT, DraftAnswer, POLL_ANSWERS, POLL_HOURS, PollDraft, PollEdit, QUESTION_LIMIT,
 };
 pub use profile_editor::{
-    BIO_LIMIT, NAME_LIMIT, NotAColour, PRONOUNS_LIMIT, PictureEdit, ProfileEditor, ProfileText,
-    parse_colour,
+    BIO_LIMIT, BOARD_LISTS, BoardEdit, NAME_LIMIT, NotAColour, PRONOUNS_LIMIT, PictureEdit,
+    ProfileEditor, ProfileText, board_most, parse_colour,
 };
 pub use reactions::{ReactionTip, ReactionsWindow, TIP_PEOPLE};
 pub use rooms::{MUTE_TIMES, MenuChoice, network_id, network_link};
@@ -3144,6 +3144,8 @@ pub enum Action {
     ChooseServerTag(String),
     /// Kairo: list what this account owns from the shop, once.
     OpenCollectibles,
+    /// Kairo: change the profile board's game lists in the profile editor.
+    EditBoard(BoardEdit),
     /// Kairo: wear one of them by its SKU in the profile editor; empty for none.
     ChooseCollectible(crate::chat::Collectible, String),
     /// Set the name style from its window; colours are hex, joined by commas.
@@ -5740,6 +5742,7 @@ impl Application {
             Action::LoadOwnProfile => self.load_own_profile(),
             Action::OpenWishlist => self.open_wishlist(),
             Action::OpenCollectibles => self.open_collectibles(),
+            Action::EditBoard(edit) => self.edit_board(edit),
             Action::ChooseCollectible(kind, sku) => {
                 self.choose_collectible(kind, sku);
                 vec![]
@@ -6183,6 +6186,7 @@ impl Application {
             Event::ActivityPeople { room, people } => self.show_activity_people(room, people),
             Event::KeptProfile { user, profile } => return self.show_kept_profile(user, profile),
             Event::Wishlist { id, wishlist } => self.wishlist_loaded(&id, wishlist),
+            Event::GamesFound { query, games } => self.games_found(&query, games),
             Event::Owned(owned) => {
                 if let Some(editor) = self.state.edited_profile() {
                     editor.owned = owned;

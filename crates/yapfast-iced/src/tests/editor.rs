@@ -114,7 +114,8 @@ fn the_main_profile_editor_shows_connected_accounts() {
 }
 
 #[test]
-fn the_editor_expands_each_board_widget_separately() {
+fn the_main_profiles_board_is_changed_in_the_editor() {
+    use yapfast_core::application::BoardEdit;
     use yapfast_core::chat::{ProfileGame, ProfileWidget};
 
     let mut app = open();
@@ -122,46 +123,49 @@ fn the_editor_expands_each_board_widget_separately() {
     crate::window_bar::fit_window(&mut app);
     change(&mut app, |state| {
         let editor = state.profile_editor.as_mut().expect("open");
-        editor.profile.as_mut().expect("loaded").fallback.widgets = ["Favorites", "Want to Play"]
-            .into_iter()
-            .map(|title| ProfileWidget {
-                title: title.into(),
-                lists_games: true,
-                games: (1..=9)
-                    .map(|index| ProfileGame {
-                        name: format!("{title} {index}"),
-                        icon: (index == 9 && title == "Favorites")
-                            .then(|| "https://cdn.discordapp.com/board/ninth.png".into()),
-                        ..Default::default()
-                    })
-                    .collect(),
-                ..Default::default()
-            })
-            .collect();
+        editor.profile.as_mut().expect("loaded").fallback.widgets = vec![ProfileWidget {
+            title: "Games I Like".into(),
+            lists_games: true,
+            games: (1..=9)
+                .map(|index| ProfileGame {
+                    id: index.to_string(),
+                    name: format!("Liked {index}"),
+                    icon: (index == 9).then(|| "https://cdn.discordapp.com/board/ninth.png".into()),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }];
     });
     let _ = app.update(edit(EditorEvent::Tab(crate::profile::look::Tab::Board)));
-    assert!(super::present(&app, "Favorites 8"));
-    assert!(super::present(&app, "Add up to 20 games"));
-    assert!(super::present(&app, "Show more"));
-    assert!(!super::present(&app, "Favorites 9"));
-    let cover = "https://cdn.discordapp.com/board/ninth.png";
-    assert!(
-        !crate::profile::profile_pictures(app.ctx())
-            .iter()
-            .any(|url| url == cover)
-    );
-    let _ = app.update(edit(EditorEvent::ToggleBoardWidget(0)));
-    assert!(super::present(&app, "Favorites 9"));
-    assert!(super::present(&app, "Show less"));
-    assert!(!super::present(&app, "Want to Play 9"));
+    // Every game shows, to move or take off, with how many more fit.
+    assert!(super::present(&app, "Liked 9"));
+    assert!(super::present(&app, "9 of 20 games"));
+    assert!(super::present(&app, "Favorite Game"), "a list to add");
     assert!(
         crate::profile::profile_pictures(app.ctx())
             .iter()
-            .any(|url| url == cover)
+            .any(|url| url == "https://cdn.discordapp.com/board/ninth.png")
     );
-    let _ = app.update(edit(EditorEvent::ToggleBoardWidget(0)));
-    assert!(!super::present(&app, "Favorites 9"));
-    assert!(!super::present(&app, "Show less"));
+    assert!(!shows(&app, BAR), "nothing to save yet");
+    let _ = app.update(edit(EditorEvent::Board(BoardEdit::Remove(
+        "Games I Like".into(),
+        "9".into(),
+    ))));
+    assert!(!super::present(&app, "Liked 9"));
+    assert!(super::present(&app, "8 of 20 games"));
+    assert!(shows(&app, BAR));
+    let saved = app
+        .client
+        .state()
+        .profile_editor
+        .as_ref()
+        .expect("open")
+        .change()
+        .and_then(|change| change.board)
+        .expect("the board changed");
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].games.len(), 8);
 }
 
 #[test]
@@ -421,10 +425,7 @@ fn the_editors_tabs_say_what_the_profile_will_show() {
     app.shell.frame.width = 1600.0;
     crate::window_bar::fit_window(&mut app);
     let _ = app.update(edit(EditorEvent::Tab(crate::profile::look::Tab::Board)));
-    for words in [
-        "Nothing on your board yet.",
-        "Adding more from Kairo is coming soon.",
-    ] {
+    for words in ["Your Widgets", "Add a widget", "Games I Like"] {
         assert!(shows(&app, words), "{words}");
     }
     let _ = app.update(edit(EditorEvent::Tab(crate::profile::look::Tab::Activity)));

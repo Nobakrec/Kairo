@@ -908,6 +908,16 @@ impl Api {
     /// Games by their ids, at most [`crate::widgets::GAMES_AT_ONCE`], as the
     /// client fetches them for a profile's widgets: `[{id, name, media: {icon,
     /// cover}, ...}]`, without those Discord doesn't know.
+    /// Replaces this account's whole profile board, as Discord's editor saves
+    /// it: `{widgets: [{id?, data: {type, games | application_id}}]}`.
+    pub async fn put_widgets(&self, body: &Value) -> Result<Value> {
+        self.json(with_json(
+            self.request(Method::PUT, "/users/@me/widgets"),
+            body,
+        ))
+        .await
+    }
+
     pub async fn games(&self, ids: &[&str]) -> Result<Value> {
         let query: Vec<_> = ids.iter().map(|id| format!("game_ids={id}")).collect();
         let path = format!("/games?{}", query.join("&"));

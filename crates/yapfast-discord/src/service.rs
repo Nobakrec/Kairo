@@ -3736,6 +3736,52 @@ impl Discord {
             .unwrap_or_default())
     }
 
+    /// Kairo: the games whose names match `query`, from the game list kept
+    /// for detection, named and pictured as Discord's `GET /games` gives
+    /// them, the best 20.
+    pub async fn search_games(&self, query: String) -> Vec<crate::widgets::Game> {
+        let found = tokio::task::spawn_blocking(move || {
+            crate::game_detection::search_catalog(&query, crate::widgets::GAMES_AT_ONCE)
+        })
+        .await
+        .unwrap_or_default();
+        if found.is_empty() {
+            return Vec::new();
+        }
+        let ids: Vec<&str> = found.iter().map(|(id, _)| id.as_str()).collect();
+        let known = match self.api.games(&ids).await {
+            Ok(answer) => crate::widgets::parse_games(&answer),
+            Err(error) => {
+                tracing::debug!(%error, "could not picture the games found");
+                Vec::new()
+            }
+        };
+        found
+            .into_iter()
+            .map(|(id, name)| {
+                known
+                    .iter()
+                    .find(|game| game.id == id)
+                    .cloned()
+                    .unwrap_or(crate::widgets::Game {
+                        id,
+                        name,
+                        icon: None,
+                    })
+            })
+            .collect()
+    }
+
+    /// Kairo: saves this account's game lists on its profile board, keeping
+    /// its other widgets as they are; a list left out is taken away.
+    pub async fn save_board(&self, lists: &[crate::widgets::List]) -> Result<()> {
+        let me = self.api.me().await?.id;
+        let current = self.api.profile(&me, None).await?;
+        let body = crate::widgets::board_body(&current, lists);
+        self.api.put_widgets(&body).await?;
+        Ok(())
+    }
+
     /// Names a board's games and applications. What Discord doesn't say
     /// stays as it is, and the board shows without it.
     pub async fn name_widgets(&self, widgets: &mut [crate::widgets::Widget]) {

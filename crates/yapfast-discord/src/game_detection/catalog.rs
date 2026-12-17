@@ -435,6 +435,41 @@ fn arguments_match(args: &[std::ffi::OsString], expected: &str) -> bool {
 }
 
 /// How long ago the list at `path` was fetched, or found unchanged.
+/// The games in the list at `path` whose names hold every word of `query`,
+/// a name starting with it first, then the shorter, at most `most`: read
+/// one game at a time, so the list never sits whole in memory.
+pub(super) fn search(path: &Path, query: &str, most: usize) -> Result<Vec<(String, String)>> {
+    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    if words.is_empty() {
+        return Ok(Vec::new());
+    }
+    let whole = words.join(" ");
+    let mut found: Vec<(bool, usize, String, String)> = Vec::new();
+    read_games(open(path)?, |game| {
+        let Some(id) = game.id.as_deref() else {
+            return Ok(());
+        };
+        let name = game.name.to_lowercase();
+        if words.iter().all(|word| name.contains(word.as_str()))
+            && !found.iter().any(|known| known.2 == id)
+        {
+            found.push((
+                !name.starts_with(&whole),
+                name.len(),
+                id.to_owned(),
+                game.name.to_string(),
+            ));
+        }
+        Ok(())
+    })?;
+    found.sort_unstable_by_key(|known| (known.0, known.1));
+    found.truncate(most);
+    Ok(found
+        .into_iter()
+        .map(|(_, _, id, name)| (id, name))
+        .collect())
+}
+
 pub(super) fn age(path: &Path) -> Option<Duration> {
     let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok()?;
     SystemTime::now().duration_since(modified).ok()

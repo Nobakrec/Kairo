@@ -34,6 +34,7 @@ use crate::{
     widgets::{Hsv, hsv_rgb, rgb_hsv},
 };
 
+mod board;
 mod card;
 mod colour;
 mod menus;
@@ -115,6 +116,13 @@ pub enum Event {
     TagQuery(String),
     /// Kairo: wear something owned, by its SKU; empty for none.
     Wear(yapfast_core::chat::Collectible, String),
+    /// Kairo: change the board's game lists.
+    Board(yapfast_core::application::BoardEdit),
+    /// Kairo: open the search to add a game to this list, or close it.
+    Adding(Option<String>),
+    /// Kairo: what's typed to find a game, and the pause after a stroke.
+    GameText(String),
+    GameSearch(u64),
     Tab(Tab),
     ToggleBoardWidget(usize),
     Side(bool),
@@ -159,6 +167,12 @@ pub struct Editor {
     side_reveal: f32,
     side_slide: Option<(f32, Instant)>,
     tag_query: String,
+    /// Kairo: the board list a game is being added to, what's typed to
+    /// find it, and how many times it's been typed in, so only the last
+    /// stroke's pause searches.
+    adding: Option<String>,
+    game_text: String,
+    game_typed: u64,
     bio: Draft,
     /// The Display Name Style window, while it's open.
     pub(crate) style: Option<crate::profile::name_style::Window>,
@@ -213,6 +227,9 @@ impl Editor {
             side: true,
             side_reveal: 1.0,
             side_slide: None,
+            adding: None,
+            game_text: String::new(),
+            game_typed: 0,
             tag_query: String::new(),
             bio: Draft::default(),
             style: None,
@@ -298,7 +315,11 @@ fn preview(state: &AppState, editor: &ProfileEditor) -> ProfileView {
         server_icon: fallback.and_then(|own| own.server_icon.clone()),
         theme: editor.theme().ok().flatten(),
         style: editor.name_style().map(Arc::new),
-        widgets: fallback.map(|own| own.widgets.clone()).unwrap_or_default(),
+        // Kairo: the board as it's edited here.
+        widgets: match &editor.board {
+            Some(board) => board.clone(),
+            None => fallback.map(|own| own.widgets.clone()).unwrap_or_default(),
+        },
         board_asked: fallback.is_some_and(|own| own.board_asked),
         board_named: fallback.is_some_and(|own| own.board_named),
         wishlist_place: fallback.and_then(|own| own.wishlist_place.clone()),
@@ -535,6 +556,38 @@ impl Editor {
                 editor.pop = None;
                 cx.dispatch(Action::ChooseCollectible(kind, sku));
             }
+            Event::Board(edit) => {
+                let added = matches!(edit, yapfast_core::application::BoardEdit::Add(..));
+                cx.dispatch(Action::EditBoard(edit));
+                if added {
+                    editor.adding = None;
+                }
+            }
+            Event::Adding(list) => {
+                let open = list.is_some();
+                editor.adding = list;
+                editor.game_text.clear();
+                cx.touch();
+                if open {
+                    return operation::focus(Id::new(board::GAME_SEARCH));
+                }
+            }
+            Event::GameText(query) => {
+                editor.game_text = query;
+                editor.game_typed += 1;
+                let typed = editor.game_typed;
+                return Task::perform(
+                    async { tokio::time::sleep(std::time::Duration::from_millis(250)).await },
+                    move |()| message(Event::GameSearch(typed)),
+                );
+            }
+            Event::GameSearch(typed) => {
+                if typed == editor.game_typed {
+                    cx.dispatch(Action::EditBoard(
+                        yapfast_core::application::BoardEdit::Search(editor.game_text.clone()),
+                    ));
+                }
+            }
             Event::TagQuery(query) => {
                 editor.tag_query = query;
                 return Task::none();
@@ -758,6 +811,7 @@ pub(super) fn editor_pictures(ctx: crate::ctx::Ctx<'_>) -> Vec<String> {
     // Kairo: what an open list shows, and the server tags' badges.
     if let Some(core) = ctx.state.profile_editor.as_ref() {
         urls.extend(owned::pictures(editor, core));
+        urls.extend(board::pictures(editor, core));
     }
     if editor.pop == Some(Pop::Tag) {
         urls.extend(
@@ -963,14 +1017,20 @@ fn editor_tabs<'a>(
             .width(Length::Fill)
             .height(1)
             .style(move |_| rounded(rule_ink, 0)),
-        crate::profile::full::editor_tab_page(
-            ctx,
-            &editor.shown,
-            tab,
-            inks,
-            board_note(ctx),
-            &editor.expanded_widgets,
-        ),
+        match ctx.state.profile_editor.as_ref() {
+            // Kairo: the main profile's board is changed here.
+            Some(core) if tab == Tab::Board && core.main() && board_note(ctx).is_none() => {
+                board::page(ctx, editor, core, inks)
+            }
+            _ => crate::profile::full::editor_tab_page(
+                ctx,
+                &editor.shown,
+                tab,
+                inks,
+                board_note(ctx),
+                &editor.expanded_widgets,
+            ),
+        },
     ]
     .spacing(16)
     .padding(Padding {

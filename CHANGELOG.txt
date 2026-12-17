@@ -48,6 +48,13 @@ NEW
     tiles now open a list of the ones you own. Pick one, or "No ...", and
     Save Changes. Profile frames still go through Discord's Shop for now.
 
+  Edit your profile board
+    In Edit Profile's Board tab, add games to Games I Like, Want to Play,
+    Games in Rotation and Favorite Game by searching their names, move
+    them up or down, take them off, write why you love your favorite,
+    and add or remove whole widgets. Save Changes puts it on your
+    profile. Search finds the games Discord can detect on PCs.
+
   Their own join and leave sounds
     Right-click someone and choose Their sounds to pick a sound that plays
     when they join or leave your call, in place of the usual one. Use the

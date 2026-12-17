@@ -750,6 +750,20 @@ and Games I Like are a grid of covers named on hover, starting with the first
 eight. Each widget has its own "Show more" and "Show less" when it holds more
 than that. Tags use sentence case, as the client's labels do.
 
+Kairo changes the main profile's game lists in the editor's Board tab:
+games added, taken off and moved, what's said about the favourite, and
+lists added or taken away, at most 1 favourite, 5 in rotation and 20 in
+the others, as Discord allows. A game is found by name in the list of games
+Discord detects, the one game detection keeps on disk, read a game at a
+time 250 ms after the last keystroke, a name starting with what was typed
+first; the best 20 are pictured by `GET /games`. Discord documents no
+search of its own. Save Changes, after the profile's other requests, sends
+`PUT /users/@me/widgets` `{widgets: [{id?, data: {type, games: [{game_id,
+comment?, tags?}]}}]}`, which replaces the whole board: the profile is read
+again first, and what isn't a game list (an application's widget) goes
+back as it came, in its place; an empty list is left out. Tags stay as
+they were.
+
 Games are named by `GET /games?game_ids=...`, at most 20 at once as the
 client asks, when the tab first opens, and only if it has any. A game's
 picture is `media.cover`, else `media.icon`, each `{type: "hash" | "url",

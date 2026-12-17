@@ -4237,6 +4237,11 @@ pub enum DiscordCommand {
     },
     /// What this account owns from Discord's shop; [`Event::Owned`] follows.
     OwnedCollectibles,
+    /// Games whose names match `query`, for the profile board;
+    /// [`Event::GamesFound`] follows.
+    SearchGames {
+        query: String,
+    },
     /// Name the games and applications on someone's board, read-only;
     /// [`Event::ProfileBoard`] follows.
     ProfileBoard {
@@ -5102,6 +5107,17 @@ pub struct ProfileChange {
     pub decoration: Option<Option<String>>,
     pub effect: Option<Option<String>>,
     pub nameplate: Option<Option<String>>,
+    /// Kairo: the profile board's game lists, in order, when they changed;
+    /// a list left out is taken away.
+    pub board: Option<Vec<BoardList>>,
+}
+
+/// Kairo: a game list on the profile board as it's to be saved.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BoardList {
+    /// Its heading, as [`ProfileWidget::title`] has it.
+    pub title: String,
+    pub games: Vec<ProfileGame>,
 }
 
 /// A change to how the Discord account stands with someone.
@@ -5367,6 +5383,11 @@ pub enum Event {
     },
     /// What [`DiscordCommand::OwnedCollectibles`] found.
     Owned(Owned),
+    /// What [`DiscordCommand::SearchGames`] found for `query`.
+    GamesFound {
+        query: String,
+        games: Vec<ProfileGame>,
+    },
     /// The board [`DiscordCommand::ProfileBoard`] named, with what Discord
     /// didn't say left as it was.
     ProfileBoard {

@@ -254,14 +254,19 @@ pub(super) fn command(
                     None => {
                         let (user, profile) = main_bodies(&change);
                         let tag = change.primary_server.clone();
+                        let board = change.board.as_deref().map(board_lists);
                         drop(change);
-                        discord
+                        let saved = discord
                             .save_main_profile(
                                 &user,
                                 &profile,
                                 tag.as_ref().map(|tag| tag.as_deref()),
                             )
-                            .await
+                            .await;
+                        match (saved, board) {
+                            (Ok(()), Some(board)) => discord.save_board(&board).await,
+                            (saved, _) => saved,
+                        }
                     }
                 };
                 let result = result.map_err(|error| {
@@ -277,6 +282,31 @@ pub(super) fn command(
                     }
                 });
                 let _ = events.send(Event::ProfileSaved { server, result });
+            });
+        }
+        DiscordCommand::SearchGames { query } => {
+            let Ok(discord) = discord else {
+                let _ = events.send(Event::GamesFound {
+                    query,
+                    games: Vec::new(),
+                });
+                return None;
+            };
+            let discord = discord.clone();
+            tokio::spawn(async move {
+                let games = discord
+                    .search_games(query.clone())
+                    .await
+                    .into_iter()
+                    .map(|game| crate::chat::ProfileGame {
+                        id: game.id,
+                        name: game.name,
+                        icon: game.icon,
+                        comment: None,
+                        tags: Vec::new(),
+                    })
+                    .collect();
+                let _ = events.send(Event::GamesFound { query, games });
             });
         }
         DiscordCommand::KairoMark(on) => {
@@ -463,6 +493,30 @@ fn server_bodies(change: &ProfileChange) -> (Value, Value) {
         profile.insert("pronouns".into(), pronouns.as_str().into());
     }
     (Value::Object(member), Value::Object(profile))
+}
+
+/// Kairo: the board's game lists as Discord's crate saves them, by type.
+fn board_lists(lists: &[crate::chat::BoardList]) -> Vec<crate::yapfast_discord::widgets::List> {
+    use crate::yapfast_discord::widgets::{List, WidgetGame, kind_of};
+    lists
+        .iter()
+        .filter_map(|list| {
+            Some(List {
+                kind: kind_of(&list.title)?.to_owned(),
+                games: list
+                    .games
+                    .iter()
+                    .map(|game| WidgetGame {
+                        id: game.id.clone(),
+                        comment: game.comment.clone(),
+                        name: game.name.clone(),
+                        icon: game.icon.clone(),
+                        tags: game.tags.clone(),
+                    })
+                    .collect(),
+            })
+        })
+        .collect()
 }
 
 /// What Discord's client sends for a change to the main profile: the

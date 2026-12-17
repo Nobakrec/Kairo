@@ -10,8 +10,8 @@
 
 use super::*;
 use crate::chat::{
-    Collectible, OwnProfile, Owned, Permission, PickedPicture, ProfileChange, ProfilePicture,
-    Wishlist,
+    BoardList, Collectible, OwnProfile, Owned, Permission, PickedPicture, ProfileChange,
+    ProfileGame, ProfilePicture, ProfileWidget, Wishlist,
 };
 
 /// The longest name, pronouns and bio Discord takes, in characters: a
@@ -65,6 +65,8 @@ pub struct Sent {
     pub tag: Option<Option<String>>,
     /// Kairo: what's worn from the shop, as chosen then.
     pub worn: Worn,
+    /// Kairo: the board as edited then.
+    pub board: Option<Vec<ProfileWidget>>,
     /// [`ProfileEditor::picture_edits`] then.
     pub picture_edits: u32,
 }
@@ -140,6 +142,11 @@ pub struct ProfileEditor {
     pub owned: Owned,
     pub chosen: Worn,
     pub kept: Worn,
+    /// Kairo: the profile board as edited here, none while it's as the
+    /// profile has it; the games found for adding, and what was searched.
+    pub board: Option<Vec<ProfileWidget>>,
+    pub games_found: Vec<ProfileGame>,
+    pub game_query: String,
     /// Saved, or failed part way, and waiting for what Discord now has.
     pub refreshing: bool,
     /// What the last save sent.
@@ -359,6 +366,17 @@ impl ProfileEditor {
             decoration: self.worn_change(Collectible::Decoration),
             effect: self.worn_change(Collectible::Effect),
             nameplate: self.worn_change(Collectible::Nameplate),
+            board: self.board.as_ref().filter(|_| self.main()).map(|board| {
+                board
+                    .iter()
+                    // An empty list isn't kept, as Discord's editor drops it.
+                    .filter(|widget| widget.lists_games && !widget.games.is_empty())
+                    .map(|widget| BoardList {
+                        title: widget.title.clone(),
+                        games: widget.games.clone(),
+                    })
+                    .collect()
+            }),
             theme: self
                 .theme()
                 .ok()
@@ -383,7 +401,8 @@ impl ProfileEditor {
             || change.name_style.is_some()
             || change.decoration.is_some()
             || change.effect.is_some()
-            || change.nameplate.is_some();
+            || change.nameplate.is_some()
+            || change.board.is_some();
         some.then_some(change)
     }
 }
@@ -649,6 +668,50 @@ impl Application {
         }
     }
 
+    /// Kairo: changes the board's game lists.
+    pub(super) fn edit_board(&mut self, edit: BoardEdit) -> Vec<Effect> {
+        let Some(editor) = self.state.edited_profile().filter(|editor| editor.main()) else {
+            return vec![];
+        };
+        if let BoardEdit::Search(query) = edit {
+            let query = query.trim().to_owned();
+            if query == editor.game_query {
+                return vec![];
+            }
+            editor.game_query.clone_from(&query);
+            if query.chars().count() < 2 {
+                editor.games_found.clear();
+                return vec![];
+            }
+            return vec![Effect::Backend(Command::Discord(
+                DiscordCommand::SearchGames { query },
+            ))];
+        }
+        let board = editor.board.get_or_insert_with(|| {
+            editor
+                .profile
+                .as_ref()
+                .map(|own| own.fallback.widgets.clone())
+                .unwrap_or_default()
+        });
+        apply_board_edit(board, edit);
+        // Back as the profile has it is no change.
+        let saved = editor.profile.as_ref().map(|own| &own.fallback.widgets);
+        if editor.board.as_ref() == saved {
+            editor.board = None;
+        }
+        vec![]
+    }
+
+    /// Kairo: the games found for a search, if it's still the one asked.
+    pub(super) fn games_found(&mut self, query: &str, games: Vec<ProfileGame>) {
+        if let Some(editor) = self.state.edited_profile()
+            && editor.game_query == query
+        {
+            editor.games_found = games;
+        }
+    }
+
     /// Picks the server whose tag to wear; an empty id for no tag.
     pub(super) fn choose_server_tag(&mut self, server: String) {
         if let Some(editor) = self.state.edited_profile() {
@@ -763,6 +826,7 @@ impl Application {
         editor.reset_look();
         editor.chosen_tag = None;
         editor.chosen = Worn::default();
+        editor.board = None;
         editor.avatar = PictureEdit::Keep;
         editor.banner = PictureEdit::Keep;
         editor.picture_edits += 1;
@@ -805,6 +869,7 @@ impl Application {
             name_style: editor.name_style(),
             tag: editor.chosen_tag.clone(),
             worn: editor.chosen.clone(),
+            board: editor.board.clone(),
             picture_edits: editor.picture_edits,
         });
         vec![Effect::Backend(Command::Discord(
@@ -841,6 +906,10 @@ impl Application {
                 let sent = sent.clone();
                 editor.error = None;
                 editor.kept_tag.clone_from(&sent.tag);
+                // The profile read back has the board as saved.
+                if sent.board.is_some() && editor.board == sent.board {
+                    editor.board = None;
+                }
                 for kind in [
                     Collectible::Decoration,
                     Collectible::Effect,
@@ -885,5 +954,168 @@ impl Application {
             return vec![];
         }
         vec![Effect::OpenPage(NITRO_PAGE.into())]
+    }
+}
+
+/// Kairo: a change to the profile board's game lists, each named by its
+/// heading, as [`ProfileWidget::title`] has it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BoardEdit {
+    /// Puts a game at the end of a list, making the list if it's not there.
+    Add(String, ProfileGame),
+    /// Takes a game, by id, off a list.
+    Remove(String, String),
+    /// Moves a game, by id, one place earlier (`true`) or later.
+    Move(String, String, bool),
+    /// What's said about the favourite game.
+    Comment(String),
+    /// Adds an empty list.
+    AddList(String),
+    /// Takes a list away.
+    RemoveList(String),
+    /// Looks for games to add whose names match.
+    Search(String),
+}
+
+/// The game lists Discord's board has, in the order its editor offers them.
+pub const BOARD_LISTS: [&str; 4] = [
+    "Favorite Game",
+    "Games in Rotation",
+    "Games I Like",
+    "Want to Play",
+];
+
+/// How many games a list holds, as Discord allows.
+pub fn board_most(title: &str) -> usize {
+    match title {
+        "Favorite Game" => 1,
+        "Games in Rotation" => 5,
+        _ => 20,
+    }
+}
+
+fn apply_board_edit(board: &mut Vec<ProfileWidget>, edit: BoardEdit) {
+    let list = |board: &mut Vec<ProfileWidget>, title: &str| -> Option<usize> {
+        board
+            .iter()
+            .position(|widget| widget.lists_games && widget.title == title)
+    };
+    match edit {
+        BoardEdit::Add(title, game) => {
+            let index = match list(board, &title) {
+                Some(index) => index,
+                None => {
+                    board.push(ProfileWidget {
+                        title: title.clone(),
+                        application: None,
+                        games: Vec::new(),
+                        lists_games: true,
+                    });
+                    board.len() - 1
+                }
+            };
+            let games = &mut board[index].games;
+            if games.iter().any(|known| known.id == game.id) {
+                return;
+            }
+            if title == "Favorite Game" {
+                // Its one game is swapped, keeping what was said.
+                let comment = games.first().and_then(|old| old.comment.clone());
+                games.clear();
+                games.push(ProfileGame { comment, ..game });
+            } else if games.len() < board_most(&title) {
+                games.push(game);
+            }
+        }
+        BoardEdit::Remove(title, id) => {
+            if let Some(index) = list(board, &title) {
+                board[index].games.retain(|game| game.id != id);
+            }
+        }
+        BoardEdit::Move(title, id, earlier) => {
+            if let Some(index) = list(board, &title) {
+                let games = &mut board[index].games;
+                if let Some(at) = games.iter().position(|game| game.id == id) {
+                    let to = if earlier {
+                        at.checked_sub(1)
+                    } else {
+                        Some(at + 1)
+                    };
+                    if let Some(to) = to.filter(|&to| to < games.len()) {
+                        games.swap(at, to);
+                    }
+                }
+            }
+        }
+        BoardEdit::Comment(comment) => {
+            if let Some(index) = list(board, "Favorite Game")
+                && let Some(game) = board[index].games.first_mut()
+            {
+                game.comment = Some(comment).filter(|comment| !comment.is_empty());
+            }
+        }
+        BoardEdit::AddList(title) => {
+            if list(board, &title).is_none() && BOARD_LISTS.contains(&title.as_str()) {
+                board.push(ProfileWidget {
+                    title,
+                    application: None,
+                    games: Vec::new(),
+                    lists_games: true,
+                });
+            }
+        }
+        BoardEdit::RemoveList(title) => {
+            board.retain(|widget| !(widget.lists_games && widget.title == title));
+        }
+        BoardEdit::Search(_) => {}
+    }
+}
+
+#[cfg(test)]
+mod board_tests {
+    use super::*;
+
+    fn game(id: &str) -> ProfileGame {
+        ProfileGame {
+            id: id.into(),
+            ..ProfileGame::default()
+        }
+    }
+
+    #[test]
+    fn board_edits_keep_discords_limits() {
+        let mut board = Vec::new();
+        for id in 0..25 {
+            apply_board_edit(
+                &mut board,
+                BoardEdit::Add("Games I Like".into(), game(&id.to_string())),
+            );
+        }
+        assert_eq!(board[0].games.len(), 20);
+        apply_board_edit(&mut board, BoardEdit::Add("Games I Like".into(), game("3")));
+        assert_eq!(board[0].games.len(), 20);
+        apply_board_edit(
+            &mut board,
+            BoardEdit::Move("Games I Like".into(), "1".into(), true),
+        );
+        assert_eq!(board[0].games[0].id, "1");
+        apply_board_edit(
+            &mut board,
+            BoardEdit::Add("Favorite Game".into(), game("a")),
+        );
+        apply_board_edit(&mut board, BoardEdit::Comment("so good".into()));
+        apply_board_edit(
+            &mut board,
+            BoardEdit::Add("Favorite Game".into(), game("b")),
+        );
+        assert_eq!(
+            board[1].games,
+            vec![ProfileGame {
+                comment: Some("so good".into()),
+                ..game("b")
+            }]
+        );
+        apply_board_edit(&mut board, BoardEdit::RemoveList("Games I Like".into()));
+        assert_eq!(board.len(), 1);
     }
 }
