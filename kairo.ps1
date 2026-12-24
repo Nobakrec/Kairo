@@ -114,7 +114,7 @@ function Remove-OldBuildFiles([string]$ProfileDir, $Used) {
     foreach ($dir in $old) {
         try { [System.IO.Directory]::Delete($dir.FullName, $true) } catch { $failed++ }
     }
-    Write-Host ("Freed {0:N1} GB." -f ([Math]::Max(0, $drive.AvailableFreeSpace - $before) / 1GB))
+    Write-Host ("Freed {0:N1} GB." -f (($drive.AvailableFreeSpace - $before) / 1GB))
     if ($failed) { Write-Warning "$failed folders were in use. Close Kairo and the next build deletes them." }
 }
 
