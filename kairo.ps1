@@ -58,51 +58,64 @@ $env:Path = "$(Split-Path $nasm);$env:Path"
 
 # Builds with Cargo, then deletes what earlier builds left in the profile's
 # folder that this build no longer uses: old versions of Kairo's crates and
-# of its dependencies, which pile up to tens of GB. Cargo names each built
-# piece with a hash and tells which pieces the build used, so only pieces
-# no build of this code needs go; at worst a deleted piece is built again.
+# of its dependencies, which pile up to tens of GB. Cargo keeps each built
+# piece in build\<name>\<hash> and tells which pieces the build used, so
+# only the others go; at worst a deleted piece is built again.
 # Returns Cargo's exit code.
 function Invoke-KairoBuild([string]$ProfileDir, [string[]]$CargoArgs) {
     $used = New-Object 'System.Collections.Generic.HashSet[string]'
-    $hash = [regex]'-([0-9a-f]{16})(?=[.\\/]|$)'
+    # A piece's folder, in a path as JSON writes it: \ is \\ there.
+    $piece = [regex]'[\\/]build[\\/]+([^\\/"]+)[\\/]+([0-9a-f]{16})(?=[\\/"])'
     cargo build @CargoArgs --message-format json-render-diagnostics | ForEach-Object {
         if (-not $_.StartsWith('{')) { Write-Host $_; return }
-        foreach ($m in $hash.Matches($_)) { [void]$used.Add($m.Groups[1].Value) }
+        foreach ($m in $piece.Matches($_)) { [void]$used.Add($m.Groups[1].Value + '/' + $m.Groups[2].Value) }
     }
     $code = $LASTEXITCODE
-    if ($code -ne 0 -or $used.Count -lt 50 -or -not (Test-Path $ProfileDir)) { return $code }
-    $freed = 0L
-    foreach ($folder in 'deps', 'build', '.fingerprint') {
-        $path = Join-Path $ProfileDir $folder
-        if (-not (Test-Path $path)) { continue }
-        Get-ChildItem -LiteralPath $path -Force | ForEach-Object {
-            $m = $hash.Match($_.Name)
-            if ($m.Success -and -not $used.Contains($m.Groups[1].Value)) {
-                if ($_.PSIsContainer) {
-                    $freed += (Get-ChildItem -LiteralPath $_.FullName -Recurse -File -Force -ErrorAction SilentlyContinue |
-                        Measure-Object Length -Sum).Sum
-                } else {
-                    $freed += $_.Length
-                }
-                Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
-            }
+    if ($code -eq 0) { Remove-OldBuildFiles $ProfileDir $used }
+    return $code
+}
+
+function Remove-OldBuildFiles([string]$ProfileDir, $Used) {
+    $build = Join-Path $ProfileDir 'build'
+    if (-not (Test-Path $build)) { return }
+    $old = @()
+    $kept = 0
+    foreach ($crate in Get-ChildItem -LiteralPath $build -Directory -Force) {
+        $spare = @()
+        foreach ($dir in Get-ChildItem -LiteralPath $crate.FullName -Directory -Force) {
+            if ($dir.Name -notmatch '^[0-9a-f]{16}$') { continue }
+            if ($Used.Contains($crate.Name + '/' + $dir.Name)) { $kept++ } else { $spare += $dir }
         }
+        # Cargo names a program by where it's copied to, not by its piece:
+        # the newest one built is the one in use.
+        $program = $spare |
+            Where-Object { Test-Path (Join-Path $_.FullName 'fingerprint/bin-*') } |
+            Sort-Object { (Get-Item -LiteralPath (Join-Path $_.FullName 'fingerprint')).LastWriteTime } |
+            Select-Object -Last 1
+        $old += @($spare | Where-Object { -not $program -or $_.FullName -ne $program.FullName })
     }
-    # Incremental builds' caches a month unused.
+    if ($kept -lt 100) {
+        Write-Warning "Couldn't tell which build files are old, so none were deleted."
+        return
+    }
+    # Incremental builds' caches: the newest of each crate's is in use.
     $incremental = Join-Path $ProfileDir 'incremental'
     if (Test-Path $incremental) {
-        Get-ChildItem -LiteralPath $incremental -Directory |
-            Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-30) } |
-            ForEach-Object {
-                $freed += (Get-ChildItem -LiteralPath $_.FullName -Recurse -File -Force -ErrorAction SilentlyContinue |
-                    Measure-Object Length -Sum).Sum
-                Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
-            }
+        $old += @(Get-ChildItem -LiteralPath $incremental -Directory |
+            Where-Object { $_.Name -notlike 'build_script_build-*' } |
+            Group-Object { $_.Name -replace '-[0-9a-z]+$', '' } |
+            ForEach-Object { $_.Group | Sort-Object LastWriteTime -Descending | Select-Object -Skip 1 })
     }
-    if ($freed -gt 0) {
-        Write-Host ("Deleted {0:N1} GB of old build files." -f ($freed / 1GB))
+    if ($old.Count -eq 0) { return }
+    Write-Host "Deleting $($old.Count) folders of old build files..."
+    $drive = New-Object System.IO.DriveInfo ([System.IO.Path]::GetPathRoot((Resolve-Path $ProfileDir).Path))
+    $before = $drive.AvailableFreeSpace
+    $failed = 0
+    foreach ($dir in $old) {
+        try { [System.IO.Directory]::Delete($dir.FullName, $true) } catch { $failed++ }
     }
-    return $code
+    Write-Host ("Freed {0:N1} GB." -f ([Math]::Max(0, $drive.AvailableFreeSpace - $before) / 1GB))
+    if ($failed) { Write-Warning "$failed folders were in use. Close Kairo and the next build deletes them." }
 }
 
 if ($SetupOnly) { return }
