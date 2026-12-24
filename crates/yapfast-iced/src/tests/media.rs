@@ -340,12 +340,45 @@ fn a_link_previews_thumbnail_uncovers_opens_and_has_its_menu() {
 }
 
 #[test]
+fn a_spoiler_covers_the_whole_component_preview_and_settings_leave_app_cards_alone() {
+    use yapfast_core::chat::{Card, CardRow};
+    let (mut app, _folder) = preview();
+    let card = |text: &str, from_embed| Card {
+        from_embed,
+        spoiler: from_embed,
+        rows: vec![CardRow::Text {
+            text: text.into(),
+            beside: None,
+        }],
+        ..Default::default()
+    };
+    only(
+        &mut app,
+        ChatMessage {
+            cards: vec![card("App text", false), card("Preview text", true)],
+            ..Default::default()
+        },
+    );
+    assert!(shows(&app, "App text"));
+    assert!(!shows(&app, "Preview text"));
+    let at = bounds_of(&app, "SPOILER").center();
+    let messages = clicked(&app, at, iced::mouse::Button::Left);
+    apply(&mut app, messages);
+    assert!(shows(&app, "Preview text"));
+    app.layout.prefs.link_previews = Some(false);
+    assert!(!shows(&app, "Preview text"));
+    assert!(shows(&app, "App text"));
+}
+
+#[test]
 fn an_app_cards_thumbnail_uncovers_opens_and_has_its_menu() {
     use yapfast_core::chat::{Beside, Card, CardRow};
     a_thumbnail_uncovers_opens_and_has_its_menu(ChatMessage {
         bot: true,
         cards: vec![Card {
             framed: true,
+            from_embed: false,
+            spoiler: false,
             color: None,
             rows: vec![CardRow::Text {
                 text: "Today's map".into(),
@@ -692,8 +725,82 @@ fn a_video_full_screen_plays_pauses_and_moves_five_seconds_from_the_keys() {
     app.playback.clip_time = Some(10_000);
     press(&mut app, key::Named::ArrowLeft);
     assert_eq!(video_commands(&mut app), [VideoCommand::Seek(5_000)]);
+    app.playback.clip_volume = 1;
     press(&mut app, key::Named::Escape);
     assert!(!app.playback.clip_full, "back in its cell");
+    assert_eq!(app.playback.clip_volume, 0, "its volume slider goes too");
+}
+
+#[test]
+fn escape_closes_a_video_volume_slider_in_its_cell() {
+    use crate::{app::Message, playback::Clip};
+    let (mut app, _folder) = preview();
+    a_video_full_screen(&mut app);
+    let _ = crate::playback::clip_event(&mut app, Clip::Full(false));
+    assert!(!app.playback.clip_full);
+    app.playback.clip_volume = 1;
+    let _ = app.update(Message::Key(
+        keyboard::Key::Named(key::Named::Escape),
+        keyboard::Modifiers::default(),
+    ));
+    assert_eq!(app.playback.clip_volume, 0);
+
+    // Back from full screen, the composer has the keys and passes Escape on.
+    app.playback.clip_volume = 1;
+    super::interact(&mut app, |ui| {
+        ui.click(iced::widget::Id::new(crate::composer::COMPOSER))
+            .expect("the composer");
+        ui.tap_key(keyboard::Key::Named(key::Named::Escape));
+    });
+    assert_eq!(app.playback.clip_volume, 0, "Escape from the composer");
+}
+
+#[test]
+fn losing_focus_closes_the_volume_sliders() {
+    use crate::{app::Message, playback::Event};
+    let (mut app, _folder) = preview();
+    a_video_full_screen(&mut app);
+    app.playback.clip_volume = 1;
+    let _ = crate::playback::voice_event(&mut app, Event::VolumeHover("i0".into(), true));
+    assert_eq!(app.playback.clip_volume, 1);
+    assert!(app.playback.voice_volume.is_some());
+    let id = app.shell.window.expect("the window");
+    let _ = app.update(Message::Shell(crate::shell::Event::Focused(id, false)));
+    assert_eq!(app.playback.clip_volume, 0, "the video's slider closed");
+    assert!(
+        app.playback.voice_volume.is_none(),
+        "the voice message's too"
+    );
+}
+
+#[test]
+fn opening_settings_closes_a_videos_volume_slider() {
+    use crate::{app::Message, playback::Clip};
+    let (mut app, _folder) = preview();
+    a_video_full_screen(&mut app);
+    app.playback.clip_volume = 1;
+    let _ = app.open_settings(crate::settings::Section::Themes);
+    let _ = app.sync();
+    assert!(app.win.settings.is_open());
+    assert_eq!(app.playback.clip_volume, 0, "the volume slider closed");
+    let window = app.shell.frame;
+    let size = crate::viewer::fitted(window, Some((1280, 720)));
+    let room = crate::viewer::room(window);
+    let top = ((room.height - size.height) / 2.0).max(0.0);
+    let foot_y = crate::viewer::BAR + top + size.height + 8.0;
+    let foot_right = (window.width + size.width.max(360.0)) / 2.0;
+    let slider_x = foot_right - 6.0 - 28.0 - 6.0 - 14.0;
+    let on_slider = clicked(
+        &app,
+        iced::Point::new(slider_x, foot_y - 74.0),
+        iced::mouse::Button::Left,
+    );
+    assert!(
+        !on_slider
+            .iter()
+            .any(|message| matches!(message, Message::Clip(Clip::Volume(_)))),
+        "Settings takes the press at the slider's old place"
+    );
 }
 
 #[test]
@@ -918,6 +1025,8 @@ fn a_store_button_on_a_bots_message_without_its_app_opens_the_bots_store() {
             sender: "discord:42".into(),
             cards: vec![Card {
                 framed: false,
+                from_embed: false,
+                spoiler: false,
                 color: None,
                 rows: vec![CardRow::Buttons(vec![CardButton {
                     label: String::new(),

@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use crate::layout::Layout;
+use yapfast_core::i18n::later;
 
 /// The renderer for this start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,7 +30,8 @@ pub struct Plan {
 
 /// What a start after a failed GPU says. The technical reason stays in the
 /// log.
-pub const NOTICE: &str = "GPU rendering failed to start, so Kairo is using software rendering.";
+pub const NOTICE: &str =
+    later("GPU rendering failed to start, so Kairo is using software rendering.");
 
 /// The data folder, kept once [`plan`] has it so [`healthy`] can clear the
 /// marker from the window's thread without the path being threaded there.

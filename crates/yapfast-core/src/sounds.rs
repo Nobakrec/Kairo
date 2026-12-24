@@ -1,12 +1,13 @@
-//! Yapfast's own short sounds for calls and messages: joining and leaving, mute and
-//! deafen, a new message or mention, someone starting or stopping a stream,
-//! and someone starting or stopping watching one. They come in six sets with one
-//! character each, all in F major pentatonic so any two sound well together.
+//! Yapfast's own short sounds for calls and messages: joining, leaving and being
+//! moved, mute and deafen, the camera, a new message or mention, a stream
+//! starting or stopping, and someone starting or stopping watching one. They
+//! come in six sets with one character each, all in F major pentatonic so any two sound well together.
 //! Four are synthesized as they play; two play the score on one recorded
 //! note each, the only sound bundled.
 
 use std::{
     collections::HashMap,
+    path::PathBuf,
     sync::{
         Arc, LazyLock, RwLock,
         atomic::{AtomicUsize, Ordering},
@@ -128,14 +129,23 @@ pub enum Sound {
     /// it as [`Sound::Join`] (see [`Sound::kind`]); only a set with its own
     /// recording for it, as Kairo's, sounds different.
     YouJoin,
-    /// Someone left that call, or this account did.
+    /// Someone else left that call.
     Leave,
+    /// This account left the call, or lost it.
+    Disconnect,
+    /// Someone moved this account to another call.
+    Moved,
     Mute,
     Unmute,
     Deafen,
     Undeafen,
+    /// This account's camera came on in a call.
+    CameraOn,
+    CameraOff,
     /// A message that notifies.
     Message,
+    /// A message in the conversation in front, for those who ask for it.
+    CurrentChannel,
     /// A message that mentions this account.
     Mention,
     /// Someone else started watching this account's stream, or the one it
@@ -143,13 +153,15 @@ pub enum Sound {
     ViewerJoin,
     /// Someone else stopped watching it.
     ViewerLeave,
-    /// Someone else in the call started streaming.
+    /// Someone in the call, this account included, started streaming.
     StreamStart,
-    /// Someone else stopped streaming, staying in the call.
+    /// They stopped, staying in the call.
     StreamStop,
-    /// Push-to-talk started transmitting.
+    /// Someone started a Discord Activity in the call.
+    ActivityStart,
+    /// Push-to-talk started transmitting, or push-to-mute stopped muting.
     PttActivate,
-    /// Push-to-talk stopped transmitting.
+    /// Push-to-talk stopped transmitting, or push-to-mute started muting.
     PttDeactivate,
 }
 
@@ -175,7 +187,8 @@ pub fn set_themed(sounds: HashMap<Sound, ThemedSound>) {
 
 fn themed(sound: Sound) -> Option<(Arc<[i16]>, f32)> {
     let themed = THEMED.read().ok()?;
-    let choice = themed.get(&sound.kind())?;
+    let kind = sound.kind();
+    let choice = themed.get(&kind).or_else(|| themed.get(&kind.follows()?))?;
     if choice.samples.is_empty() {
         return None;
     }
@@ -193,22 +206,40 @@ impl Sound {
         }
     }
 
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 20] = [
         Self::Join,
         Self::Leave,
+        Self::Disconnect,
+        Self::Moved,
         Self::Mute,
         Self::Unmute,
         Self::Deafen,
         Self::Undeafen,
+        Self::CameraOn,
+        Self::CameraOff,
         Self::Message,
+        Self::CurrentChannel,
         Self::Mention,
         Self::ViewerJoin,
         Self::ViewerLeave,
         Self::StreamStart,
         Self::StreamStop,
+        Self::ActivityStart,
         Self::PttActivate,
         Self::PttDeactivate,
     ];
+
+    /// The sound that played for this one's event before it had its own. A
+    /// theme, a plugin or a person's file that names that one and not this
+    /// one still sounds for both.
+    pub fn follows(self) -> Option<Self> {
+        match self {
+            Self::Disconnect => Some(Self::Leave),
+            Self::Moved => Some(Self::Join),
+            Self::CurrentChannel => Some(Self::Message),
+            _ => None,
+        }
+    }
 }
 
 /// The MIDI notes the sounds use.
@@ -226,13 +257,31 @@ fn score(sound: Sound) -> (&'static [(f32, f32, f32)], f32, f32) {
         // Rising as someone arrives, falling as they go.
         Sound::Join | Sound::YouJoin => (&[(0.0, C4, 0.8), (0.14, F4, 1.0)], 1.0, 0.0),
         Sound::Leave => (&[(0.0, F4, 0.9), (0.16, C4, 0.75)], 1.0, -1.5),
+        // Mention's three notes the other way and slower: the call winding
+        // down for this account rather than for someone else.
+        Sound::Disconnect => (
+            &[(0.0, A4, 0.8), (0.12, F4, 0.8), (0.26, C4, 0.75)],
+            1.0,
+            -1.0,
+        ),
+        // Down and over to a new place.
+        Sound::Moved => (
+            &[(0.0, F4, 0.75), (0.1, C4, 0.7), (0.22, A4, 0.95)],
+            0.9,
+            -1.0,
+        ),
         // Quick flicks, quieter, since they're heard most.
         Sound::Mute => (&[(0.0, A4, 0.8), (0.08, F4, 0.7)], 0.45, -4.0),
         Sound::Unmute => (&[(0.0, F4, 0.7), (0.08, A4, 0.8)], 0.45, -4.0),
         // Mute's flicks, lower.
         Sound::Deafen => (&[(0.0, C4, 0.8), (0.09, F3, 0.7)], 0.5, -3.0),
         Sound::Undeafen => (&[(0.0, F3, 0.7), (0.09, C4, 0.8)], 0.5, -3.0),
+        // The same flicks over a fifth, which streams open with.
+        Sound::CameraOn => (&[(0.0, F4, 0.65), (0.08, C5, 0.8)], 0.55, -4.0),
+        Sound::CameraOff => (&[(0.0, C5, 0.75), (0.08, F4, 0.65)], 0.55, -4.5),
         Sound::Message => (&[(0.0, F4, 0.6), (0.0, A4, 0.8)], 0.8, -2.0),
+        // One note of Message's two, quieter: it's being read already.
+        Sound::CurrentChannel => (&[(0.0, A4, 0.6)], 0.6, -7.0),
         Sound::Mention => (
             &[(0.0, C4, 0.7), (0.09, F4, 0.8), (0.18, A4, 1.0)],
             0.9,
@@ -253,6 +302,17 @@ fn score(sound: Sound) -> (&'static [(f32, f32, f32)], f32, f32) {
             &[(0.0, F5, 0.75), (0.13, F4, 0.65), (0.13, C5, 0.55)],
             0.9,
             -3.5,
+        ),
+        // Four light steps up, playful.
+        Sound::ActivityStart => (
+            &[
+                (0.0, F4, 0.6),
+                (0.07, A4, 0.65),
+                (0.14, C5, 0.7),
+                (0.24, F5, 0.8),
+            ],
+            0.7,
+            -3.0,
         ),
         // Short, light clicks for push-to-talk: higher to open, lower to close.
         Sound::PttActivate => (&[(0.0, C5, 0.55)], 0.38, -7.0),
@@ -412,6 +472,36 @@ pub fn render(set: SoundSet, sound: Sound) -> Vec<f32> {
         set
     };
     let (notes, fade, loudness) = score(sound);
+    render_notes(set, notes, fade, loudness)
+}
+
+/// One repetition of a call tone in `set`, as [`render`]'s samples: an
+/// incoming call's ring climbs an arpeggio twice, as a phone's ring rises,
+/// and the ringback heard while calling someone is two soft notes.
+#[cfg(feature = "discord")]
+pub(crate) fn render_ring(set: SoundSet, tone: crate::ring::Tone) -> Vec<f32> {
+    match tone {
+        crate::ring::Tone::Incoming => render_notes(
+            set,
+            &[
+                (0.0, F4, 0.8),
+                (0.16, A4, 0.85),
+                (0.32, C5, 1.0),
+                (0.8, F4, 0.8),
+                (0.96, A4, 0.85),
+                (1.12, C5, 1.0),
+            ],
+            1.0,
+            1.5,
+        ),
+        crate::ring::Tone::Outgoing => {
+            render_notes(set, &[(0.0, F4, 0.7), (0.4, C5, 0.7)], 1.0, -4.0)
+        }
+    }
+}
+
+/// `notes` (start in seconds, MIDI note, velocity) played on `set`.
+fn render_notes(set: SoundSet, notes: &[(f32, f32, f32)], fade: f32, loudness: f32) -> Vec<f32> {
     let last = notes.iter().fold(0.0f32, |last, note| last.max(note.0));
     let mut dry = vec![0.0f32; ((last + 2.0) * RATE as f32) as usize];
     for &(start, midi, velocity) in notes {
@@ -444,11 +534,11 @@ pub fn render(set: SoundSet, sound: Sound) -> Vec<f32> {
             .expect("buffers sized by the plan");
         output
     };
-    let sound = spectrum(&dry);
+    let notes = spectrum(&dry);
     let wet: Vec<Vec<f32>> = room
         .iter()
         .map(|response| {
-            let mut product: Vec<_> = sound
+            let mut product: Vec<_> = notes
                 .iter()
                 .zip(spectrum(response))
                 .map(|(a, b)| a * b * ROOM / length as f32)
@@ -549,17 +639,28 @@ pub fn play(set: SoundSet, sound: Sound, volume: f32, speaker: Option<&str>) {
 /// milliseconds), so none of them stays in memory. `None` where it has none.
 fn kairo(sound: Sound) -> Option<Arc<[i16]>> {
     let bytes: &'static [u8] = match sound {
-        Sound::YouJoin => include_bytes!("../../../assets/sounds/kairo/you-join.mp3"),
+        // Moved to another call is a call joined, as it sounded before it
+        // had a sound of its own.
+        Sound::YouJoin | Sound::Moved => {
+            include_bytes!("../../../assets/sounds/kairo/you-join.mp3")
+        }
         Sound::Join => include_bytes!("../../../assets/sounds/kairo/join.mp3"),
-        Sound::Leave => include_bytes!("../../../assets/sounds/kairo/leave.mp3"),
+        Sound::Leave | Sound::Disconnect => {
+            include_bytes!("../../../assets/sounds/kairo/leave.mp3")
+        }
         Sound::Mute => include_bytes!("../../../assets/sounds/kairo/mute.mp3"),
         Sound::Unmute => include_bytes!("../../../assets/sounds/kairo/unmute.mp3"),
         Sound::Deafen => include_bytes!("../../../assets/sounds/kairo/deafen.mp3"),
-        Sound::Message => include_bytes!("../../../assets/sounds/kairo/message.mp3"),
+        Sound::Message | Sound::CurrentChannel => {
+            include_bytes!("../../../assets/sounds/kairo/message.mp3")
+        }
         Sound::StreamStart => include_bytes!("../../../assets/sounds/kairo/stream-start.mp3"),
         // No recording of its own yet: the default set's.
         Sound::Mention
         | Sound::Undeafen
+        | Sound::CameraOn
+        | Sound::CameraOff
+        | Sound::ActivityStart
         | Sound::ViewerJoin
         | Sound::ViewerLeave
         | Sound::StreamStop
@@ -600,21 +701,50 @@ static CUES_PLAYING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicU
 /// Plays shared, decoded 48 kHz interleaved stereo at `volume` from [`gain`].
 /// Dropped while [`MOST_AT_ONCE`] are still playing.
 pub fn play_decoded(samples: Arc<[i16]>, volume: f32, speaker: Option<&str>) {
-    play_counted(samples, volume, speaker, &PLAYING, MOST_AT_ONCE);
+    let play = decoded(samples, volume);
+    play_counted(volume, speaker, &PLAYING, MOST_AT_ONCE, play);
 }
 
 /// A theme's hover or click sound, as [`play_decoded`], but counted apart
 /// from the app's sounds: dropped while [`MOST_CUES_AT_ONCE`] still play.
 pub fn play_cue(samples: Arc<[i16]>, volume: f32, speaker: Option<&str>) {
-    play_counted(samples, volume, speaker, &CUES_PLAYING, MOST_CUES_AT_ONCE);
+    let play = decoded(samples, volume);
+    play_counted(volume, speaker, &CUES_PLAYING, MOST_CUES_AT_ONCE, play);
 }
 
-fn play_counted(
+fn decoded(
     samples: Arc<[i16]>,
+    volume: f32,
+) -> impl FnOnce(Option<&str>) -> anyhow::Result<()> + Send + 'static {
+    move |speaker| {
+        let scaled = samples
+            .iter()
+            .map(|sample| f32::from(*sample) / f32::from(i16::MAX) * volume);
+        play_samples(scaled, speaker)
+    }
+}
+
+/// Plays a file of 48 kHz interleaved stereo 16-bit little-endian samples as
+/// [`play_decoded`] does, reading it as it plays, so nothing holds it between
+/// plays.
+pub fn play_file(file: PathBuf, volume: f32, speaker: Option<&str>) {
+    play_counted(volume, speaker, &PLAYING, MOST_AT_ONCE, move |speaker| {
+        let bytes = std::fs::read(file)?;
+        let scaled =
+            bytes.as_chunks::<2>().0.iter().map(|sample| {
+                f32::from(i16::from_le_bytes(*sample)) / f32::from(i16::MAX) * volume
+            });
+        play_samples(scaled, speaker)
+    });
+}
+
+/// Runs `play` on a thread of its own, unless `most` counted by `count` still do.
+fn play_counted(
     volume: f32,
     speaker: Option<&str>,
     count: &'static std::sync::atomic::AtomicUsize,
     most: usize,
+    play: impl FnOnce(Option<&str>) -> anyhow::Result<()> + Send + 'static,
 ) {
     use std::sync::atomic::Ordering;
     if volume <= 0.0 {
@@ -628,10 +758,7 @@ fn play_counted(
     let started = std::thread::Builder::new()
         .name("yapfast-sound".into())
         .spawn(move || {
-            let scaled = samples
-                .iter()
-                .map(|sample| f32::from(*sample) / f32::from(i16::MAX) * volume);
-            if let Err(error) = play_samples(scaled, speaker.as_deref()) {
+            if let Err(error) = play(speaker.as_deref()) {
                 tracing::warn!(
                     error = format!("{error:#}"),
                     "could not play a decoded sound"
@@ -684,16 +811,22 @@ pub fn event_name(sound: Sound) -> &'static str {
         // Kairo's own join is a join.
         Sound::Join | Sound::YouJoin => "join",
         Sound::Leave => "leave",
+        Sound::Disconnect => "disconnect",
+        Sound::Moved => "moved",
         Sound::Mute => "mute",
         Sound::Unmute => "unmute",
         Sound::Deafen => "deafen",
         Sound::Undeafen => "undeafen",
+        Sound::CameraOn => "camera_on",
+        Sound::CameraOff => "camera_off",
         Sound::Message => "message",
+        Sound::CurrentChannel => "current_channel",
         Sound::Mention => "mention",
         Sound::ViewerJoin => "viewer_join",
         Sound::ViewerLeave => "viewer_leave",
         Sound::StreamStart => "stream_start",
         Sound::StreamStop => "stream_stop",
+        Sound::ActivityStart => "activity_start",
         Sound::PttActivate => "ptt_activate",
         Sound::PttDeactivate => "ptt_deactivate",
     }

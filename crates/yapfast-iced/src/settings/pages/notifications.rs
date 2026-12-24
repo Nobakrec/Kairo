@@ -20,6 +20,7 @@ use crate::{
     form,
     kairo::Switch,
 };
+use yapfast_core::i18n::{self, tr};
 
 impl<'a> Page<'a> {
     pub(in crate::settings) fn notifications_page(self) -> Element<'a, Message> {
@@ -27,11 +28,13 @@ impl<'a> Page<'a> {
         let prefs = &self.cx.layout.prefs;
         let on = prefs.notifications.unwrap_or(true);
         let rules = if cfg!(feature = "matrix") && self.linked() {
-            "Each Discord server's notification settings and your Matrix notification rules decide"
+            tr(
+                "Each Discord server's notification settings and your Matrix notification rules decide",
+            )
         } else if cfg!(feature = "matrix") {
-            "Your Matrix notification rules decide"
+            tr("Your Matrix notification rules decide")
         } else {
-            "Each Discord server's notification settings decide"
+            tr("Each Discord server's notification settings decide")
         };
         let words = prefs.notification_text.unwrap_or(true);
         let more = crate::app::settings(crate::settings::Event::More(Key::Notifications));
@@ -40,7 +43,10 @@ impl<'a> Page<'a> {
             .push(
                 self.row(Key::Notifications)
                     .more(
-                        format!("{rules} which messages notify: usually DMs and mentions."),
+                        i18n::fill(
+                            tr("{} which messages notify: usually DMs and mentions."),
+                            &[&rules],
+                        ),
                         self.s.more == Some(Key::Notifications),
                         more,
                     )
@@ -53,7 +59,7 @@ impl<'a> Page<'a> {
                     words,
                     on.then(|| pref(Pref::NotificationText(!words))),
                 )
-                .off((!on).then_some("Desktop notifications are off."))
+                .off((!on).then_some(tr("Desktop notifications are off.")))
                 .view(look),
             );
         // Only on Windows, as Discord's client offers it: on Linux an

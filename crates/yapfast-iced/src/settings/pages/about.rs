@@ -14,6 +14,7 @@ use crate::{
     form,
     pictures::Icon,
 };
+use yapfast_core::i18n::tr;
 
 /// About's links.
 pub(super) const WEBSITE: &str = "https://yapfast.com";
@@ -32,7 +33,7 @@ impl<'a> Page<'a> {
         let build = self.cx.build;
         let prefs = &self.cx.layout.prefs;
         let mut channel = row![
-            text(build.channel.as_str())
+            text(tr(build.channel))
                 .size(13)
                 .font(BOLD)
                 .color(build_tint(theme, build.tone))
@@ -60,9 +61,9 @@ impl<'a> Page<'a> {
                 action(
                     theme,
                     if settings.copied {
-                        "Copied"
+                        tr("Copied")
                     } else {
-                        "Copy version"
+                        tr("Copy version")
                     },
                     Kind::Plain,
                     Some(crate::app::settings(Event::CopyVersion)),
@@ -91,7 +92,7 @@ impl<'a> Page<'a> {
                         .check_for_updates
                         .then(|| pref(Pref::Nightlies(!prefs.update_nightlies))),
                 )
-                .off((!prefs.check_for_updates).then_some("Update checks are turned off."))
+                .off((!prefs.check_for_updates).then_some(tr("Update checks are turned off.")))
                 .view(look),
             )
             .push({
@@ -167,7 +168,7 @@ impl<'a> Page<'a> {
             link("Kairo's Discord", Icon::Discord, DISCORD),
         ])));
         let credits = text(
-            "Icons from Solar by 480 Design (CC BY 4.0), many of them adapted, and from Lucide (ISC).",
+            tr("Icons from Solar by 480 Design (CC BY 4.0), many of them adapted, and from Lucide (ISC)."),
         )
         .size(12)
         .color(theme.faint);

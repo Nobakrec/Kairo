@@ -61,6 +61,7 @@ mod plugin_more;
 mod render;
 mod roles;
 mod server_settings;
+mod split_message;
 mod stickers;
 
 pub use channels::Channels;
@@ -208,7 +209,7 @@ pub(crate) struct Chat {
     states: Option<watch::Receiver<Arc<Snapshot>>>,
     /// The song the session shares, which a plugin's `spotify_state` follows;
     /// none in a build without plugins, which has nobody to tell.
-    music: Option<watch::Receiver<Option<Arc<serde_json::Value>>>>,
+    music: Option<yapfast_discord::spotify::Music>,
     live: Option<broadcast::Receiver<Live>>,
     online: bool,
     channels: Channels,
@@ -245,13 +246,18 @@ impl Drop for Chat {
 impl Chat {
     /// Connects when this device has a linked account; without one, there's
     /// nothing to start.
-    pub(crate) fn start() -> anyhow::Result<Option<Self>> {
-        let token = match yapfast_discord::token::load() {
-            Ok(token) => token,
-            Err(error) if error.is::<yapfast_discord::token::NotLinked>() => return Ok(None),
-            Err(error) => return Err(error),
+    pub(crate) fn start(
+        connection: Option<crate::discord_link::Connection>,
+    ) -> anyhow::Result<Option<Self>> {
+        let discord = if let Some(connection) = connection {
+            connection.take()?.start()
+        } else {
+            match yapfast_discord::token::load() {
+                Ok(token) => Discord::start(token)?,
+                Err(error) if error.is::<yapfast_discord::token::NotLinked>() => return Ok(None),
+                Err(error) => return Err(error),
+            }
         };
-        let discord = Discord::start(token)?;
         let (done, finished) = tokio::sync::mpsc::unbounded_channel();
         Ok(Some(Self {
             states: Some(discord.snapshots()),
@@ -701,7 +707,7 @@ async fn next_voice_message(
 
 /// The next song the session shares, or never after it is gone.
 async fn next_song(
-    music: &mut Option<watch::Receiver<Option<Arc<serde_json::Value>>>>,
+    music: &mut Option<yapfast_discord::spotify::Music>,
 ) -> Option<Option<Arc<serde_json::Value>>> {
     let Some(receiver) = music else {
         return std::future::pending().await;
@@ -710,7 +716,12 @@ async fn next_song(
         *music = None;
         return None;
     }
-    Some(receiver.borrow_and_update().clone())
+    Some(
+        receiver
+            .borrow_and_update()
+            .as_ref()
+            .map(|song| song.activity.clone()),
+    )
 }
 
 /// The next snapshot, or never after the connection is gone.
@@ -978,7 +989,7 @@ fn plugin_room(discord: &Discord, channels: &Channels, channel: &str) -> String 
             .text_channels
             .iter()
             .chain(&server.voice_channels)
-            .chain(&server.threads)
+            .chain(server.threads.iter())
             .any(|known| known.id == channel)
             .then(|| server.id.clone())
     });

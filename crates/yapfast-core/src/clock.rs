@@ -2,7 +2,9 @@
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
-use chrono::{DateTime, Local, TimeZone};
+use chrono::{DateTime, Datelike, Local, TimeZone, Timelike};
+
+use crate::i18n::{named, tr, tr_ctx};
 
 /// How a date's day, month and year are ordered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,6 +24,42 @@ impl DateFormat {
         DateFormat::YearMonthDay,
     ];
 
+    /// The order a clock goes with, until one is chosen.
+    pub fn default_for(twelve_hour: bool) -> Self {
+        if twelve_hour {
+            Self::MonthDayYear
+        } else {
+            Self::DayMonthYear
+        }
+    }
+
+    /// The pattern a date in digits follows, such as `{day}/{month}/{year}`,
+    /// in the language: German writes `{day}.{month}.{year}`.
+    fn short(self) -> &'static str {
+        tr_ctx(
+            "short date",
+            match self {
+                Self::DayMonthYear => "{day}/{month}/{year}",
+                Self::MonthDayYear => "{month}/{day}/{year}",
+                Self::YearMonthDay => "{year}-{month}-{day}",
+            },
+        )
+    }
+
+    /// The pattern a date in words follows, such as `{day} {month} {year}`.
+    fn words(self) -> &'static str {
+        tr_ctx(
+            "long date",
+            match self {
+                Self::DayMonthYear => "{day} {month} {year}",
+                Self::MonthDayYear => "{month} {day}, {year}",
+                Self::YearMonthDay => "{year}-{month}-{day}",
+            },
+        )
+    }
+
+    /// Discord's `<t:…>` timestamps in digits, in English.
+    #[cfg(feature = "discord")]
     fn numeric(self) -> &'static str {
         match self {
             Self::DayMonthYear => "%d/%m/%Y",
@@ -30,6 +68,8 @@ impl DateFormat {
         }
     }
 
+    /// Discord's `<t:…>` timestamps in words, in English.
+    #[cfg(feature = "discord")]
     fn long(self) -> &'static str {
         match self {
             Self::DayMonthYear => "%-d %B %Y",
@@ -42,8 +82,7 @@ impl DateFormat {
 const AUTO_FORMAT: u8 = 0;
 static FORMAT: AtomicU8 = AtomicU8::new(AUTO_FORMAT);
 
-/// Sets the date format for what follows; none follows the clock: 12-hour is
-/// month first.
+/// With no explicit choice, dates follow the clock.
 pub fn set_date_format(format: Option<DateFormat>) {
     let format = format.map_or(AUTO_FORMAT, |format| {
         DateFormat::ALL
@@ -57,9 +96,80 @@ pub fn set_date_format(format: Option<DateFormat>) {
 
 fn format_for(twelve_hour: bool) -> DateFormat {
     match FORMAT.load(Ordering::Relaxed) {
-        AUTO_FORMAT if twelve_hour => DateFormat::MonthDayYear,
-        AUTO_FORMAT => DateFormat::DayMonthYear,
+        AUTO_FORMAT => DateFormat::default_for(twelve_hour),
         chosen => DateFormat::ALL[usize::from(chosen - 1).min(2)],
+    }
+}
+
+/// A phrase of the catalog with its `{time}`, `{weekday}` and `{day}` filled in,
+///.
+fn phrase(text: &'static str, time: &str, weekday: &str, day: &str) -> String {
+    named(
+        tr(text),
+        &[("time", &time), ("weekday", &weekday), ("day", &day)],
+    )
+}
+
+/// A weekday's name.
+fn weekday_name(weekday: chrono::Weekday) -> &'static str {
+    use chrono::Weekday::*;
+    tr_ctx(
+        "weekday",
+        match weekday {
+            Mon => "Monday",
+            Tue => "Tuesday",
+            Wed => "Wednesday",
+            Thu => "Thursday",
+            Fri => "Friday",
+            Sat => "Saturday",
+            Sun => "Sunday",
+        },
+    )
+}
+
+/// A month's name.
+fn month_name(month: u32) -> &'static str {
+    tr_ctx(
+        "month",
+        match month.clamp(1, 12) {
+            1 => "January",
+            2 => "February",
+            3 => "March",
+            4 => "April",
+            5 => "May",
+            6 => "June",
+            7 => "July",
+            8 => "August",
+            9 => "September",
+            10 => "October",
+            11 => "November",
+            _ => "December",
+        },
+    )
+}
+
+/// A date in the pattern `dates` gives: in digits
+/// (`20/10/2026`) or with the month named (`20 October 2026`).
+fn date_text<Tz: TimeZone>(then: &DateTime<Tz>, dates: DateFormat, in_words: bool) -> String {
+    // Year first stays in digits, as ISO writes it, even where the others use words.
+    if in_words && dates != DateFormat::YearMonthDay {
+        named(
+            dates.words(),
+            &[
+                ("day", &then.day()),
+                ("month", &month_name(then.month())),
+                ("year", &then.year()),
+            ],
+        )
+    } else {
+        named(
+            dates.short(),
+            &[
+                ("day", &format_args!("{:02}", then.day())),
+                ("month", &format_args!("{:02}", then.month())),
+                ("year", &then.year()),
+            ],
+        )
     }
 }
 
@@ -158,13 +268,23 @@ fn time_in<Tz: TimeZone>(zone: &Tz, seconds: u64, twelve_hour: bool, with_second
 where
     Tz::Offset: std::fmt::Display,
 {
+    let then = at(zone, seconds);
     let format = match (twelve_hour, with_seconds) {
-        (true, false) => "%-I:%M %p",
-        (true, true) => "%-I:%M:%S %p",
+        (true, false) => "%-I:%M",
+        (true, true) => "%-I:%M:%S",
         (false, false) => "%H:%M",
         (false, true) => "%H:%M:%S",
     };
-    at(zone, seconds).format(format).to_string()
+    let time = then.format(format).to_string();
+    if !twelve_hour {
+        return time;
+    }
+    // AM and PM, worded and placed as the language does.
+    let period = tr_ctx("period", if then.hour12().0 { "PM" } else { "AM" });
+    named(
+        tr_ctx("12-hour time", "{time} {period}"),
+        &[("time", &time), ("period", &period)],
+    )
 }
 
 /// When a Unix time is from `now`, as Discord's client words an audit log
@@ -196,12 +316,14 @@ where
     let then = at(zone, seconds);
     let days = (then.date_naive() - at(zone, now).date_naive()).num_days();
     let time = time_in(zone, seconds, twelve_hour, false);
+    let weekday = weekday_name(then.weekday());
+    let say = |text: &'static str| phrase(text, &time, weekday, "");
     Some(match days {
-        0 => format!("Today at {time}"),
-        -1 => format!("Yesterday at {time}"),
-        1 => format!("Tomorrow at {time}"),
-        -6..=-2 => format!("Last {} at {time}", then.format("%A")),
-        2..=6 => format!("{} at {time}", then.format("%A")),
+        0 => say("Today at {time}"),
+        -1 => say("Yesterday at {time}"),
+        1 => say("Tomorrow at {time}"),
+        -6..=-2 => say("Last {weekday} at {time}"),
+        2..=6 => say("{weekday} at {time}"),
         _ => return None,
     })
 }
@@ -235,7 +357,8 @@ where
     let when = |seconds: u64| {
         near_in(zone, seconds, now, twelve_hour).unwrap_or_else(|| {
             let time = time_in(zone, seconds, twelve_hour, false);
-            format!("{} at {time}", day_in(zone, seconds, dates))
+            let day = day_in(zone, seconds, dates);
+            phrase("{day} at {time}", &time, "", &day)
         })
     };
     let start = when(starts);
@@ -284,9 +407,9 @@ where
     let time = time_in(zone, seconds, twelve_hour, with_seconds);
     match days {
         0 => time,
-        -1 => format!("Yesterday at {time}"),
-        1 => format!("Tomorrow at {time}"),
-        _ => format!("{} {time}", then.format(dates.numeric())),
+        -1 => phrase("Yesterday at {time}", &time, "", ""),
+        1 => phrase("Tomorrow at {time}", &time, "", ""),
+        _ => format!("{} {time}", date_text(&then, dates, false)),
     }
 }
 
@@ -309,12 +432,14 @@ where
 {
     let then = at(zone, seconds);
     let days = (then.date_naive() - at(zone, now).date_naive()).num_days();
-    let time = time_in(zone, seconds, twelve_hour, false);
     match days {
-        0 => time,
-        -1 => format!("Yesterday at {time}"),
-        days if days > -7 => then.format("%A").to_string(),
-        _ => then.format(dates.numeric()).to_string(),
+        0 => time_in(zone, seconds, twelve_hour, false),
+        -1 => {
+            let time = time_in(zone, seconds, twelve_hour, false);
+            phrase("Yesterday at {time}", &time, "", "")
+        }
+        days if days > -7 => weekday_name(then.weekday()).to_owned(),
+        _ => date_text(&then, dates, false),
     }
 }
 
@@ -342,7 +467,7 @@ fn day_in<Tz: TimeZone>(zone: &Tz, seconds: u64, dates: DateFormat) -> String
 where
     Tz::Offset: std::fmt::Display,
 {
-    at(zone, seconds).format(dates.long()).to_string()
+    date_text(&at(zone, seconds), dates, true)
 }
 
 fn at<Tz: TimeZone>(zone: &Tz, seconds: u64) -> DateTime<Tz> {

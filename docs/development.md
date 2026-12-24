@@ -71,6 +71,12 @@ private display ([seeing the app](building.md#seeing-the-app)). On Windows,
 start the fake with Bun and run Cargo with the PowerShell environment setup in
 [Contributing](../CONTRIBUTING.md#build-and-test).
 
+## Languages
+
+Kairo is in English only. Yapfast wraps its interface text in `tr("...")`,
+which here hands the text back as it is (`crates/yapfast-core/src/i18n.rs`);
+the translation catalogs are left out.
+
 ## Renderer
 
 Yapfast draws on the CPU, with tiny-skia, unless Settings → Advanced → "Render

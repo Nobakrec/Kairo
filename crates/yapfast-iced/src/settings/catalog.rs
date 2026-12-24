@@ -12,6 +12,7 @@
 
 use yapfast_core::{
     application::AppState,
+    i18n::{later, tr},
     noise::{DEFAULT_SENSITIVITY, Strength, Suppressor},
     push_to_talk::DEFAULT_RELEASE_DELAY,
     themes::Performance,
@@ -21,6 +22,7 @@ use yapfast_core::{
 use super::{
     Event, Section,
     appearance::{Cosmetic, Event as Look},
+    desktop_icons::Event as DesktopIcon,
     pages::Pref,
     theme_marketplace::Tab,
     voice::Event as Voice,
@@ -294,7 +296,13 @@ catalog! {
 
     // Sounds.
     SoundSet in Sounds: "Sound set", "What Kairo's sounds are played on", "", "kalimba piano marimba rhodes";
+    DiscordSounds in Sounds: "Discord's sounds",
+        "Downloads Discord's sounds and uses them for everything",
+        "Takes about 5 MB. If you picked your own file for a sound, yours still plays.",
+        "default classic notification ringtone download";
     SoundVolume in Sounds: "Event volume", "How loud messages, calls and streams sound", "", "notification sound";
+    CurrentChannelSound in Sounds: "Play a sound in the chat you're reading",
+        "A quiet one for each new message there", "", "current channel message notification";
     AdjustEachSound in Sounds: "Adjust each sound",
         "Change how loud each sound is. 0% turns it off", "", "mute";
     CustomSounds in Sounds: "Custom sound set",
@@ -326,6 +334,8 @@ catalog! {
         "The links still go to the same place",
         "Removes stuff like utm_source, fbclid and the share IDs from YouTube, Spotify and X.",
         "utm privacy";
+    SplitLongMessages in MessageSending: "Split long messages",
+        "Sends messages over the limit in parts, instead of making you shorten them", "", "automatic nitro";
     PeekChannels in MessageShortcuts: "Peek at channels",
         "Hold Alt over a channel or DM to see what's new",
         "It won't mark it as read.", "preview";
@@ -373,6 +383,9 @@ catalog! {
         "GIFs and moving themes stop too.", "";
     SyncReducedMotion in Motion: "Sync with computer setting",
         "Follows your computer's animation setting", "", "";
+    SmoothScroll in Motion: "Smooth scrolling",
+        "Lists glide when you use the mouse wheel",
+        "Reduced motion turns this off, but you can turn it back on here.", "wheel glide";
     Animations in Animations: "Play animations", "When GIFs, stickers and emoji move", "", "gif autoplay";
     AnimateGifs in Animations: "Animate GIFs", "", "", "";
     AnimateStickers in Animations: "Animate stickers", "", "", "";
@@ -401,6 +414,8 @@ catalog! {
         "Shows the server's boost progress over its channels", "", "boosts progress";
     PlainFolderIcons in Sidebar: "Use plain folder icons",
         "One colored icon for closed folders, instead of tiny server icons", "", "server list rail";
+    MentionColours in Sidebar: "Color badges by ping type",
+        "Turn it off to make them all red", "", "colors notifications server channel role mention";
     ActivityCards in Sidebar: "Show activity cards",
         "Shows what people are playing, above the member list",
         "", "";
@@ -446,6 +461,8 @@ catalog! {
         "", "animation fade dissolve";
 
     // Window.
+    AppIconFollowsTheme in AppIcon: "Match the app icon to the theme",
+        "Themes without their own icon use Kairo's", "", "theme automatic logo";
     AppIcon in AppIcon: "Application icon", "", "", "logo";
     TrayIcon in AppIcon: "Use the application icon in the tray", "Turn it off to pick a different tray icon", "", "";
     SystemTitleBar in TitleBar: "Use the system title bar",
@@ -501,6 +518,10 @@ catalog! {
         "This saves to your Discord account, so it changes in Discord too",
         "",
         "rich presence status playing";
+    ActivityHistory in Games: later("Save activity to Discord"),
+        later("Send shared games and Spotify tracks and episodes to Discord for Recent Activity."),
+        later("Applies to this account on this device. Turning it off stops new reports and leaves past activity on Discord."),
+        "privacy statistics history music";
 
     // About.
     CheckUpdates in Updates: "Check for updates", "Checks every 6 hours", "", "upgrade";
@@ -648,6 +669,10 @@ pub fn found(query: &str) -> impl Iterator<Item = &'static Entry> {
                 entry.words,
                 entry.card.title(),
                 entry.card.section().title(),
+                tr(entry.label),
+                tr(entry.hint),
+                tr(entry.more),
+                tr(entry.card.title()),
             ],
         )
     })
@@ -720,14 +745,14 @@ const fn on_tab(place: Place, tab: Tab) -> Place {
 pub const PLACES: &[Place] = &[
     linked(place(
         Section::Account,
-        "Username",
-        "Change your Discord username.",
+        later("Username"),
+        later("Change your Discord username."),
         "name handle rename",
     )),
     linked(place(
         Section::Account,
-        "Custom status",
-        "The line and emoji under your name.",
+        later("Custom status"),
+        later("The line and emoji under your name."),
         "emoji away message",
     )),
     place(
@@ -738,14 +763,14 @@ pub const PLACES: &[Place] = &[
     ),
     place(
         Section::Profiles,
-        "Main profile",
-        "Your display name, pronouns, avatar, banner and bio.",
+        later("Main profile"),
+        later("Your display name, pronouns, avatar, banner and bio."),
         "about me nickname picture colour edit",
     ),
     place(
         Section::Profiles,
-        "Per-server profiles",
-        "A name, avatar, banner and bio for one server.",
+        later("Per-server profiles"),
+        later("A name, avatar, banner and bio for one server."),
         "nickname guild edit",
     ),
     place(
@@ -756,14 +781,14 @@ pub const PLACES: &[Place] = &[
     ),
     place(
         Section::ConnectedApps,
-        "Authorized apps",
-        "Apps and bots allowed to use your Discord account.",
+        later("Authorized apps"),
+        later("Apps and bots allowed to use your Discord account."),
         "oauth bot deauthorize permissions",
     ),
     place(
         Section::Keybinds,
-        "Custom keybinds",
-        "Mute, deafen or talk from any app.",
+        later("Custom keybinds"),
+        later("Mute, deafen or talk from any app."),
         "global hotkey shortcut push to talk push to mute toggle mute toggle deafen vad",
     ),
     // Kairo: Appearance's own cards that aren't settings.
@@ -782,8 +807,8 @@ pub const PLACES: &[Place] = &[
     on_tab(
         place(
             Section::Themes,
-            "Installed themes",
-            "Apply, update or remove the themes you have.",
+            later("Installed themes"),
+            later("Apply, update or remove the themes you have."),
             "uninstall delete",
         ),
         Tab::Installed,
@@ -791,8 +816,8 @@ pub const PLACES: &[Place] = &[
     on_tab(
         place(
             Section::Themes,
-            "Theme marketplace",
-            "Browse themes people made and install one.",
+            later("Theme marketplace"),
+            later("Browse themes people made and install one."),
             "download get more store",
         ),
         Tab::Marketplace,
@@ -800,8 +825,8 @@ pub const PLACES: &[Place] = &[
     on_tab(
         place(
             Section::Themes,
-            "Add a theme from a URL",
-            "Install a theme from its GitHub repository.",
+            later("Add a theme from a URL"),
+            later("Install a theme from its GitHub repository."),
             "link import",
         ),
         Tab::AddFromUrl,
@@ -831,7 +856,14 @@ pub fn places(query: &str) -> impl Iterator<Item = (usize, &'static Place)> {
     PLACES.iter().enumerate().filter(move |(_, place)| {
         matches(
             &query,
-            &[place.label, place.hint, place.words, place.section.title()],
+            &[
+                place.label,
+                place.hint,
+                place.words,
+                place.section.title(),
+                tr(place.label),
+                tr(place.hint),
+            ],
         )
     })
 }
@@ -936,6 +968,9 @@ pub fn restore(key: Key, layout: &Layout, state: &AppState) -> Vec<Event> {
         Key::SoundVolume if voice.sound_volume.unwrap_or(100) != 100 => {
             pref(Pref::SoundVolume(100, true))
         }
+        Key::CurrentChannelSound => {
+            back_off(prefs.sound_in_current_channel, Pref::SoundInCurrentChannel)
+        }
         Key::AdjustEachSound => back_off(voice.adjust_each_sound, Pref::AdjustEach),
         Key::LinkPreviews => back_on(prefs.link_previews, Pref::LinkPreviews),
         Key::CompactAvatars => back_off(prefs.display_compact_avatars, Pref::CompactAvatars),
@@ -944,6 +979,7 @@ pub fn restore(key: Key, layout: &Layout, state: &AppState) -> Vec<Event> {
         Key::ShareTyping => back_on(prefs.share_typing, Pref::ShareTyping),
         Key::ReplyPing => back_on(prefs.reply_ping, Pref::ReplyPing),
         Key::StripTracking => back_on(prefs.strip_tracking, Pref::StripTracking),
+        Key::SplitLongMessages => back_off(prefs.split_long_messages, Pref::SplitLongMessages),
         Key::PeekChannels => back_off(layout.peek_channels, Pref::PeekChannels),
         Key::ReactionDigits => back_off(layout.reaction_digits, Pref::ReactionDigits),
         Key::DmSearchSwitcher => back_off(layout.dm_search_switcher, Pref::DmSearchSwitcher),
@@ -968,6 +1004,7 @@ pub fn restore(key: Key, layout: &Layout, state: &AppState) -> Vec<Event> {
         Key::GroupSpacing if prefs.group_spacing().is_some() => pref(Pref::GroupSpacing(None)),
         Key::ReducedMotion => back_off(layout.reduce_motion, Pref::ReducedMotion),
         Key::SyncReducedMotion => back_off(layout.sync_reduced_motion, Pref::SyncReducedMotion),
+        Key::SmoothScroll if layout.smooth_scroll.is_some() => pref(Pref::SmoothScroll(None)),
         Key::Animations if prefs.animate != Animate::default() => pref(Pref::Animate(0)),
         Key::AnimateGifs => animated(AnimationKind::Gif),
         Key::AnimateStickers => animated(AnimationKind::Sticker),
@@ -980,6 +1017,7 @@ pub fn restore(key: Key, layout: &Layout, state: &AppState) -> Vec<Event> {
         Key::DockPeople if layout.dock_people => call(Voice::DockPeople(false)),
         Key::BoostGoal => back_on(prefs.boost_goal, Pref::BoostGoal),
         Key::PlainFolderIcons => back_off(prefs.plain_folder_icons, Pref::PlainFolderIcons),
+        Key::MentionColours => back_on(prefs.mention_colours, Pref::MentionColours),
         Key::ActivityCards if state.activity_cards_hidden => {
             look(Look::Profile(Cosmetic::MemberActivity, true))
         }
@@ -1019,12 +1057,26 @@ pub fn restore(key: Key, layout: &Layout, state: &AppState) -> Vec<Event> {
         }
         Key::ThemeReduceMotion => back_off(layout.reduce_motion, Pref::ReducedMotion),
         Key::ThemeTransitions if layout.theme_transitions => look(Look::ThemeTransitions(false)),
+        Key::AppIconFollowsTheme if prefs.application_icon_follows_theme() => {
+            vec![Event::DesktopIcon(DesktopIcon::FollowTheme(false))]
+        }
         Key::DiscordBar => back_on(layout.discord_bar, Pref::DiscordBar),
         Key::CloseToTray => back_on(prefs.close_to_tray, Pref::CloseToTray),
         Key::MultipleWindows => back_off(prefs.multiple_windows, Pref::MultipleWindows),
         Key::DeveloperMode => back_off(layout.developer_mode, Pref::DeveloperMode),
         Key::HiddenChannels => back_off(prefs.show_hidden_channels, Pref::ShowHiddenChannels),
         Key::SyncReads => back_on(prefs.sync_discord_reads, Pref::SyncReads),
+        Key::ActivityHistory => state
+            .discord_user
+            .as_ref()
+            .filter(|user| prefs.discord_activity_history.contains(*user))
+            .map(|user| {
+                vec![Event::Game(super::pages::GameEvent::History(
+                    user.clone(),
+                    false,
+                ))]
+            })
+            .unwrap_or_default(),
         Key::ShowIdle => back_on(prefs.show_idle, Pref::ShowIdle),
         Key::HideBlocked => back_off(layout.hide_blocked, Pref::HideBlocked),
         Key::AutoUpdate => kairo_back(Switch::AutoUpdate),
@@ -1105,6 +1157,31 @@ mod tests {
                 entry.hint.len()
             );
         }
+    }
+
+    #[test]
+    fn resetting_icon_matching_restores_the_switch() {
+        let mut layout = Layout::default();
+        layout.prefs.application_icon_follows_theme = Some(true);
+        assert!(matches!(
+            restore(Key::AppIconFollowsTheme, &layout, &AppState::default()).as_slice(),
+            [Event::DesktopIcon(DesktopIcon::FollowTheme(false))]
+        ));
+    }
+
+    #[test]
+    fn history_reset_only_applies_to_the_account_that_opted_in() {
+        let mut layout = Layout::default();
+        let mut state = AppState::default();
+        state.discord_user = Some("7".into());
+        assert!(restore(Key::ActivityHistory, &layout, &state).is_empty());
+        std::sync::Arc::make_mut(&mut layout.prefs.discord_activity_history).insert("7".into());
+        assert!(matches!(
+            restore(Key::ActivityHistory, &layout, &state).as_slice(),
+            [Event::Game(super::super::pages::GameEvent::History(user, false))] if user == "7"
+        ));
+        state.discord_user = Some("8".into());
+        assert!(restore(Key::ActivityHistory, &layout, &state).is_empty());
     }
 
     #[test]

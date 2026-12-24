@@ -5,6 +5,65 @@ Kairo is Yapfast (github.com/yapfast/yapfast) with Vencord-style extras.
 Newest version first. Each change has a short title, then the details.
 
 
+0.6.3
+-----
+In short: everything new in Yapfast up to December 24. Calls hold up
+better, less memory, and a bunch of small new things. Kairo stays in
+English and without plugins.
+
+
+NEW
+
+  Discord's own sounds
+    Settings > Sounds has a Download button for Discord's sounds. After
+    that they're in the Sound set list next to Kairo's.
+
+  More sounds
+    Leaving a call, being moved to another call and someone starting an
+    activity have their own sounds. You can also turn on a quiet sound for
+    new messages in the chat you're reading.
+
+  Private nicknames
+    Right-click someone and choose Add nickname. Only you see it, and
+    only on this computer.
+
+  Server folders
+    Rename, recolor or take apart a folder from its right-click menu.
+
+  Split long messages
+    Sends messages over the limit in parts. It's off until you turn it on
+    in Settings > Messages.
+
+  Camera menu
+    Right-click the camera button in a call to switch cameras.
+
+  Smaller things
+    F11 for fullscreen. Home and End jump to the top and bottom of a chat.
+    The tray icon shows if you're talking or muted. Ping badges are colored
+    by the kind of ping. Lists scroll smoothly. Pins and search results
+    show embeds.
+
+
+FIXED
+
+  Calls
+    Calls stay up through Windows network errors, retry when connecting
+    fails, and keep you muted or deafened after reconnecting. Your
+    mic stays closed while you're in a stage's audience.
+
+  Menus
+    Right-clicking something else while a menu is open opens the new menu
+    right away.
+
+  Privacy
+    Spoilers inside embeds are covered, and Kairo's log leaves out more
+    private info.
+
+  Memory and speed
+    Less memory for messages and pictures, and smoother emoji, GIF and
+    sticker pickers.
+
+
 0.6.2
 -----
 In short: everything new in Yapfast up to December 15, sticky notes,

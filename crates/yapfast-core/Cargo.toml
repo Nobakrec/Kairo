@@ -51,7 +51,7 @@ anyhow.workspace = true
 bytemuck = "1"
 chrono.workspace = true
 # A Go Live stream's preview goes to Discord as a data URI.
-base64 = { version = "0.22", optional = true }
+base64 = { version = "0.23", optional = true }
 # DeepFilterNet 3, through its Rust implementation libDF on tract: Discord
 # voice's noise suppression. The repository's last commit, ported to tract
 # 0.23; see vendor/deep_filter/README.yapfast.md. `default-model` builds the
@@ -69,7 +69,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 # PDF names without carrying.
 hayro = "0.10"
 # Discord's large badge pictures are SVGs; the window's kit builds it too.
-resvg = { version = "0.49", default-features = false }
+resvg = { version = "0.51", default-features = false }
 # An animated GIF's frame timings, read without decoding its pictures; the
 # version the image crate decodes with.
 gif = "0.14"
@@ -85,9 +85,10 @@ ndarray = { version = "0.17", optional = true }
 realfft = "3.5"
 # RNNoise, a Rust port: Discord voice's other noise suppressor, to compare.
 nnnoiseless = { version = "0.5.2", default-features = false, optional = true }
-rand = { version = "0.9", optional = true }
+rand = { version = "0.10", optional = true }
 # The stream worker hands video frames to the UI through a shared mapping.
 memmap2 = "0.9"
+# The system's language, to start in it.
 matrix-sdk = { workspace = true, optional = true }
 matrix-sdk-ui = { workspace = true, optional = true }
 matrix-sdk-crypto = { workspace = true, optional = true }

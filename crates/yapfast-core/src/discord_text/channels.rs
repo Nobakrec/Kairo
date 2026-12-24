@@ -190,11 +190,20 @@ impl Channels {
         if let Some(mut channel) = channel {
             channel.shelve();
             self.recent.push(channel);
-            // Kairo's Memory saver may keep fewer, and may have just come on.
-            while self.recent.len() > crate::discord::kept_channels() {
-                let mut gone = self.recent.remove(0);
-                save(gone.take_changes());
-            }
+            self.trim_recent();
+        }
+    }
+
+    fn trim_recent(&mut self) {
+        // Kairo's Memory saver may keep fewer, and may have just come on.
+        while self.recent.len() > crate::discord::kept_channels()
+            && let Some(index) = self
+                .recent
+                .iter()
+                .position(|channel| !channel.has_split_send())
+        {
+            let mut gone = self.recent.remove(index);
+            save(gone.take_changes());
         }
     }
 
@@ -224,6 +233,7 @@ impl Channels {
 
     /// Puts the newest messages of the channels that changed on disk.
     pub(super) fn save(&mut self) {
+        self.trim_recent();
         let displayed = self
             .open
             .iter()

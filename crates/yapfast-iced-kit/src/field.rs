@@ -74,7 +74,7 @@ pub enum Event {
     Menu(Point),
     /// Up in an empty composer: edit the last message.
     UpFromEmpty,
-    /// Alt+Up: into the messages, to step through them.
+    /// Ctrl+Up: into the messages, to step through them.
     UpToMessages,
     /// Ctrl+V in a field that takes files (`Field::pastes`): the app looks
     /// at the clipboard first, and pastes text itself.
@@ -452,8 +452,11 @@ pub struct Field<'a, M> {
     breaks: bool,
     /// Ctrl+V asks the app (`Event::Paste`).
     pastes: bool,
+    /// Ctrl+Up takes focus to the conversation's messages.
+    focus_messages: bool,
     /// Tab and Backspace at its start go to the app.
     tabs: bool,
+    empty_edges: bool,
     /// Takes no input, its text greyed.
     enabled: bool,
     /// Runs drawn as pills, and their inks.
@@ -548,7 +551,9 @@ impl<'a, M: Clone> Field<'a, M> {
             single: false,
             breaks: false,
             pastes: false,
+            focus_messages: false,
             tabs: false,
+            empty_edges: false,
             enabled: true,
             pills: Vec::new(),
             pill_inks: None,
@@ -567,9 +572,21 @@ impl<'a, M: Clone> Field<'a, M> {
         self
     }
 
+    /// The main composer hands Ctrl+Up to the timeline.
+    pub fn focus_messages(mut self) -> Self {
+        self.focus_messages = true;
+        self
+    }
+
     /// Tab and Backspace at an empty field's start go to the app.
     pub fn tabs(mut self, tabs: bool) -> Self {
         self.tabs = tabs;
+        self
+    }
+
+    /// Bare Home and End go to the conversation when this field is empty.
+    pub fn empty_edges(mut self, enabled: bool) -> Self {
+        self.empty_edges = enabled;
         self
     }
 
@@ -1568,6 +1585,11 @@ impl<M: Clone> Widget<M, Theme, Renderer> for Field<'_, M> {
                     keyboard::Key::Named(named) => Some(*named),
                     _ => None,
                 };
+                if *modifiers == keyboard::Modifiers::ALT
+                    && matches!(named, Some(key::Named::ArrowUp | key::Named::ArrowDown))
+                {
+                    return;
+                }
                 let publish = |shell: &mut Shell<'_, M>, event| {
                     shell.publish((self.on)(event));
                     shell.capture_event();
@@ -1605,6 +1627,14 @@ impl<M: Clone> Widget<M, Theme, Renderer> for Field<'_, M> {
                     // Page Up and Down scroll the list beside, as Discord's
                     // fields let them: they go on to the window.
                     (Some(key::Named::PageUp | key::Named::PageDown), _) => return,
+                    (Some(key::Named::Home | key::Named::End), _)
+                        if self.empty_edges
+                            && !self.suggesting
+                            && modifiers.is_empty()
+                            && inner.editor.is_empty() =>
+                    {
+                        return;
+                    }
                     (Some(key::Named::Tab), _) if self.tabs => {
                         return publish(shell, Event::Tab(modifiers.shift()));
                     }
@@ -1613,7 +1643,7 @@ impl<M: Clone> Widget<M, Theme, Renderer> for Field<'_, M> {
                         return publish(shell, Event::BackFromEmpty);
                     }
                     (Some(key::Named::ArrowUp), _)
-                        if *modifiers == keyboard::Modifiers::ALT && !self.single =>
+                        if *modifiers == keyboard::Modifiers::CTRL && self.focus_messages =>
                     {
                         return publish(shell, Event::UpToMessages);
                     }
@@ -2360,6 +2390,24 @@ mod pointer_tests {
         }
         assert_eq!(offset(), bottom - 24.0, "small touchpad deltas accumulate");
         assert_eq!(draft.text(), text);
+    }
+
+    #[test]
+    fn an_outlined_form_area_scrolls_only_after_four_lines() {
+        install_fonts();
+        let theme = crate::theme::Theme::new("test", true).worked_out();
+        let draft = Draft::default();
+        for (text, overflow) in [("1\n2\n3\n4", false), ("1\n2\n3\n4\n5", true)] {
+            draft.reset(text);
+            let area =
+                crate::form::area(&theme, &draft, "area", "", 100, true, |_| Message::Nothing);
+            let _ui = iced_test::Simulator::with_size(
+                iced::Settings::default(),
+                Size::new(400.0, 200.0),
+                area,
+            );
+            assert_eq!(draft.0.borrow().scroll.is_some(), overflow);
+        }
     }
 
     #[test]

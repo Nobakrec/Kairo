@@ -835,6 +835,42 @@ fn the_account_cards_avatar_rings_while_its_microphone_carries_voice() {
 }
 
 #[test]
+fn the_account_card_labels_the_selected_presence_while_connected() {
+    use yapfast_core::chat::{AccountPresence, CustomStatus};
+
+    let (mut app, _folder) = preview();
+    change(&mut app, |state| {
+        state.preview = false;
+        state.online = true;
+        state.discord_online = true;
+        state.account_status = Some("Online".into());
+    });
+    for (presence, label) in [
+        (AccountPresence::Idle, "Idle"),
+        (AccountPresence::DoNotDisturb, "Do Not Disturb"),
+        (AccountPresence::Invisible, "Invisible"),
+        (AccountPresence::Online, "Online"),
+    ] {
+        change(&mut app, |state| state.discord_presence = Some(presence));
+        assert_eq!(app.ctx().account.status.words, label);
+    }
+    change(&mut app, |state| {
+        state.discord_presence = Some(AccountPresence::Idle);
+        state.custom_status = Some(CustomStatus {
+            text: "At lunch".into(),
+            ..Default::default()
+        });
+    });
+    assert_eq!(app.ctx().account.status.words, "At lunch");
+    change(&mut app, |state| {
+        state.online = false;
+        state.discord_online = false;
+        state.account_status = Some("Connecting to Discord...".into());
+    });
+    assert_eq!(app.ctx().account.status.words, "Connecting to Discord...");
+}
+
+#[test]
 fn the_account_cards_presence_dot_sits_over_the_speaking_ring() {
     use yapfast_core::voice::{Participant, Phase};
     let (mut app, _folder) = preview();
@@ -2163,5 +2199,34 @@ fn a_rail_without_a_named_slider_has_no_edge_to_drag() {
     for id in ["nick", "custom", "hidden", "unknown"] {
         let (app, _folder) = rail_theme("left", id);
         assert_eq!(app.themes.rail_resize(&app.theme.id), None, "{id}");
+    }
+}
+
+#[test]
+fn navigation_edges_align_in_every_builtin_theme() {
+    let (mut app, _folder) = preview();
+    // Kairo's Read All sits between the home tile and the line under it.
+    app.layout.kairo.read_all_button = false;
+    for preset in yapfast_core::theme::BUILT_IN {
+        app.theme = crate::themes::theme(preset.id, &preset.theme);
+        let mut ui =
+            iced_test::Simulator::with_size(iced::Settings::default(), app.shell.frame, app.view());
+        let (width, height, rgba) = super::drawn(&mut ui);
+        let top = crate::window_bar::bar_height(&app) as usize;
+        // The simulator draws at twice the logical size.
+        let pixel = |x: usize, y: usize| {
+            let at = (y * width as usize + x) * 8;
+            &rgba[at..at + 4]
+        };
+        for x in [100, 600] {
+            assert_ne!(pixel(x, top), pixel(x, top + 1), "{}", preset.id);
+            assert_eq!(pixel(x, top), pixel(x, top + 49), "{}", preset.id);
+        }
+        assert_ne!(pixel(36, top + 48), pixel(36, top + 49), "{}", preset.id);
+        assert_ne!(pixel(36, top + 49), pixel(36, top + 50), "{}", preset.id);
+        let bottom = height as usize / 2;
+        let card = pixel(36, bottom - 64);
+        assert_eq!(card, pixel(36, bottom - 63), "{}", preset.id);
+        assert_ne!(card, pixel(36, bottom - 65), "{}", preset.id);
     }
 }

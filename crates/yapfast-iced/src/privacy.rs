@@ -541,6 +541,16 @@ impl<'a> Ctx<'a> {
         words: &str,
         child: impl Into<Element<'a, Message>>,
     ) -> Element<'a, Message> {
+        self.cover_message(self.cover_plain(words, child))
+    }
+
+    /// The same invite and name covers for a plain line inside a message
+    /// that already has its own Messages cover.
+    pub fn cover_plain(
+        self,
+        words: &str,
+        child: impl Into<Element<'a, Message>>,
+    ) -> Element<'a, Message> {
         let mut child = child.into();
         if self.privacy.covers(Detail::Invites) && contains_invite(words) {
             child = self.cover(Detail::Invites, child);
@@ -548,7 +558,7 @@ impl<'a> Ctx<'a> {
         if self.privacy.covers(Detail::DisplayNames) && words.contains('@') {
             child = self.cover(Detail::DisplayNames, child);
         }
-        self.cover_message(child)
+        child
     }
 
     /// The editor holds the original message, including any invite codes.
@@ -790,6 +800,9 @@ fn set(app: &mut App, change: Change) {
                 .filter(|name| !name.is_empty())
                 .map(str::to_owned)
                 .collect();
+            if let Some(settings) = app.win.settings.get_mut() {
+                settings.capture_names = typed;
+            }
         }
         Change::Level(level) => prefs.level = level.number(),
         Change::Each(on) => prefs.each = on,
@@ -897,7 +910,7 @@ fn running(names: &[String]) -> Option<String> {
 #[cfg(not(target_os = "linux"))]
 fn running(names: &[String]) -> Option<String> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
-    let mut system = System::new();
+    let mut system = System::new().ok()?;
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
     system.processes().values().find_map(|process| {
         let process = process.name().to_string_lossy();

@@ -10,6 +10,7 @@ use iced::{
     widget::{column, container, row},
 };
 use yapfast_core::application::{Action, AppState};
+use yapfast_core::i18n::tr;
 
 use super::super::{Drop, Event, Page, Settings};
 use crate::{
@@ -153,8 +154,8 @@ impl<'a> Page<'a> {
         let state = self.cx.state;
         let tab = shown(state, self.s.profiles.tab);
         let tabs = row![
-            self.tab_head("Main Profile", Tab::Main, tab),
-            self.tab_head("Per-server Profiles", Tab::Servers, tab),
+            self.tab_head(tr("Main Profile"), Tab::Main, tab),
+            self.tab_head(tr("Per-server Profiles"), Tab::Servers, tab),
         ]
         .spacing(24);
         let mut parts: Vec<Element<'a, Message>> = vec![tabs.into(), form::rule(theme)];
@@ -166,7 +167,7 @@ impl<'a> Page<'a> {
         match (form_, preview) {
             (Some(form_), Some(preview)) => {
                 let preview =
-                    column![form::heading(theme, "PREVIEW"), preview].spacing(form::TIGHT);
+                    column![form::heading(theme, tr("PREVIEW")), preview].spacing(form::TIGHT);
                 if self.room_for_preview() {
                     parts.push(
                         row![
@@ -187,7 +188,7 @@ impl<'a> Page<'a> {
                     "Pick a server to change how you look there. Anything you skip uses your main profile.",
                 ));
             }
-            _ => parts.push(form::note(theme, "Loading your profile...")),
+            _ => parts.push(form::note(theme, tr("Loading your profile..."))),
         }
         form::page(parts)
     }
@@ -240,9 +241,9 @@ impl<'a> Page<'a> {
             crate::app::settings(Event::Drop(Drop::ProfileServer)),
             move |index| message(ProfilesEvent::Server(ids[index].clone())),
         )
-        .placeholder("Choose a server")
+        .placeholder(tr("Choose a server"))
         .view(self.cx.look);
-        container(form::group([form::heading(theme, "SERVER"), dropdown]))
+        container(form::group([form::heading(theme, tr("SERVER")), dropdown]))
             .max_width(form::COLUMN / 2.0)
             .align_y(Alignment::Start)
             .into()

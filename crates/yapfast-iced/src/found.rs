@@ -1,8 +1,9 @@
 //! A message found: a pinned message, a search's result, or the message a
 //! thread starts from. Its author's avatar, name in their role colour and
 //! when it was sent, its text (eight lines at most), its first pictures
-//! smaller, its poll's card (not to be voted in) and its other files'
-//! names. A click on it, or on Jump under the pointer, shows the message.
+//! smaller, its poll's card (not to be voted in), its embeds' cards (text
+//! alone) and its other files' names. A click on it, or on Jump under the
+//! pointer, shows the message.
 
 use std::sync::Arc;
 
@@ -23,6 +24,7 @@ use crate::{
     style::hex,
     timeline::{LINE_HEIGHT, Laid},
 };
+use yapfast_core::i18n::{self, tr};
 
 /// Its pictures' gallery at its widest, its text at its most lines, its
 /// avatar.
@@ -106,17 +108,18 @@ pub fn found_view<'a>(
         .width(Length::Fill)
         .on_press(jump.clone())
         .style(controls::outlined_lit_style(rest, lit, edge, edge, 8.0));
-    let jump_button = container(controls::action(theme, "Jump", Kind::Plain, Some(jump)).small())
-        .width(Length::Fill)
-        .padding(8)
-        .align_x(Alignment::End);
+    let jump_button =
+        container(controls::action(theme, tr("Jump"), Kind::Plain, Some(jump)).small())
+            .width(Length::Fill)
+            .padding(8)
+            .align_x(Alignment::End);
     crate::widgets::Hover::new(card, jump_button).into()
 }
 
 /// What a found message shows beside its avatar: with `head`, its author's
 /// name and when it was sent, that much room kept at their right; then its
-/// text, `lines` lines at most, its stickers, first pictures, poll and
-/// other files' names.
+/// text, `lines` lines at most, its stickers, first pictures, poll, embeds'
+/// cards (text alone) and other files' names.
 pub fn found_words<'a>(
     ctx: crate::ctx::Ctx<'a>,
     found: &'a Found,
@@ -180,7 +183,7 @@ pub fn found_words<'a>(
                             .fit(crate::media::Fit::Contain)
                             .bare(),
                     ),
-                    None => elide(format!("Sticker: {}", sticker.name))
+                    None => elide(i18n::fill(tr("Sticker: {}"), &[&sticker.name]))
                         .size(14)
                         .color(theme.secondary)
                         .into(),
@@ -232,6 +235,15 @@ pub fn found_words<'a>(
     // Nothing is done in it: a click on it goes to the card.
     if let Some(poll) = &message.poll {
         words = words.push(crate::polls::found_view(ctx, message, poll));
+    }
+    // Its embeds, text alone: a found card has no room for their pictures.
+    // Turning link previews off hides them, as it does on the timeline.
+    if ctx.layout.prefs.link_previews.unwrap_or(true) {
+        for (embed, laid) in message.embeds.iter().zip(&found.body.embeds) {
+            if let Some(card) = crate::message::embed::compact(ctx, embed, laid) {
+                words = words.push(ctx.cover_message(card));
+            }
+        }
     }
     let files: Vec<&str> = message
         .attachments

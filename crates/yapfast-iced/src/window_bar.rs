@@ -33,6 +33,7 @@ use crate::{
     style::{faded, scrollbar},
     widgets::Hover,
 };
+use yapfast_core::i18n::tr;
 
 /// The bar's height, which moves the window's content down.
 pub const HEIGHT: f32 = 32.0;
@@ -120,6 +121,7 @@ pub enum Event {
     Moved(Point),
     Release,
     Maximize,
+    ToggleFullscreen,
     Minimize,
     Close,
     /// An edge or corner pressed, by the direction it resizes.
@@ -193,7 +195,7 @@ pub struct Inbox {
     pub read: std::collections::HashMap<String, Option<String>>,
     /// The rooms marked read here, the last last, for Ctrl+Z: each room,
     /// the item it was read up to before, and its mentions.
-    pub undo: Vec<(String, String, u64)>,
+    pub undo: Vec<(String, String, yapfast_core::mention::MentionKinds)>,
 }
 
 /// The tabs' lists' scrollables.
@@ -626,6 +628,33 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
             app.bar_drag.armed = None;
             id.map_or_else(Task::none, window::toggle_maximize)
         }
+        Event::ToggleFullscreen => {
+            let Some(id) = id else {
+                return Task::none();
+            };
+            app.bar_drag.armed = None;
+            // The call's large tile full screen goes back with the window:
+            // left as it was, it would fill a window that isn't. A window it
+            // made full screen `fit_screen` puts back.
+            if crate::call::stage::full_shown(app) {
+                let was_full = app.call.screen.is_some_and(|(_, already)| already);
+                let left = crate::call::update(app, crate::call::Event::Full(false));
+                return if was_full {
+                    left.chain(window::set_mode(id, window::Mode::Windowed))
+                } else {
+                    left
+                };
+            }
+            // Read again after: a maximized window that fills the monitor
+            // already keeps its size, and no resize tells.
+            window::mode(id)
+                .then(move |mode| match mode {
+                    window::Mode::Windowed => window::set_mode(id, window::Mode::Fullscreen),
+                    window::Mode::Fullscreen => window::set_mode(id, window::Mode::Windowed),
+                    window::Mode::Hidden => Task::none(),
+                })
+                .chain(read_window_state(app))
+        }
         Event::Minimize => Task::batch([
             app.set_minimized(true),
             id.map_or_else(Task::none, |id| window::minimize(id, true)),
@@ -864,7 +893,7 @@ fn mark_read(app: &mut App, room: &str) {
     else {
         return;
     };
-    let (last_read, mentions) = (listed.last_read.clone(), listed.mentions);
+    let (last_read, mentions) = (listed.last_read.clone(), listed.mention_kinds());
     app.client.dispatch(Action::MarkRead(room.to_owned()));
     if let Some(inbox) = &mut app.inbox {
         inbox.read.insert(room.to_owned(), last_read.clone());
@@ -1262,6 +1291,14 @@ pub fn inbox_sync(app: &mut App) {
     }
 }
 
+pub(crate) fn server_icon(app: &App) -> Option<&str> {
+    let icon = app.sidebar.header.icon.as_deref()?;
+    (discord_parts(app)
+        && crate::signin::workspace(app)
+        && !app.ctx().privacy.covers(crate::privacy::Detail::Servers))
+    .then_some(icon)
+}
+
 /// The bar across the window's top: Yapfast's frame, or Discord's bar
 /// under the desktop's.
 pub fn window_bar(app: &App) -> Option<Element<'_, Message>> {
@@ -1277,9 +1314,9 @@ pub fn window_bar(app: &App) -> Option<Element<'_, Message>> {
     let place = if !workspace {
         "Kairo".to_owned()
     } else if app.sidebar.header.server.is_none() {
-        "Direct Messages".to_owned()
+        tr("Direct Messages").to_owned()
     } else if app.ctx().privacy.covers(crate::privacy::Detail::Servers) {
-        "Server".to_owned()
+        tr("Server").to_owned()
     } else {
         app.sidebar.header.name.clone()
     };
@@ -1294,26 +1331,35 @@ pub fn window_bar(app: &App) -> Option<Element<'_, Message>> {
     let friends = workspace
         && app.sidebar.header.server.is_none()
         && crate::friends::dm_screen(app) == Some(DmScreen::Friends);
-    let place = if friends { "Friends".to_owned() } else { place };
-    let middle = row![
-        app.look()
+    let place = if friends {
+        tr("Friends").to_owned()
+    } else {
+        place
+    };
+    let icon: Element<'_, Message> = match server_icon(app) {
+        Some(url) => app
+            .ctx()
+            .avatar_drawn(Some(url), &place, &place, 16.0, 5.0, 1.0),
+        None => app
+            .look()
             .glyph(
                 if friends { Icon::Users } else { Icon::Dm },
                 16,
-                theme.secondary
+                theme.secondary,
             )
-            .boxed(16.0),
-        elide(place).size(12).font(BOLD).color(ink).shrink()
-    ]
-    .spacing(8)
-    .align_y(Alignment::Center);
+            .boxed(16.0)
+            .into(),
+    };
+    let middle = row![icon, elide(place).size(12).font(BOLD).color(ink).shrink()]
+        .spacing(8)
+        .align_y(Alignment::Center);
     let back = workspace && !settings_open && state.can_go_back();
     let forward = workspace && !settings_open && state.can_go_forward();
     let left = row![
         bar_button(
             app,
             Icon::ArrowLeft,
-            "Back",
+            tr("Back"),
             back.then_some(Event::Back),
             false,
             BarSize::Arrow
@@ -1321,16 +1367,14 @@ pub fn window_bar(app: &App) -> Option<Element<'_, Message>> {
         bar_button(
             app,
             Icon::ArrowRight,
-            "Forward",
+            tr("Forward"),
             forward.then_some(Event::Forward),
             false,
             BarSize::Arrow
         ),
     ]
-    .padding(iced::Padding {
-        left: 12.0,
-        ..iced::Padding::ZERO
-    })
+    .spacing(8)
+    .padding(iced::Padding::ZERO.left(6))
     .align_y(Alignment::Center);
     let mut right = row![].align_y(Alignment::Center);
     if workspace && discord {
@@ -1339,7 +1383,7 @@ pub fn window_bar(app: &App) -> Option<Element<'_, Message>> {
                 bar_button(
                     app,
                     Icon::Inbox,
-                    "Inbox",
+                    tr("Inbox"),
                     Some(Event::Inbox),
                     app.inbox.is_some(),
                     BarSize::Tool
@@ -1347,7 +1391,7 @@ pub fn window_bar(app: &App) -> Option<Element<'_, Message>> {
                 bar_button(
                     app,
                     Icon::Help,
-                    "Help",
+                    tr("Help"),
                     Some(Event::Help),
                     false,
                     BarSize::Tool
@@ -1355,7 +1399,7 @@ pub fn window_bar(app: &App) -> Option<Element<'_, Message>> {
             ]
             .spacing(4)
             .padding(iced::Padding {
-                right: 11.5,
+                right: 11.0,
                 ..iced::Padding::ZERO
             }),
         );
@@ -1364,6 +1408,9 @@ pub fn window_bar(app: &App) -> Option<Element<'_, Message>> {
     // draws the frame; under the desktop's the bar is Discord's alone.
     let framed = app.shell.own_title_bar;
     if framed {
+        if workspace && discord {
+            right = right.push(controls::bar(theme.outline, 1, 20));
+        }
         let maximized = app.shell.maximized;
         right = right
             .push(caption_button(
@@ -1729,14 +1776,14 @@ pub fn inbox_view(app: &App) -> Option<Element<'_, Message>> {
         Tab::Unreads => look
             .icon_button(
                 Icon::CheckDouble,
-                crate::unreads::MARK_ALL,
+                crate::unreads::mark_all(),
                 (!inbox.blocks.is_empty()).then_some(Message::Bar(Event::InboxMarkAll(None))),
             )
             .size(FILTER_BUTTON, 18),
         Tab::Mentions => look
             .icon_button(
                 Icon::FiltersHorizontal,
-                "Filter",
+                tr("Filter"),
                 Message::Bar(Event::MentionsFilter),
             )
             .size(FILTER_BUTTON, 18),
@@ -1745,7 +1792,7 @@ pub fn inbox_view(app: &App) -> Option<Element<'_, Message>> {
     let friends = look
         .icon_button(
             Icon::Users,
-            "View Friend Requests",
+            tr("View Friend Requests"),
             Message::Bar(Event::InboxFriendRequests),
         )
         .size(FILTER_BUTTON, 16);
@@ -1763,7 +1810,7 @@ pub fn inbox_view(app: &App) -> Option<Element<'_, Message>> {
     let head = column![
         row![
             look.glyph(Icon::Inbox, 20, theme.text),
-            text("Inbox")
+            text(tr("Inbox"))
                 .size(16)
                 .font(theme.font("headings", BOLD))
                 .color(theme.text),
@@ -1773,7 +1820,11 @@ pub fn inbox_view(app: &App) -> Option<Element<'_, Message>> {
         .spacing(8)
         .height(TITLE_ROW)
         .align_y(Alignment::Center),
-        row![tab("Unreads", Tab::Unreads), tab("Mentions", Tab::Mentions)].spacing(4),
+        row![
+            tab(tr("Unreads"), Tab::Unreads),
+            tab(tr("Mentions"), Tab::Mentions)
+        ]
+        .spacing(4),
     ]
     .spacing(16)
     .padding(iced::Padding {
@@ -1806,14 +1857,16 @@ pub fn inbox_view(app: &App) -> Option<Element<'_, Message>> {
         if inbox.mentions.is_empty() && inbox.more.is_empty() {
             // As Discord's tab says it with nothing to list.
             column![
-                text("You made it through everything!")
+                text(tr("You made it through everything!"))
                     .size(16)
                     .font(BOLD)
                     .color(theme.text),
-                text("Whenever someone mentions you it will be saved here for 7 days.")
-                    .size(14)
-                    .color(theme.muted)
-                    .align_x(Alignment::Center),
+                text(tr(
+                    "Whenever someone mentions you it will be saved here for 7 days."
+                ))
+                .size(14)
+                .color(theme.muted)
+                .align_x(Alignment::Center),
             ]
             .spacing(8)
             .padding(iced::Padding {
@@ -1832,7 +1885,7 @@ pub fn inbox_view(app: &App) -> Option<Element<'_, Message>> {
             }
             if !inbox.more.is_empty() {
                 list = list.push(
-                    text("More channels with mentions")
+                    text(tr("More channels with mentions"))
                         .size(12)
                         .color(theme.muted),
                 );

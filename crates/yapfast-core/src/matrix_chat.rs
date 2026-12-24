@@ -156,6 +156,8 @@ impl OpenRoom {
 pub(crate) async fn open(root: PathBuf, start: Start) -> anyhow::Result<Session> {
     match start {
         Start::Restore => Session::restore(root).await,
+        #[cfg(feature = "discord")]
+        Start::Discord(_) => Session::restore(root).await,
         Start::Login {
             homeserver,
             username,
@@ -972,7 +974,12 @@ fn find_people(client: &Client, query: String, events: &UnboundedSender<Event>) 
                 })
                 .collect(),
             Err(error) => {
-                tracing::debug!(%error, "could not search the Matrix user directory");
+                tracing::debug!(
+                    status = error
+                        .as_client_api_error()
+                        .map(|error| error.status_code.as_u16()),
+                    "user directory search failed"
+                );
                 vec![]
             }
         };
@@ -1011,7 +1018,10 @@ fn start_dm(client: &Client, id: String, events: &UnboundedSender<Event>) {
                     .await
                     .map(|room| room.room_id().to_string())
                     .map_err(|error| {
-                        tracing::warn!(%error, "could not start a Matrix DM");
+                        tracing::warn!(
+                            status = matrix_status(&error),
+                            "could not start a Matrix DM"
+                        );
                         "Could not start the DM. Check the Matrix id and your connection.".into()
                     }),
             },
@@ -1040,7 +1050,7 @@ fn mark_read(client: &Client, room: &str) {
                 .iter()
                 .find_map(|event| event.event_id().map(ToOwned::to_owned)),
             Err(error) => {
-                tracing::debug!(%error, "could not find a room's newest event to mark it read");
+                tracing::debug!(status = matrix_status(&error), "read receipt lookup failed");
                 None
             }
         };
@@ -1049,7 +1059,7 @@ fn mark_read(client: &Client, room: &str) {
                 .send_single_receipt(ReceiptType::Read, ReceiptThread::Unthreaded, event)
                 .await
         {
-            tracing::debug!(%error, "could not mark a room read");
+            tracing::debug!(status = matrix_status(&error), "read receipt failed");
         }
     });
 }
@@ -1065,9 +1075,20 @@ fn typing_notice(client: &Client, room: &str, typing: bool) {
     };
     tokio::spawn(async move {
         if let Err(error) = room.typing_notice(typing).await {
-            tracing::debug!(%error, "could not send a typing notice");
+            tracing::trace!(
+                status = matrix_status(&error),
+                typing,
+                "typing notice failed"
+            );
         }
     });
+}
+
+/// Keep the server's status without the URL or error body.
+fn matrix_status(error: &matrix_sdk::Error) -> Option<u16> {
+    error
+        .as_client_api_error()
+        .map(|error| error.status_code.as_u16())
 }
 
 /// Read the open room's joined members in the background. The first read fetches
@@ -1203,6 +1224,7 @@ async fn room_index(client: &Client) -> RoomIndex {
             // is unread rather than how much; encrypted mentions are found the same way.
             unread: room.num_unread_messages(),
             mentions: room.num_unread_mentions(),
+            mention_kinds: Default::default(),
             muted: false,
             last_read: room
                 .read_receipts()

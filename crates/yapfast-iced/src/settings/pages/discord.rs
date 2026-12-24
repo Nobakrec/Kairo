@@ -14,6 +14,7 @@ use crate::{
     form::{self},
     pictures::Icon,
 };
+use yapfast_core::i18n::{self, tr};
 
 impl<'a> Page<'a> {
     pub(in crate::settings) fn discord_page(self) -> Element<'a, Message> {
@@ -33,12 +34,12 @@ impl<'a> Page<'a> {
         let prefs = &self.cx.layout.prefs;
         let mut parts: Vec<Element<'a, Message>> = Vec::new();
         if cfg!(feature = "matrix") {
-            let unlink = form::setting("Unlink Discord")
-                .hint("Signs Kairo out of Discord on this computer.")
+            let unlink = form::setting(tr("Unlink Discord"))
+                .hint(tr("Signs Kairo out of Discord on this computer."))
                 .end(
                     action(
                         theme,
-                        "Unlink Discord",
+                        tr("Unlink Discord"),
                         Kind::Danger,
                         Some(account_message(AccountEvent::Unlink)),
                     )
@@ -49,7 +50,7 @@ impl<'a> Page<'a> {
                     )),
                 )
                 .view(look);
-            parts.extend(form::section("Account").push(unlink).view(look));
+            parts.extend(form::section(tr("Account")).push(unlink).view(look));
         }
         let sync = self
             .card(Card::DiscordSync)
@@ -77,10 +78,10 @@ impl<'a> Page<'a> {
         if !state.discord_blocked.is_empty() {
             parts.push(self.account_list(
                 Icon::Ban,
-                "Blocked accounts",
+                tr("Blocked accounts"),
                 &state.discord_blocked,
                 settings.blocked_shown,
-                "Unblock",
+                tr("Unblock"),
                 AccountEvent::Unblock,
                 AccountEvent::MoreBlocked,
             ));
@@ -88,10 +89,10 @@ impl<'a> Page<'a> {
         if !state.discord_ignored_list.is_empty() {
             parts.push(self.account_list(
                 Icon::EyeOff,
-                "Ignored accounts",
+                tr("Ignored accounts"),
                 &state.discord_ignored_list,
                 settings.ignored_shown,
-                "Unignore",
+                tr("Unignore"),
                 AccountEvent::Unignore,
                 AccountEvent::MoreIgnored,
             ));
@@ -128,12 +129,9 @@ impl<'a> Page<'a> {
                         .size(16)
                         .font(crate::fonts::SEMIBOLD)
                         .color(theme.text),
-                    text(format!(
-                        "{count} {}",
-                        if count == 1 { "account" } else { "accounts" }
-                    ))
-                    .size(14)
-                    .color(theme.secondary)
+                    text(i18n::trn("{n} account", "{n} accounts", count))
+                        .size(14)
+                        .color(theme.secondary)
                 ]
                 .spacing(2)
             ]
@@ -191,7 +189,7 @@ impl<'a> Page<'a> {
         list = list.push(people);
         if count > shown {
             // Discord's client counts the next step, not all that are left.
-            let more = format!("See {} more", (count - shown).min(BLOCKED_STEP));
+            let more = i18n::fill(tr("See {} more"), &[&((count - shown).min(BLOCKED_STEP))]);
             list = list.push(Element::from(
                 action(theme, more, Kind::Ghost, Some(account_message(on_more))).small(),
             ));

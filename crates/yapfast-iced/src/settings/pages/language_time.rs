@@ -1,6 +1,8 @@
 //! Language and the formats used to show dates and times.
 
 use iced::{Element, widget::container};
+use yapfast_core::clock::DateFormat;
+use yapfast_core::i18n::{later, tr};
 
 use super::{Page, Pref, pref};
 use crate::{
@@ -9,7 +11,11 @@ use crate::{
     settings::{Card, Drop, Event, Key},
 };
 
-const DATE_FORMATS: [&str; 3] = ["Day/Month/Year", "Month/Day/Year", "Year-Month-Day"];
+const DATE_FORMATS: [&str; 3] = [
+    later("Day/Month/Year"),
+    later("Month/Day/Year"),
+    later("Year-Month-Day"),
+];
 /// Auto, 12-hour and 24-hour, as `twelve_hour_clock` keeps them.
 const TIME_FORMATS: [Option<bool>; 3] = [None, Some(true), Some(false)];
 
@@ -21,7 +27,7 @@ impl<'a> Page<'a> {
             .date_format
             .and_then(|index| usize::try_from(index).ok())
             .filter(|&index| index < DATE_FORMATS.len())
-            .unwrap_or_else(|| usize::from(prefs.twelve_hour()));
+            .unwrap_or_else(|| DateFormat::default_for(prefs.twelve_hour()) as usize);
         let time = TIME_FORMATS
             .iter()
             .position(|format| *format == prefs.twelve_hour_clock)
@@ -40,7 +46,7 @@ impl<'a> Page<'a> {
                     .end(
                         container(controls::choices_within(
                             look.theme,
-                            &["Auto", "12-hour", "24-hour"],
+                            &[tr("Auto"), tr("12-hour"), tr("24-hour")],
                             time,
                             form::ROW_END,
                             |index| pref(Pref::TimeFormat(TIME_FORMATS[index])),
@@ -52,11 +58,12 @@ impl<'a> Page<'a> {
             .push(self.flip(Key::ClockSeconds, prefs.clock_seconds, Pref::Seconds))
             .push(
                 self.row(Key::DateFormat)
-                    .end(
-                        self.end_dropdown(Drop::DateFormat, &DATE_FORMATS, date, |index| {
-                            pref(Pref::DateFormat(index))
-                        }),
-                    )
+                    .end(self.end_dropdown(
+                        Drop::DateFormat,
+                        &DATE_FORMATS.map(tr),
+                        date,
+                        |index| pref(Pref::DateFormat(index)),
+                    ))
                     .view(look),
             );
         form::sections(language.view(look).into_iter().chain(clock.view(look)))

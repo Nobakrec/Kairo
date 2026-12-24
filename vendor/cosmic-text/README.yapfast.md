@@ -54,7 +54,25 @@ Changes, marked `Yapfast port` in the source:
    atlas kept them under their key for the rest of the session. The outline
    path also sets the weight now, as the image path did. The test in
    `src/swash.rs` covers it.
-8. `src/shape.rs` (Kairo): the ASCII fast path in `ShapeWord::build` takes
+8. `src/font/mod.rs`, `src/shape.rs`, `src/swash.rs`, `src/glyph_cache.rs`:
+   synthetic obliques and synthetic bolds for text drawn with a fallback
+   face that has no italic style or bold weight of its own. `Font::is_italic`
+   reads the face's own style and `Font::fakes_bold` compares a requested
+   weight of 600 or more with the face's own weight and whether it varies
+   along `wght` (Skrifa's attributes and axes, so an upright file added to
+   the database under an italic alias still says upright, and a variable
+   font's real weights need nothing synthetic). `shape_fallback` sets
+   `CacheKeyFlags::FAKE_ITALIC` and `CacheKeyFlags::FAKE_BOLD` on its
+   glyphs when the text asks for italic or bold and the face can't draw
+   it, leaving emoji clusters upright and light; swash skews `FAKE_ITALIC`
+   glyphs 14° and emboldens `FAKE_BOLD` ones by a twenty-fourth of their
+   size, as FreeType's synthetic bold does. The iced client adds its
+   fallback script faces under aliases with both an upright and an italic
+   entry (`load_face` in `crates/yapfast-iced-kit/src/fonts.rs`), which
+   suit the shaper's preference for the text's own style, so italic and
+   bold Cyrillic, Japanese and other scripts DM Sans lacks used to draw
+   upright and at regular weight beside slanted, bold Latin.
+9. `src/shape.rs` (Kairo): the ASCII fast path in `ShapeWord::build` takes
    only a word set in one font throughout. Stock, it shapes the word in its
    first letter's font, so bold inside a word didn't show, and letters typed
    straight after a custom emoji in a field had its invisible font.

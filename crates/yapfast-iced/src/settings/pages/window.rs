@@ -2,6 +2,7 @@
 //! see-through window, and how Yapfast starts and closes.
 
 use iced::Element;
+use yapfast_core::i18n::tr;
 
 use super::{Pref, pref};
 use crate::settings::{Card, Key, Page};
@@ -45,7 +46,7 @@ impl<'a> Page<'a> {
                         minimized,
                         open.then(|| pref(Pref::StartMinimized(!minimized))),
                     )
-                    .off((!open).then_some("Kairo doesn't open when your computer starts."))
+                    .off((!open).then_some(tr("Kairo doesn't open when your computer starts.")))
                     .view(look),
                 );
         }

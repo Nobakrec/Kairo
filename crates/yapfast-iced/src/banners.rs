@@ -14,6 +14,7 @@ use crate::{
     fonts::MEDIUM,
     pictures::Icon,
 };
+use yapfast_core::i18n::tr;
 
 pub fn dismiss_notice(app: &mut App) -> iced::Task<Message> {
     app.client.dispatch(Action::DismissNotice);
@@ -28,6 +29,7 @@ pub fn view<'a>(ctx: crate::ctx::Ctx<'a>) -> impl Iterator<Item = Element<'a, Me
         preview_banner(ctx),
         gpu_banner(ctx),
         theme_banner(ctx),
+        discord_stopped(ctx),
         crate::signin::verify_banner(ctx),
         crate::onboarding::banner(ctx),
         notice_banner(ctx),
@@ -59,7 +61,7 @@ pub fn gpu_banner<'a>(ctx: crate::ctx::Ctx<'a>) -> Option<Element<'a, Message>> 
     ctx.gpu_notice.then(|| {
         banner(
             ctx,
-            crate::graphics::NOTICE,
+            tr(crate::graphics::NOTICE),
             Message::Shell(crate::shell::Event::DismissGpuNotice),
         )
     })
@@ -180,6 +182,44 @@ pub fn theme_banner<'a>(ctx: crate::ctx::Ctx<'a>) -> Option<Element<'a, Message>
     })
 }
 
+/// A stopped connection needs attention even on Friends or before the
+/// first channel loads, when there is no composer to explain the problem.
+pub fn discord_stopped<'a>(ctx: crate::ctx::Ctx<'a>) -> Option<Element<'a, Message>> {
+    let stopped = ctx.state.discord_stopped.as_ref()?;
+    if ctx
+        .state
+        .selected_room()
+        .is_some_and(|room| room.network != yapfast_core::network::Network::Discord)
+    {
+        return None;
+    }
+    let theme = ctx.look.theme;
+    let relink = stopped.relink.then(|| {
+        action(
+            theme,
+            tr("Link again"),
+            Kind::Primary,
+            Some(Message::Accounts(crate::accounts::Event::Relink)),
+        )
+        .small()
+        .into()
+    });
+    Some(strip(
+        ctx,
+        Some(
+            ctx.look
+                .glyph(Icon::TriangleAlert, LEAD, theme.accent)
+                .into(),
+        ),
+        text(&stopped.reason)
+            .size(15)
+            .color(theme.text)
+            .width(Length::Fill)
+            .into(),
+        relink,
+    ))
+}
+
 /// The core's notice, while there's one.
 pub fn notice_banner<'a>(ctx: crate::ctx::Ctx<'a>) -> Option<Element<'a, Message>> {
     let notice = ctx.state.notice.as_deref()?;
@@ -196,11 +236,13 @@ pub fn preview_banner<'a>(ctx: crate::ctx::Ctx<'a>) -> Option<Element<'a, Messag
     let note = container(
         row![
             ctx.look.glyph(Icon::TriangleAlert, 16, theme.accent),
-            text("Local preview: sample data. Nothing leaves this computer.")
-                .size(14)
-                .font(MEDIUM)
-                .color(theme.secondary)
-                .width(Length::Fill),
+            text(tr(
+                "Local preview: sample data. Nothing leaves this computer."
+            ))
+            .size(14)
+            .font(MEDIUM)
+            .color(theme.secondary)
+            .width(Length::Fill),
         ]
         .spacing(10)
         .align_y(Alignment::Center),
@@ -233,7 +275,7 @@ pub fn banner<'a>(
             .color(theme.text)
             .width(Length::Fill)
             .into(),
-        [action(theme, "Dismiss", Kind::Ghost, Some(dismissed))
+        [action(theme, tr("Dismiss"), Kind::Ghost, Some(dismissed))
             .small()
             .into()],
     )

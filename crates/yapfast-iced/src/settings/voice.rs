@@ -16,6 +16,7 @@ use iced::{
 };
 use yapfast_core::{
     application::Action,
+    i18n::tr,
     keybinds::Shortcut,
     noise::{Strength, Suppressor},
     picture::Feed,
@@ -282,7 +283,7 @@ impl Settings {
             }
             Event::DiscordVoiceQos(on) => {
                 voice.discord_voice_qos = on;
-                yapfast_core::yapfast_discord::voice_qos::set_enabled(on);
+                yapfast_core::discord_network::set_voice_priority(on);
                 crate::layout::store(&root, "discord_voice_qos", on);
             }
             Event::WindowsEffects(on) => {
@@ -402,8 +403,8 @@ impl Settings {
             Err(error) => {
                 self.voice.camera_note = yapfast_core::voice::said(
                     &error.to_string(),
-                    "Could not start your camera.",
-                    "No camera found. Connect one and try again.",
+                    tr("Could not start your camera."),
+                    tr("No camera found. Connect one and try again."),
                 );
             }
         }
@@ -464,9 +465,9 @@ impl<'a> Page<'a> {
             self.end_slider(
                 volume_slider(
                     if input {
-                        "Microphone volume"
+                        tr("Microphone volume")
                     } else {
-                        "Speaker volume"
+                        tr("Speaker volume")
                     },
                     value,
                     move |value| voice_message(Event::Volume(input, value, false)),
@@ -476,7 +477,7 @@ impl<'a> Page<'a> {
         };
         let refresh = action(
             theme,
-            "Refresh devices",
+            tr("Refresh devices"),
             Kind::Ghost,
             Some(voice_message(Event::Refresh)),
         )
@@ -490,7 +491,7 @@ impl<'a> Page<'a> {
                         state
                             .microphones
                             .is_empty()
-                            .then_some("No microphone found. Connect one, then refresh."),
+                            .then_some(tr("No microphone found. Connect one, then refresh.")),
                     )
                     .end(self.device(
                         Drop::Microphone,
@@ -510,7 +511,7 @@ impl<'a> Page<'a> {
                         state
                             .speakers
                             .is_empty()
-                            .then_some("No speakers found. Connect some, then refresh."),
+                            .then_some(tr("No speakers found. Connect some, then refresh.")),
                     )
                     .end(self.device(Drop::Speaker, &state.speakers, state.speaker.as_deref()))
                     .view(look),
@@ -544,7 +545,7 @@ impl<'a> Page<'a> {
                 .end(
                     container(crate::controls::choices_within(
                         theme,
-                        &["Voice activity", "Push to talk"],
+                        &[tr("Voice activity"), tr("Push to talk")],
                         usize::from(push),
                         form::ROW_END,
                         |index| voice_message(Event::InputMode(index == 1)),
@@ -579,7 +580,7 @@ impl<'a> Page<'a> {
         let voice = &self.cx.layout.voice;
         let linked = self.linked();
         let processed = voice.voice_modules.processed();
-        let rests = (!processed).then_some(UNPROCESSED);
+        let rests = (!processed).then_some(tr(UNPROCESSED));
         let mut card = self.card(Card::Processing);
         if linked {
             let noise = SUPPRESSORS
@@ -598,7 +599,7 @@ impl<'a> Page<'a> {
                         .off(rests)
                         .end(self.end_choice(
                             Drop::NoiseSuppression,
-                            &["DeepFilterNet", "RNNoise", "Off"],
+                            &["DeepFilterNet", "RNNoise", tr("Off")],
                             noise,
                             super::END,
                             processed,
@@ -609,10 +610,10 @@ impl<'a> Page<'a> {
                 .push(
                     self.row(Key::NoiseStrength)
                         .badge(self.discord_only())
-                        .off(rests.or((!suppresses).then_some("Noise suppression is off.")))
+                        .off(rests.or((!suppresses).then_some(tr("Noise suppression is off."))))
                         .end(self.end_choice(
                             Drop::NoiseStrength,
-                            &["Full", "Medium", "Light"],
+                            &[tr("Full"), tr("Medium"), tr("Light")],
                             strength,
                             super::END,
                             processed && suppresses,
@@ -664,7 +665,11 @@ impl<'a> Page<'a> {
         let mut preview = self.row(Key::CameraTest).end(
             action(
                 theme,
-                if testing { "Stop video" } else { "Test video" },
+                if testing {
+                    tr("Stop video")
+                } else {
+                    tr("Test video")
+                },
                 Kind::Plain,
                 (!state.cameras.is_empty()).then(|| voice_message(Event::TestCamera)),
             )
@@ -681,7 +686,7 @@ impl<'a> Page<'a> {
                         state
                             .cameras
                             .is_empty()
-                            .then_some("No camera found. Connect one, then refresh."),
+                            .then_some(tr("No camera found. Connect one, then refresh.")),
                     )
                     .end(self.device(Drop::Camera, &state.cameras, state.camera.as_deref()))
                     .view(look),
@@ -729,7 +734,7 @@ impl<'a> Page<'a> {
                 let note = if !settings.voice.camera_note.is_empty() {
                     settings.voice.camera_note.as_str()
                 } else {
-                    "Starting your camera..."
+                    tr("Starting your camera...")
                 };
                 column![
                     self.cx.look.glyph(Icon::Video, 30, grey),
@@ -775,7 +780,7 @@ impl<'a> Page<'a> {
         let mut bitrate = self.row(Key::Bitrate).badge(badge).end(
             self.end_slider(
                 slider(
-                    "Bitrate",
+                    tr("Bitrate"),
                     kbps - LEAST_KBPS,
                     MOST_KBPS - LEAST_KBPS,
                     |value| voice_message(Event::Bitrate(value, false)),
@@ -794,13 +799,16 @@ impl<'a> Page<'a> {
         }
         let mut loud = self.row(Key::MicrophoneBoost).badge(badge).end(
             self.end_slider(
-                slider("Microphone boost", boost, MOST_BOOST_DB as u32, |value| {
-                    voice_message(Event::Boost(value, false))
-                })
+                slider(
+                    tr("Microphone boost"),
+                    boost,
+                    MOST_BOOST_DB as u32,
+                    |value| voice_message(Event::Boost(value, false)),
+                )
                 .step(1)
                 .mark(false)
                 .shown(if boost == 0 {
-                    "Off".to_owned()
+                    tr("Off").to_owned()
                 } else {
                     format!("+{boost} dB (x{gain:.1})")
                 })
@@ -913,7 +921,7 @@ impl<'a> Page<'a> {
                 .end(
                     self.end_slider(
                         slider(
-                            "Push to talk release delay",
+                            tr("Push to talk release delay"),
                             delay,
                             yapfast_core::push_to_talk::MOST_RELEASE_DELAY,
                             |value| voice_message(Event::TalkDelay(value, false)),
@@ -965,7 +973,12 @@ impl<'a> Page<'a> {
         let sending = move || gate.is_some_and(yapfast_core::discord_audio::GateMeter::sending);
         let (live, muted) = (theme.live, theme.muted);
         let sending_line = crate::widgets::live_text(METER_EVERY, move || {
-            if sending() { "Sending" } else { "Not sending" }.to_owned()
+            if sending() {
+                tr("Sending")
+            } else {
+                tr("Not sending")
+            }
+            .to_owned()
         })
         .size(13)
         .font(SEMIBOLD)
@@ -993,14 +1006,18 @@ impl<'a> Page<'a> {
             },
         });
         let trouble = if !yapfast_core::discord_audio::AVAILABLE {
-            Some("Discord voice and its level aren't available on this system yet.")
+            Some(tr(
+                "Discord voice and its level aren't available on this system yet.",
+            ))
         } else if settings
             .voice
             .gate
             .as_ref()
             .is_some_and(|gate| gate.failed())
         {
-            Some("Kairo can't read this microphone. Check that it's connected, or choose another.")
+            Some(tr(
+                "Kairo can't read this microphone. Check that it's connected, or choose another.",
+            ))
         } else {
             None
         };
@@ -1033,9 +1050,9 @@ impl<'a> Page<'a> {
         let button = action(
             theme,
             if testing {
-                "Stop testing"
+                tr("Stop testing")
             } else {
-                "Let's check"
+                tr("Let's check")
             },
             Kind::Primary,
             Some(voice_message(Event::MicTest)),
@@ -1051,7 +1068,9 @@ impl<'a> Page<'a> {
         .height(24);
         if !testing {
             if crate::call::voice_ready(&self.cx.state.voice) {
-                row = row.hint("You'll be muted and deafened in your call while you test.");
+                row = row.hint(tr(
+                    "You'll be muted and deafened in your call while you test.",
+                ));
             }
             return row.below(meter).view(look);
         }
@@ -1060,18 +1079,18 @@ impl<'a> Page<'a> {
             match gate {
                 None => ("", ""),
                 Some(gate) if gate.failed() => (
-                    "Kairo can't read this microphone.",
-                    "Check that it's connected, or choose another.",
+                    tr("Kairo can't read this microphone."),
+                    tr("Check that it's connected, or choose another."),
                 ),
                 Some(gate) if gate.playback_failed() => (
-                    "Kairo can't play your voice back.",
-                    "Check your speakers, or choose others.",
+                    tr("Kairo can't play your voice back."),
+                    tr("Check your speakers, or choose others."),
                 ),
                 Some(gate) if gate.no_input() => (
-                    "Kairo isn't detecting any input from your mic.",
-                    "Please check that you've selected the right input device.",
+                    tr("Kairo isn't detecting any input from your mic."),
+                    tr("Please check that you've selected the right input device."),
                 ),
-                Some(_) => ("Playing back your beautiful voice", ""),
+                Some(_) => (tr("Playing back your beautiful voice"), ""),
             }
         };
         // Trouble reads in the text's colour, the playing back quieter.

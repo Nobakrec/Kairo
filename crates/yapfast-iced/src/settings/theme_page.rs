@@ -10,6 +10,7 @@ use iced::{
     Alignment, Border, Color, Element, Length,
     widget::{Space, column, container, image, row, stack, text},
 };
+use yapfast_core::i18n::tr;
 use yapfast_core::themes::{Mode, Performance, options};
 use yapfast_iced_kit::theme_page as kit;
 
@@ -184,14 +185,14 @@ impl<'a> Page<'a> {
                 vec![
                     action(
                         theme,
-                        "Browse the Marketplace",
+                        tr("Browse the Marketplace"),
                         Kind::Primary,
                         Some(theme_message(Event::Tab(Tab::Marketplace))),
                     )
                     .into(),
                     action(
                         theme,
-                        "Add from URL",
+                        tr("Add from URL"),
                         Kind::Plain,
                         Some(theme_message(Event::Tab(Tab::AddFromUrl))),
                     )
@@ -225,7 +226,7 @@ impl<'a> Page<'a> {
     fn installed_themes(self) -> Element<'a, Message> {
         let theme = self.cx.look.theme;
         let cards = self.s.marketplace.gallery;
-        let mut header = row![container(form::heading(theme, "INSTALLED")).width(Length::Fill)]
+        let mut header = row![container(form::heading(theme, tr("INSTALLED"))).width(Length::Fill)]
             .spacing(8)
             .height(28)
             .align_y(Alignment::Center);
@@ -520,7 +521,7 @@ impl<'a> Page<'a> {
         if self.on_trial(installed) {
             return action(
                 theme,
-                "Keep",
+                tr("Keep"),
                 Kind::Primary,
                 Some(Message::ThemeTrial(true)),
             )
@@ -530,7 +531,7 @@ impl<'a> Page<'a> {
         if self.applied(installed) {
             action(
                 theme,
-                "Turn off theme",
+                tr("Turn off theme"),
                 Kind::Plain,
                 Some(theme_message(Event::TurnOff)),
             )
@@ -662,10 +663,10 @@ impl<'a> Page<'a> {
             );
         }
         form::group([
-            form::heading(theme, "THEMES THAT COULDN'T BE OPENED"),
+            form::heading(theme, tr("THEMES THAT COULDN'T BE OPENED")),
             form::note(
                 theme,
-                "They stay installed, but Kairo won't use files it can't check.",
+                tr("They stay installed, but Kairo won't use files it can't check."),
             ),
             rows.into(),
         ])
@@ -681,15 +682,16 @@ impl<'a> Page<'a> {
             .custom
             .iter()
             .any(|custom| self.cx.themes.chosen_id() == custom.id);
-        let mut header = row![container(form::heading(theme, "YOUR THEMES")).width(Length::Fill)]
-            .spacing(8)
-            .height(28)
-            .align_y(Alignment::Center);
+        let mut header =
+            row![container(form::heading(theme, tr("YOUR THEMES"))).width(Length::Fill)]
+                .spacing(8)
+                .height(28)
+                .align_y(Alignment::Center);
         if own_applied {
             header = header.push(
                 action(
                     theme,
-                    "Turn off theme",
+                    tr("Turn off theme"),
                     Kind::Plain,
                     Some(theme_message(Event::TurnOff)),
                 )
@@ -721,8 +723,8 @@ impl<'a> Page<'a> {
             self.cx.look,
             Icon::Palette,
             theme.accent_text(),
-            "Make a theme of your own",
-            Some("Pick a colour or a picture and Kairo works out the rest, keeping text readable. Then shape it: message style, corners, fonts, glass. It's saved with your themes, and Export makes it a package you can share.".into()),
+            tr("Make a theme of your own"),
+            Some(tr("Pick a colour or a picture and Kairo works out the rest, keeping text readable. Then shape it: message style, corners, fonts, glass. It's saved with your themes, and Export makes it a package you can share.").into()),
             vec![self.ring(
                 Spot::NewTheme,
                 action(
@@ -740,8 +742,8 @@ impl<'a> Page<'a> {
         )];
         if !self.cx.themes.custom.is_empty() {
             parts.push(form::group([
-                form::heading(theme, "YOUR THEMES"),
-                form::note(theme, "Click one to show it, or its pencil to edit it."),
+                form::heading(theme, tr("YOUR THEMES")),
+                form::note(theme, tr("Click one to show it, or its pencil to edit it.")),
                 self.theme_tiles(false),
             ]));
         }
@@ -977,14 +979,14 @@ pub fn trial_banner(cx: crate::ctx::Ctx<'_>) -> Option<Element<'_, Message>> {
             .wrapping(text::Wrapping::None),
             action(
                 theme,
-                "Revert",
+                tr("Revert"),
                 Kind::Plain,
                 Some(Message::ThemeTrial(false))
             )
             .small(),
             action(
                 theme,
-                "Keep",
+                tr("Keep"),
                 Kind::Primary,
                 Some(Message::ThemeTrial(true))
             )

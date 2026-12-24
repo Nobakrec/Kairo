@@ -19,7 +19,7 @@ pub fn open(page: &str) {
         return;
     }
     if cfg!(test) || std::env::var("YAPFAST_FRAMEWORK_ISOLATED_DISPLAY").as_deref() == Ok("1") {
-        tracing::info!(page, "not opening a page from the test display");
+        tracing::debug!("browser suppressed in test display");
         return;
     }
     // Kairo: a Spotify song, a Steam page or a meeting opens in its app
@@ -31,7 +31,7 @@ pub fn open(page: &str) {
         return;
     }
     if let Err(error) = open_default(page) {
-        tracing::warn!(%error, "could not open a page in the browser");
+        tracing::warn!(kind = ?error.kind(), os_error = error.raw_os_error(), "browser launch failed");
     }
 }
 

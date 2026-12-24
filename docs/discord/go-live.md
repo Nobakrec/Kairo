@@ -81,10 +81,12 @@ no such dialog, and libwebrtc uses the portal only on Wayland, so elsewhere,
 as on Windows and in an X11 session such as XFCE's, the share menu lists the
 screens and windows libwebrtc's capturers find (`stream_worker::shareable`),
 and the worker captures the one picked by its id; see the
-[Windows guide](../windows-beta.md#go-live-on-windows). On X11 the capturers
-read the X server, and Yapfast's own windows are listed too. Libwebrtc
+[Windows guide](../windows-beta.md#go-live-on-windows). On Windows, if the
+preferred screen capturer misses active monitors, listing and capture fall
+back to GDI. On X11 the capturers read the X server, and Yapfast's own
+windows are listed too. Libwebrtc
 composites the X11 cursor into the video when it is over the shared source.
-On Wayland, the PipeWire capturer includes the cursor from the portal stream.
+On Wayland, libwebrtc composites the cursor from PipeWire stream metadata.
 With Hide cursor when sharing enabled in Settings → Voice & Video, the
 worker asks libwebrtc to omit the pointer instead. The worker takes this
 setting when the stream starts and keeps it across source switches.
@@ -187,8 +189,8 @@ when needed. The stream connection announces the new size, frame rate and
 bitrate cap with its next frame in that format.
 
 The quality presets are 720p, 1080p, 1440p or the screen's own size
-(Source, up to 4K), at 15, 30 or 60 fps. It adds 480p, which Discord's client
-keeps for its mobile performance preset. A plugin's `voice.go_live` takes any
+(Source, up to 4K), at 5, 15, 30 or 60 fps. It adds 480p, which Discord's
+client keeps for its mobile performance preset. A plugin's `voice.go_live` takes any
 frame rate from 1 to 120, and the worker shares at the one asked. A resolution
 taller than the screen picked is disabled, as scaling never enlarges, and a remembered one that is
 shares at Source for that stream. Its "Higher quality" checkbox, which
@@ -209,14 +211,20 @@ and 9 Mbit/s above, the cap op 12 announces, with the frame rate as its
 `max_framerate`. Discord's client allows accounts without Nitro 720p30, but
 trials 1080p30 at 3.5 or 5 Mbit/s for them. The worker converts captured
 frames to I420 with libyuv, scales them with libyuv's filtering scaler, and
-encodes those; the preview is the same picture scaled down to the size the
-window draws it, at most 720p and 30 fps, or up to the stream's size and frame
-rate with "Enhanced live preview quality" in Settings, Voice & Video. The window
-takes preview frames only while the preview is on screen, and once one has
-waited untaken for a quarter of a second the worker makes no more until it's
-taken, so a share hidden behind a game costs no preview. The window also
-pauses it at once when its tile leaves the view, and while the window isn't
-focused, as Discord's client does by default
+encodes those. The share's own preview is made from the captured desktop's
+RGB pixels instead, as it may be on the screen being shared: each frame then
+shows the one before it, and a trip through YUV would shift the colours a
+little further every time. Its scaler (`picture/smooth.rs`) smooths as
+libyuv's does but leaves a flat colour exactly as it is, and the CPU renderer
+uses it too where the window shows the preview at another size. A shared
+camera's preview is the stream's picture. The preview is scaled down to the
+size the window draws it, at most 720p and 30 fps, or up to the stream's size
+and frame rate with "Enhanced live preview quality" in Settings, Voice &
+Video. The window takes preview frames only while the preview is on screen,
+and once one has waited untaken for a quarter of a second the worker makes no
+more until it's taken, so a share hidden behind a game costs no preview. The
+window also pauses it at once when its tile leaves the view, and while the
+window isn't focused, as Discord's client does by default
 (`pauseSelfStreamPreviewWhenUnfocused`): the tile keeps its last picture under
 Discord's "Your stream is still running!" and "We’ve paused this preview to
 save your resources." Discord's thumbnails go on being made.
@@ -282,7 +290,14 @@ stopping the share cancels it.
 
 The share menu's Audio choices apply before Go Live and immediately
 while sharing, independently of the video source: No audio, All applications,
-or on Windows an application selected by its window title. The latter captures
+or one application. Linux lists playback streams from the sound server when
+the menu opens, independently of the screen or window picker. It groups them
+by application name and program, excluding the call just as All applications
+does. Selecting a group shares its current and new streams. The choice is
+saved by name and program. When no matching stream is playing, the menu shows
+Unavailable application and the stream sends no sound.
+
+Windows selects an application by window title. It captures
 the window's owning process and its child processes using WASAPI's include
 process-tree mode. This shares an application's audio, not an individual browser
 tab or one window within the same process. A closed or unsupported window gives
@@ -293,7 +308,7 @@ fresh capture on the same stream connection.
 Yapfast remembers the choice with the stream's quality (`devices.json`, its
 `audio`), as Discord's client keeps its Share Audio switch with the resolution
 and frame rate (`soundshareEnabled` in its `ApplicationStreamingSettingsStore`).
-A window's id ends with its window, so an application is remembered by its
+On Windows a window's id ends with its window, so an application is remembered by its
 program's file name, such as `game.exe` (`audio_io::window_programs`, kept in
 `voice::State::stream_app`). When the share menu lists the windows, before
 going live, a window of that program becomes the choice. While the application
@@ -324,9 +339,9 @@ reports, and op 5 marks them as shared sound (speaking flag 2). Nothing is
 sent while no application plays. On Windows, WASAPI's process loopback hears
 everything but Yapfast's own process tree as one stream, from Windows 10's 2004
 update on; it can't leave other Discord clients out. Other systems share
-video only for now, and so does the test pattern. Two ignored tests check the capture against the
-machine's sound server with a quiet tone: another process's is heard, and
-Yapfast's own is not.
+video only for now, and so does the test pattern. The ignored Linux capture tests use a private PulseAudio server
+and a quiet tone. They check that another process is heard, Yapfast's own
+sound is excluded, and stopping a chosen player leaves the other one out.
 
 On Windows, the opt-in `captures_and_encodes_selected_application_audio_on_windows`
 test plays two quiet tones in separate processes and checks all-app capture,
@@ -354,6 +369,9 @@ davey's `set_channel_id` keeps the key package already sent, so the streamer's
 welcome still opens. Yapfast accepts the people op 11 names into the group, and
 also those named in video attributes (op 12) or in the stream key.
 
+Only debug logging builds the RTCP descriptions. NACK summaries count every
+requested packet and list up to twelve sequence numbers.
+
 With `YAPFAST_LOG=debug`, Yapfast logs every 5 s while sharing what it sent and the
 RTCP that came back (`stream sent`): receiver reports with the highest
 sequence number Discord's server got and its echo of our sender reports
@@ -365,8 +383,9 @@ change of the target is logged as "changing the stream's bitrate", with
 `kbps`, the `reason`, the report's `round_trip_ms` and `lost` (out of 256),
 and the lowest round trip (`lowest_ms`); the encoder following it logs "the
 encoder follows the stream's target". The voice connection logs the voice server's RTCP too, to compare
-with a sender Discord accepts. Messages the stream server sends are logged
-too, except those carrying keys.
+with a sender Discord accepts. With `YAPFAST_LOG=trace`, the stream gateway
+records opcodes while sharing or watching, omitting ready, session description
+and heartbeat acknowledgment events.
 
 On Windows, when a Go Live UDP send returns WSAENOBUFS (10055), the
 stream continues and counts the rejected packet in `send_buffer_drops`
@@ -434,10 +453,9 @@ off for. With `YAPFAST_LOG=debug` it logs what it received every 5 s (`stream
 received`): packets out of order, resent, recovered, given up on, keyframes
 asked for, the packets that carried a transport-wide sequence number
 (`numbered`), the feedback sent about them, and the header extension ids that
-came (`extensions`, as bits). Every voice and stream connection logs at
-connect, at the default level, the experiments the server's ready message
-offered and the bandwidth estimation experiment its session description
-picked, if any. The worker decodes with libvpx or with the FFmpeg H264 decoder in
+came (`extensions`, as bits). At debug level, each voice and stream connection
+records the negotiated transport encryption mode and whether the gateway
+included experiment fields. The worker decodes with libvpx or with the FFmpeg H264 decoder in
 libwebrtc's archive (`native/decode.c`), AV1 with the dav1d in the same
 archive (`native/av1.c`), a picture out for each frame in, or H265 with the
 HEVC decoder of `vendor/ffmpeg-src`'s FFmpeg (`native/hevc.c`), which

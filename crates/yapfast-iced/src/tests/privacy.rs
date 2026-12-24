@@ -87,6 +87,23 @@ fn sharing_turns_it_on_and_a_hand_turns_it_off_until_the_share_ends() {
     assert!(!on(&app));
 }
 
+#[test]
+fn capture_names_keep_the_separator_while_typing() {
+    let (mut app, folder) = preview();
+    super::settings::open(&mut app, Section::StreamerMode);
+    set(&mut app, Change::WhileCapturing(true));
+    for typed in ["obs", "obs,", "obs, ", "obs, rec"] {
+        set(&mut app, Change::CaptureApps(typed.into()));
+        assert!(shows(&app, typed), "field lost {typed:?}");
+    }
+    assert_eq!(app.layout.streamer_mode.capture_apps, ["obs", "rec"]);
+    set(&mut app, Change::CaptureApps("obs,  rec, ".into()));
+    assert_eq!(
+        super::settings::stored(&folder)["streamer_mode"]["capture_apps"],
+        serde_json::json!(["obs", "rec"])
+    );
+}
+
 /// Settings > Streamer Mode: the four levels as cards, choosing one by a
 /// click, the surfaces' switches, and what's chosen kept in layout.json.
 #[test]
@@ -648,6 +665,43 @@ fn search_pins_and_inbox_hide_the_author_and_body_independently() {
     assert!(render(&app, ORIGINAL, ORIGINAL) != render(&app, CHANGED, ORIGINAL));
     set(&mut app, Change::Cover(Detail::DisplayNames, true));
     assert!(render(&app, ORIGINAL, ORIGINAL) == render(&app, CHANGED, CHANGED));
+}
+
+#[test]
+fn found_embeds_cover_invites_and_mentions_even_with_messages_visible() {
+    use yapfast_core::chat::{ChatMessage, Embed};
+
+    let (mut app, _folder) = preview();
+    set(&mut app, Change::Level(Level::Redacted));
+    privacy(&mut app, Event::Toggle);
+    let render = |app: &App, title: &str, author: &str| {
+        let found = crate::found::found(
+            app,
+            Arc::new(ChatMessage {
+                item: "result".into(),
+                embeds: vec![Embed {
+                    title: format!("https://discord.gg/{title}"),
+                    author: format!("@{author}"),
+                    description: format!("Reply to @{author}"),
+                    fields: vec![yapfast_core::chat::EmbedField {
+                        name: "Winner".into(),
+                        value: format!("@{author}"),
+                        inline: false,
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+        );
+        pixels(crate::found::found_words(app.ctx(), &found, None, f32::MAX).into())
+    };
+    let visible = render(&app, ORIGINAL, ORIGINAL);
+    assert!(visible == render(&app, CHANGED, ORIGINAL));
+    assert!(visible != render(&app, ORIGINAL, CHANGED));
+    set(&mut app, Change::Cover(Detail::DisplayNames, true));
+    assert!(render(&app, ORIGINAL, ORIGINAL) == render(&app, CHANGED, CHANGED));
+    set(&mut app, Change::Cover(Detail::Invites, false));
+    assert!(render(&app, ORIGINAL, ORIGINAL) != render(&app, CHANGED, ORIGINAL));
 }
 
 #[test]

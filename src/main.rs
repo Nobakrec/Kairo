@@ -487,10 +487,10 @@ fn launch(
     let result = crash::run(&root, || {
         run_desktop(root.clone(), preview, start, instance)
     });
-    if result.is_err() && logging::desktop_level() == logging::LogLevel::Off {
+    if result.is_err() {
         std::process::exit(1);
     }
-    result
+    Ok(())
 }
 
 #[cfg(feature = "desktop")]
@@ -531,7 +531,7 @@ fn run_desktop(
                 let build = build_info::current();
                 yapfast_iced::Build {
                     headline: build.headline(),
-                    channel: build.channel().label().to_owned(),
+                    channel: build.channel().label(),
                     details: build.details(),
                     tone: build.channel().tone(),
                     summary: build.summary(),

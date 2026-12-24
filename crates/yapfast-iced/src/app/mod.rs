@@ -376,8 +376,7 @@ impl App {
             client.dispatch(action);
         }
         layout.remember(&mut client.app);
-        // How calls send and play, as Voice's settings keep it; message
-        // times on the clock Messages chose; the games named by hand.
+        // Restore voice, language and clock settings before drawing the window.
         layout.voice.apply();
         layout.kairo.apply();
         layout.kairo_text.apply();
@@ -775,10 +774,19 @@ impl App {
         match message {
             Message::Events(batch) => {
                 let events = std::mem::take(&mut *batch.lock().expect("event batch"));
+                let pictures_only = !events.is_empty()
+                    && events.iter().all(|event| {
+                        matches!(
+                            event,
+                            yapfast_core::chat::Event::Picture { .. }
+                                | yapfast_core::chat::Event::GifPicture { .. }
+                                | yapfast_core::chat::Event::StickerPicture { .. }
+                        )
+                    });
                 for event in events {
                     self.client.apply(event);
                 }
-                self.sync()
+                self.sync_after_events(pictures_only)
             }
             Message::Stopped => {
                 self.client.stopped();
@@ -927,8 +935,11 @@ impl App {
                 self.person.update(event, &mut cx)
             }
             Message::Dialog(event) => crate::dialogs::update(self, event),
-            Message::Shortcut(shortcut, physical, modifiers) => {
-                if crate::shortcuts::custom_owns(self, physical, modifiers) {
+            Message::Shortcut(shortcut, physical, modifiers, window) => {
+                if (shortcut == crate::shortcuts::Shortcut::Fullscreen
+                    && self.shell.window != Some(window))
+                    || crate::shortcuts::custom_owns(self, physical, modifiers)
+                {
                     Task::none()
                 } else {
                     crate::shortcuts::update(self, shortcut)
@@ -1173,8 +1184,8 @@ impl App {
             Message::Settings(event) => self.settings_event(*event),
             Message::Updates(event) => crate::updates::update(self, event),
             Message::Keybinds(count, told) => crate::keybinds::keybinds_told(self, count, told),
-            Message::PushToTalk(held) => {
-                crate::call::push_to_talk(self, held);
+            Message::TalkKey(key) => {
+                crate::call::talk_key(self, key);
                 Task::none()
             }
             Message::WindowKey(physical, held) => crate::keybinds::window_key(self, physical, held),
