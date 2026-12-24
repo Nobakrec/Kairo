@@ -57,11 +57,15 @@ pub fn custom_key(emoji: &CustomEmoji) -> String {
 
 /// What an emoji puts in the composer: the emoji itself, or a custom emoji's
 /// `:name:`, which goes out in Discord's form; see `crate::chat::wire_emoji`.
-/// A link (an emoji or sticker this account can't use, as [`emoji_link`]
-/// makes it) goes in as it is.
+/// The link of an emoji this account can't use ([`emoji_link`]) goes in as
+/// `[name](link)`, which the composer shows as the emoji; a sticker's goes
+/// in as it is.
 pub fn composer_text(key: &str) -> String {
     if is_link(key) {
-        return key.to_owned();
+        return match named_in_link(key) {
+            Some((_, name, _)) => format!("[{}]({key})", crate::links::escape_markdown(name)),
+            None => key.to_owned(),
+        };
     }
     match key.split_once(':') {
         Some((name, _)) => format!(":{name}:"),
@@ -109,6 +113,77 @@ pub fn emoji_link(emoji: &CustomEmoji) -> String {
         "https://cdn.discordapp.com/emojis/{}.webp?size=48{animated}&name={name}",
         emoji.id
     )
+}
+
+/// The id and name of the emoji [`emoji_link`], or FakeNitro, made `link`
+/// for, and whether it moves.
+fn named_in_link(link: &str) -> Option<(&str, &str, bool)> {
+    let rest = ["https://cdn.discordapp.com", "https://media.discordapp.net"]
+        .into_iter()
+        .find_map(|host| link.strip_prefix(host))?
+        .strip_prefix("/emojis/")?;
+    let (file, query) = rest.split_once('?')?;
+    let (id, extension) = file.split_once('.')?;
+    let name = query
+        .split('&')
+        .find_map(|part| part.strip_prefix("name="))?;
+    let named = name.len() >= 2
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
+    let numbered = !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit());
+    let moves = extension == "gif" || query.split('&').any(|part| part == "animated=true");
+    (named && numbered && matches!(extension, "webp" | "png" | "gif")).then_some((id, name, moves))
+}
+
+/// Kairo: the emoji a link stands for, when `shown`, the link's words, are
+/// its name or the link itself: one with words of its own is a link.
+#[cfg(feature = "discord")]
+pub fn from_link(link: &str, shown: &str) -> Option<CustomEmoji> {
+    let (id, name, animated) = named_in_link(link)?;
+    (shown == name || shown == link).then(|| CustomEmoji {
+        text: format!(":{name}:"),
+        id: id.to_owned(),
+        animated,
+        usable: true,
+        picture: yapfast_discord::ready::custom_emoji(
+            id,
+            animated,
+            crate::chat::EMOJI_PICTURE_SIZE,
+        ),
+    })
+}
+
+/// Kairo: the emoji written as links in `text`, `[name](link)`, each where
+/// it is and with its link.
+#[cfg(feature = "discord")]
+pub fn linked_in(text: &str) -> Vec<(std::ops::Range<usize>, CustomEmoji, String)> {
+    use crate::inline::{Event, Tag};
+    if !text.contains("/emojis/") {
+        return Vec::new();
+    }
+    crate::inline::parse(text)
+        .into_iter()
+        .filter_map(|(event, range)| {
+            let link = match event {
+                Event::Start(Tag::Link(link)) | Event::Address(link) => link,
+                _ => return None,
+            };
+            let shown = crate::inline::plain(&text[range.clone()]);
+            Some((range, from_link(link, &shown)?, link.to_owned()))
+        })
+        .collect()
+}
+
+/// Kairo: a message that is one emoji's link and nothing else, as the link
+/// alone, which Discord shows as the picture without any words.
+#[cfg(feature = "discord")]
+pub fn alone(text: &str) -> Option<String> {
+    let text = text.trim();
+    match linked_in(text).as_slice() {
+        [(range, _, link)] if *range == (0..text.len()) => Some(link.clone()),
+        _ => None,
+    }
 }
 
 /// A sticker's picture as a link to send in its place, where this account
@@ -581,9 +656,37 @@ mod tests {
             emoji_link(&emoji),
             "https://cdn.discordapp.com/emojis/123.webp?size=48&animated=true&name=pog"
         );
-        // A link goes into the composer as it is; a key still becomes `:name:`.
-        assert_eq!(composer_text(&emoji_link(&emoji)), emoji_link(&emoji));
+        // A link goes into the composer behind the emoji's name; a key still
+        // becomes `:name:`.
+        let link = emoji_link(&emoji);
+        assert_eq!(composer_text(&link), format!("[pog]({link})"));
+        let sticker = "https://media.discordapp.net/stickers/1.png?size=160";
+        assert_eq!(composer_text(sticker), sticker);
         assert_eq!(composer_text("pog:123"), ":pog:");
+    }
+
+    /// `[name](link)` is the emoji, wherever it's read back; a link with
+    /// other words, or in code, isn't.
+    #[cfg(feature = "discord")]
+    #[test]
+    fn emoji_read_back_from_links() {
+        let mut emoji = custom(":big_heart:", "123", false);
+        emoji.animated = true;
+        let link = emoji_link(&emoji);
+        let written = composer_text(&link);
+        assert_eq!(written, format!("[big\\_heart]({link})"));
+        let text = format!("hi {written}{written} [look]({link}) `{written}`");
+        let found = linked_in(&text);
+        assert_eq!(found.len(), 2);
+        assert_eq!(&text[found[0].0.clone()], written);
+        assert_eq!((found[0].1.id.as_str(), found[0].1.animated), ("123", true));
+        assert_eq!(found[0].1.text, ":big_heart:");
+        // Alone, it goes as the link, whose words Discord hides.
+        assert_eq!(alone(&format!(" {written} ")), Some(link));
+        assert_eq!(alone(&text), None);
+        emoji.id = "x".into();
+        assert!(from_link(&emoji_link(&emoji), "big_heart").is_none());
+        assert!(from_link("https://evil.example/emojis/1.png?name=pog", "pog").is_none());
     }
 
     #[test]

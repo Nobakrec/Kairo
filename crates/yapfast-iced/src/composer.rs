@@ -1910,8 +1910,16 @@ pub fn written_emoji(
         .selected
         .as_deref()
         .is_some_and(|room| yapfast_core::discord::parse_room(room).is_some());
-    if !on_discord || text.bytes().filter(|byte| *byte == b':').count() < 2 {
+    if !on_discord {
         return Vec::new();
+    }
+    // Those this account can't use, written as their links.
+    let mut linked: Vec<_> = yapfast_core::emoji::linked_in(&text)
+        .into_iter()
+        .map(|(range, emoji, _)| (range, emoji.picture))
+        .collect();
+    if text.bytes().filter(|byte| *byte == b':').count() < 2 {
+        return linked;
     }
     let usable: Vec<_> = ctx
         .app
@@ -1919,10 +1927,12 @@ pub fn written_emoji(
         .into_iter()
         .flat_map(|set| set.emoji)
         .collect();
-    yapfast_core::chat::custom_emoji_in(&text, &usable)
+    let named = yapfast_core::chat::custom_emoji_in(&text, &usable)
         .into_iter()
-        .map(|(range, emoji)| (range, emoji.picture.clone()))
-        .collect()
+        .map(|(range, emoji)| (range, emoji.picture.clone()));
+    linked.extend(named);
+    linked.sort_by_key(|(range, _)| range.start);
+    linked
 }
 
 /// Kairo: [`written_emoji`] as the field draws them, those whose pictures

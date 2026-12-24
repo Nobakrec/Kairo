@@ -345,6 +345,11 @@ impl Application {
     /// `kept` are mentioned too, after the room's own candidates, so a name
     /// both know goes to the room's.
     pub(super) fn outgoing_body(&self, room: &str, text: &str, kept: Vec<Candidate>) -> String {
+        // Kairo: an emoji this account can't use, sent on its own.
+        #[cfg(feature = "discord")]
+        if let Some(link) = crate::emoji::alone(text) {
+            return link;
+        }
         let text = if self.state.strip_tracking {
             crate::links::without_tracking(text)
         } else {

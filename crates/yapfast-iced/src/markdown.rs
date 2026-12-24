@@ -1063,6 +1063,51 @@ pub fn with_emoji(body: &mut Body, emoji: &[yapfast_core::chat::CustomEmoji]) {
     body.jumbo = only_emoji(&body.plain().replace(EMOJI_MARK, "🙂"));
 }
 
+/// Kairo: each emoji sent as a link by someone who can't use it
+/// (`[name](link)`, or the link alone), drawn as the emoji; the links it was
+/// made of, whose own pictures needn't show.
+pub fn with_linked_emoji(body: &mut Body) -> Vec<String> {
+    let mut links = Vec::new();
+    for part in &mut body.parts {
+        let mut runs = Vec::with_capacity(part.runs.len());
+        for run in part.runs.drain(..) {
+            let found = run.link.as_deref().and_then(|link| {
+                let link = link.strip_prefix(links::LEAVE).unwrap_or(link);
+                let emoji = yapfast_core::emoji::from_link(link, link)?;
+                let name = emoji.text.trim_matches(':');
+                // The same one twice in a row came together as one run.
+                let times = run.text.len() / name.len();
+                let times = if run.text == link {
+                    1
+                } else if run.text == name.repeat(times) {
+                    times
+                } else {
+                    return None;
+                };
+                Some((link.to_owned(), emoji, times))
+            });
+            let Some((link, emoji, times)) = found else {
+                runs.push(run);
+                continue;
+            };
+            for _ in 0..times {
+                runs.push(Run {
+                    text: EMOJI_MARK.to_string(),
+                    emoji: Some((emoji.picture.clone(), emoji.text.clone())),
+                    link: Some(yapfast_core::emoji::card::custom_link(&emoji.id)),
+                    ..run.clone()
+                });
+            }
+            links.push(link);
+        }
+        part.runs = runs;
+    }
+    if !links.is_empty() {
+        body.jumbo = only_emoji(&body.plain().replace(EMOJI_MARK, "🙂"));
+    }
+    links
+}
+
 /// Each emoji in `body`'s text, out of code, links and spoilers, linked to
 /// its card: a custom one of `custom` ([`with_emoji`] put in runs of their
 /// own), and each Unicode one the client `drawn` in a run of its own. A
@@ -2304,6 +2349,24 @@ let x = 1;
         }
         let hidden = runs("||a\n\nb||");
         assert!(hidden.len() == 1 && hidden[0].hidden, "a blank line hides");
+    }
+
+    #[test]
+    fn an_emoji_sent_as_a_link_draws_as_the_emoji() {
+        let link = "https://cdn.discordapp.com/emojis/42.webp?size=48&name=pog";
+        let laid = |text: &str| {
+            let mut body = parse(text, &[], 0, "m", |_| false);
+            let links = with_linked_emoji(&mut body);
+            (body, links)
+        };
+        let (body, links) = laid(&format!("hi [pog]({link})[pog]({link})"));
+        assert_eq!(body.pictures().count(), 2);
+        assert_eq!((links, body.jumbo), (vec![link.to_owned()], false));
+        let (body, _) = laid(link);
+        assert!(body.jumbo && body.pictures().count() == 1);
+        // Words of its own keep it a link.
+        let (body, links) = laid(&format!("[look here]({link})"));
+        assert!(links.is_empty() && body.plain() == "look here");
     }
 
     #[test]

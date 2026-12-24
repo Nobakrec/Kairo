@@ -54,3 +54,7 @@ Changes, marked `Yapfast port` in the source:
    atlas kept them under their key for the rest of the session. The outline
    path also sets the weight now, as the image path did. The test in
    `src/swash.rs` covers it.
+8. `src/shape.rs` (Kairo): the ASCII fast path in `ShapeWord::build` takes
+   only a word set in one font throughout. Stock, it shapes the word in its
+   first letter's font, so bold inside a word didn't show, and letters typed
+   straight after a custom emoji in a field had its invisible font.

@@ -94,6 +94,12 @@ CHANGED
 
 FIXED
 
+  Emoji you don't have Nitro for
+    They show as the emoji while you write instead of a long link, and
+    send as a small link with the emoji's name. Kairo shows them as
+    normal emoji in chat. Emoji in the message box also don't leave big
+    gaps anymore.
+
   Text formatting
     Messages now follow Discord's formatting rules. Bold, underline and
     the rest work inside headings, lists and words, quotes have their bar

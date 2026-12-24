@@ -747,8 +747,19 @@ impl ShapeWord {
         let span_rtl = level.is_rtl();
 
         // Fast path optimization: For simple ASCII words, skip expensive grapheme iteration
-        let is_simple_ascii =
-            word.is_ascii() && !word.chars().any(|c| c.is_ascii_control() && c != '\t');
+        // Kairo: only one set in one font throughout, as it's shaped in one
+        // run: a style that starts or ends inside a word needs its own.
+        let one_font = || {
+            let first = attrs_list.get_span(word_range.start);
+            attrs_list
+                .spans_iter()
+                .flat_map(|(span, _)| [span.start, span.end])
+                .filter(|&edge| word_range.start < edge && edge < word_range.end)
+                .all(|edge| first.compatible(&attrs_list.get_span(edge)))
+        };
+        let is_simple_ascii = word.is_ascii()
+            && !word.chars().any(|c| c.is_ascii_control() && c != '\t')
+            && one_font();
 
         if is_simple_ascii && !word.is_empty() {
             let _attrs = attrs_list.defaults();

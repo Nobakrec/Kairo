@@ -30,6 +30,12 @@ it, laid out as the timeline will show the message, by Discord's rules
 (`composer::draft_preview`); it follows the typing and closes when the
 draft empties. Enter sends the text as typed.
 
+A custom emoji this account can't use goes into the composer as
+`[name](its picture's link)`, drawn as the emoji (`emoji::linked_in`), and
+is sent so; alone, it's sent as the link, whose words Discord hides. A
+message's links of that kind draw as the emoji too, without their preview
+(`markdown::with_linked_emoji`).
+
 Kairo's crossed eye before it (Spoiler, or Ctrl+Shift+S, or the field's
 right-click menu) puts `||` round what's selected, or round the whole
 message with nothing selected, and takes them off again

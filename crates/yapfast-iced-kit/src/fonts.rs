@@ -51,7 +51,9 @@ pub const ITALIC: Font = Font {
 
 /// Kairo: the font a custom emoji's text in a field is set in, under its
 /// picture (`field::Picture`): no ink, its two colons an emoji's width
-/// (1.375 em), its letters, digits, `_` and `~` none.
+/// (1.375 em), its letters, digits, `_` and `~` none; an emoji's link has
+/// one colon, so its `[` is the other half. It needs a PostScript name, or
+/// it's never loaded.
 pub const EMOJI_ROOM: Font = Font::with_name("Kairo Emoji Room");
 const EMOJI_ROOM_FONT: &[u8] = include_bytes!("../../../assets/fonts/kairo/kairo-emoji-room.ttf");
 
@@ -1634,5 +1636,54 @@ mod tests {
         assert_eq!(families, ["Braille Sans"]);
         // Joiners and variation selectors draw nothing, and ASCII is DM Sans's.
         assert!(!ask("a\u{fe0f}\u{200d}", &mut families));
+    }
+}
+#[cfg(test)]
+mod emoji_room {
+    use iced::advanced::graphics::text::cosmic_text::{
+        Attrs, Buffer, Family, Metrics, Shaping, fontdb,
+    };
+
+    fn db_with_sans(system: &mut iced::advanced::graphics::text::cosmic_text::FontSystem) {
+        system.db_mut().load_font_data(super::DM_SANS.to_vec());
+    }
+
+    /// The font loads, and an emoji's text, its name or its link, is an
+    /// emoji wide however long it is.
+    #[test]
+    fn an_emojis_text_leaves_only_an_emojis_room() {
+        let mut db = fontdb::Database::new();
+        db.load_font_data(super::EMOJI_ROOM_FONT.to_vec());
+        assert_eq!(db.len(), 1, "the font loads");
+        let mut system =
+            iced::advanced::graphics::text::cosmic_text::FontSystem::new_with_locale_and_db(
+                "en-US".into(),
+                db,
+            );
+        let link = "https://cdn.discordapp.com/emojis/14.webp?size=48&animated=true&name=big_heart";
+        for text in [":a_long_name~1:", &format!("[big\\_heart]({link})")] {
+            let mut buffer = Buffer::new_empty(Metrics::new(16.0, 22.0));
+            let attrs = Attrs::new().family(Family::Name("Kairo Emoji Room"));
+            buffer.set_size(&mut system, Some(2000.0), None);
+            buffer.set_text(&mut system, text, &attrs, Shaping::Advanced, None);
+            let width: f32 = buffer.layout_runs().map(|run| run.line_w).sum();
+            assert!((width - 22.0).abs() < 0.1, "{text}: {width}");
+        }
+        // A letter written straight after it is in its own font: the style
+        // ends inside the word.
+        db_with_sans(&mut system);
+        let plain = Attrs::new().family(Family::Name(super::FAMILY));
+        let room = Attrs::new().family(Family::Name("Kairo Emoji Room"));
+        let mut buffer = Buffer::new_empty(Metrics::new(16.0, 22.0));
+        buffer.set_size(&mut system, Some(2000.0), None);
+        buffer.set_rich_text(
+            &mut system,
+            [(":pog:", room), ("ok", plain.clone())],
+            &plain,
+            Shaping::Advanced,
+            None,
+        );
+        let width: f32 = buffer.layout_runs().map(|run| run.line_w).sum();
+        assert!(width > 30.0, "the letters after it show: {width}");
     }
 }

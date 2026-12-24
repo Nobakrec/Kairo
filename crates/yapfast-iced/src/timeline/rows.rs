@@ -314,7 +314,7 @@ pub fn body_of(
     colours: impl Fn(&str) -> Option<crate::code::Spans>,
     decor: impl Fn(&str) -> (u64, crate::markdown::Decor),
 ) -> Laid {
-    let (decor, marks) = if message.notice.is_some() {
+    let (decor, mut marks) = if message.notice.is_some() {
         (0, crate::markdown::Decor::default())
     } else {
         decor(&message.item)
@@ -334,6 +334,15 @@ pub fn body_of(
             );
             std::borrow::Cow::Owned(all)
         };
+    // Kairo: an emoji sent as its link alone, which Discord leaves out of the
+    // text.
+    let source = if source.is_empty()
+        && yapfast_core::emoji::from_link(&message.left_out, &message.left_out).is_some()
+    {
+        std::borrow::Cow::Borrowed(message.left_out.as_str())
+    } else {
+        source
+    };
     let body = if let Some(notice) = &message.notice {
         markdown::notice(message, notice, text, muted)
     } else if !message.formatted {
@@ -355,6 +364,9 @@ pub fn body_of(
         #[cfg(not(feature = "plugins"))]
         let _ = &colours;
         markdown::with_emoji(&mut body, &emoji);
+        marks
+            .hide_links
+            .extend(markdown::with_linked_emoji(&mut body));
         markdown::link_emoji(&mut body, &emoji, crate::picker::drawn);
         markdown::mark(&mut body, &marks, &message.item, &revealed);
         body
