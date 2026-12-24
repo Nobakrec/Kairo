@@ -62,7 +62,8 @@ impl<'a> Page<'a> {
                     )
                     .view(look),
             )
-            .push(self.kairo_switch(Key::CompactMenus, Switch::CompactMenus));
+            .push(self.kairo_switch(Key::CompactMenus, Switch::CompactMenus))
+            .push(self.kairo_switch(Key::CompactBar, Switch::CompactBar));
         // The badge says under it why it couldn't change, or that it shows.
         let badge_note = match &self.cx.state.kairo_mark {
             Some(Err(why)) => Some(text(why.clone()).size(13).color(theme.danger)),

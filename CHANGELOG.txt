@@ -14,6 +14,12 @@ English and without plugins.
 
 NEW
 
+  Cleaner message bar
+    Emoji, GIFs and stickers are one button now, and it opens on the tab
+    you used last. Spoiler and Preview moved into the + menu (you can also
+    right-click your text). To get the old buttons back, turn off Compact
+    message bar in Settings > Kairo > Layout.
+
   Discord's own sounds
     Settings > Sounds has a Download button for Discord's sounds. After
     that they're in the Sound set list next to Kairo's.

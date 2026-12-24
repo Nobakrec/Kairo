@@ -594,6 +594,9 @@ pub fn open_picker(app: &mut App, target: Target, tab: Tab) -> Task<Message> {
     app.win.menu = None;
     let tabs = target == Target::Composer && app.client.state().can_pick_gifs();
     let tab = if tabs { tab } else { Tab::Emoji };
+    if tabs {
+        app.composer.picker_tab = Some(tab);
+    }
     let width = if tabs {
         app.layout
             .picker_width
@@ -652,6 +655,9 @@ pub fn gifs_key(
 
 /// The picker's: its edge dragged widens it in the room it has.
 pub fn picker_event(app: &mut App, event: Event) -> Task<Message> {
+    if let Event::Tab(tab) = event {
+        app.composer.picker_tab = Some(tab);
+    }
     let room = picker_room(app);
     let mut cx = cx!(app);
     let Some(picker) = app.win.picker.get_mut() else {

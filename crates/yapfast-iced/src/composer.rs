@@ -68,6 +68,8 @@ pub struct Composer {
     pub suggest: crate::suggest::Suggest,
     /// The composer written in last, the channel's or the thread's.
     pub writing_last: Writing,
+    /// The tab the picker was last on, which Kairo's one button opens.
+    pub picker_tab: Option<Tab>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -517,15 +519,7 @@ fn field_event(app: &mut App, which: Writing, event: field::Event) -> Task<Messa
             // Kairo: a spoiler without typing its bars.
             let draft = writing(app.ctx(), which);
             if !draft.text().trim().is_empty() {
-                let selected = draft.span().map(|(start, end)| start..end);
-                let label = if yapfast_core::spoiler::covered(&draft.text(), selected.clone()) {
-                    "Remove Spoiler"
-                } else if selected.is_some() {
-                    "Mark as Spoiler"
-                } else {
-                    "Mark All as Spoiler"
-                };
-                rows.push(row(MenuAct::Spoiler(which), label, Icon::EyeOff));
+                rows.extend(writing_rows(app.ctx(), which));
             }
             // What plugins add to the composer's menu.
             #[cfg(feature = "plugins")]
@@ -633,7 +627,9 @@ fn paste(app: &App, which: Writing) -> Task<Message> {
 /// File out, as Discord's client does.
 fn plus(app: &mut App) -> Task<Message> {
     let look = composer_look(app.ctx());
-    if !look.plus {
+    let written = app.layout.kairo.compact_bar && look.enabled;
+    let empty = app.composer.draft.text().trim().is_empty();
+    if !look.plus && (!written || (empty && look.attach)) {
         return crate::uploads::attach(app);
     }
     let mut rows = Vec::new();
@@ -661,6 +657,10 @@ fn plus(app: &mut App) -> Task<Message> {
             check: crate::controls::Check::None,
             ..MenuRow::new(MenuAct::NewPoll, tr("Create Poll"), Icon::ChartBar)
         });
+    }
+    // Kairo's Compact message bar: what's written, spoilered or previewed.
+    if written {
+        rows.extend(writing_rows(app.ctx(), Writing::Draft));
     }
     // What plugins add to the attach menu.
     #[cfg(feature = "plugins")]
@@ -880,6 +880,56 @@ pub(crate) fn reveal_preview(app: &mut App, index: usize) {
     }
 }
 
+/// Kairo's rows for what's written: Spoiler, and Preview while the Compact
+/// message bar keeps its button away. Greyed with nothing written.
+fn writing_rows(ctx: crate::ctx::Ctx<'_>, which: Writing) -> Vec<MenuRow> {
+    let draft = writing(ctx, which);
+    let text = draft.text();
+    let empty = text.trim().is_empty();
+    let selected = draft.span().map(|(start, end)| start..end);
+    let label = if yapfast_core::spoiler::covered(&text, selected.clone()) {
+        "Remove Spoiler"
+    } else if selected.is_some() {
+        "Mark as Spoiler"
+    } else {
+        "Mark All as Spoiler"
+    };
+    let row = |act, label: &'static str, icon| MenuRow {
+        disabled: empty,
+        ..MenuRow::new(act, label, icon)
+    };
+    let mut rows = vec![row(MenuAct::Spoiler(which), label, Icon::EyeOff)];
+    // The edit's field has no preview.
+    if ctx.layout.kairo.compact_bar && which != Writing::Edit {
+        let label = if ctx.composer.preview_for(which).is_some() {
+            "Hide Preview"
+        } else {
+            "Preview"
+        };
+        rows.push(row(MenuAct::Preview(which), label, Icon::Eye));
+    }
+    rows
+}
+
+/// The buttons for what's written: Spoiler and Preview, or with Kairo's
+/// Compact message bar only Preview while one shows, to hide it.
+pub(crate) fn writing_buttons(
+    ctx: crate::ctx::Ctx<'_>,
+    which: Writing,
+    enabled: bool,
+) -> Vec<Element<'static, Message>> {
+    if !ctx.layout.kairo.compact_bar {
+        vec![
+            spoiler_button(ctx, which, enabled),
+            preview_button(ctx, which, enabled),
+        ]
+    } else if ctx.composer.preview_for(which).is_some() {
+        vec![preview_button(ctx, which, enabled)]
+    } else {
+        Vec::new()
+    }
+}
+
 pub(crate) fn preview_button(
     ctx: crate::ctx::Ctx<'_>,
     which: Writing,
@@ -905,7 +955,7 @@ pub(crate) fn preview_button(
 
 /// Kairo's spoiler button: covers what's selected, or the whole message, as
 /// the eye on a waiting picture does.
-pub(crate) fn spoiler_button(
+fn spoiler_button(
     ctx: crate::ctx::Ctx<'_>,
     which: Writing,
     enabled: bool,
@@ -1452,19 +1502,24 @@ fn composer_box<'a>(ctx: crate::ctx::Ctx<'a>, look: &Look) -> Element<'a, Messag
     // `composer.gif`, `composer.sticker`, `composer.emoji`); the field and
     // Send stay.
     let hidden = |which: Hidden| hides(ctx, which);
+    // Kairo's Compact message bar: the picker's tabs stand in for the GIF
+    // and sticker buttons, unless the theme draws keys for them.
+    let compact = ctx.layout.kairo.compact_bar;
+    let merged = |slot: KeySlot| compact && ctx.themes.composer_key(&theme.id, slot).is_none();
     let plus = (!hidden(Hidden::Plus)).then(|| {
         keyed_button(
             ctx,
             KeySlot::Plus,
             Icon::Add,
-            if look.plus {
+            if look.plus || compact {
                 tr("More options")
             } else {
                 tr("Attach files")
             },
             27,
             theme.secondary,
-            (look.attach || look.plus).then_some(Message::Write(Event::Plus)),
+            (look.attach || look.plus || (compact && look.enabled))
+                .then_some(Message::Write(Event::Plus)),
         )
     });
     let opens = |tab: Tab| {
@@ -1476,9 +1531,9 @@ fn composer_box<'a>(ctx: crate::ctx::Ctx<'a>, look: &Look) -> Element<'a, Messag
     let mut buttons = row![].spacing(6).align_y(Alignment::End);
     // The formatting preview leads the row, the voice message after it.
     if !commanding {
-        buttons = buttons
-            .push(lift(spoiler_button(ctx, Writing::Draft, look.enabled)))
-            .push(lift(preview_button(ctx, Writing::Draft, look.enabled)));
+        for button in writing_buttons(ctx, Writing::Draft, look.enabled) {
+            buttons = buttons.push(lift(button));
+        }
     }
     let can_voice = look.enabled && ctx.app.can_record_voice_messages();
     if can_voice {
@@ -1498,7 +1553,10 @@ fn composer_box<'a>(ctx: crate::ctx::Ctx<'a>, look: &Look) -> Element<'a, Messag
     // the preview, which has no GIFs or stickers, still shows a button
     // with a key of its own, greyed, so no key is left without its glyph.
     let keyed = |slot: KeySlot| state.preview && ctx.themes.composer_key(&theme.id, slot).is_some();
-    if (state.can_pick_gifs() || keyed(KeySlot::Gif)) && !hidden(Hidden::Gif) {
+    if (state.can_pick_gifs() || keyed(KeySlot::Gif))
+        && !hidden(Hidden::Gif)
+        && !merged(KeySlot::Gif)
+    {
         buttons = buttons.push(lift(keyed_button(
             ctx,
             KeySlot::Gif,
@@ -1509,7 +1567,10 @@ fn composer_box<'a>(ctx: crate::ctx::Ctx<'a>, look: &Look) -> Element<'a, Messag
             opens(Tab::Gifs).filter(|_| state.can_pick_gifs()),
         )));
     }
-    if (state.can_pick_stickers() || keyed(KeySlot::Sticker)) && !hidden(Hidden::Sticker) {
+    if (state.can_pick_stickers() || keyed(KeySlot::Sticker))
+        && !hidden(Hidden::Sticker)
+        && !merged(KeySlot::Sticker)
+    {
         buttons = buttons.push(lift(keyed_button(
             ctx,
             KeySlot::Sticker,
@@ -1533,14 +1594,26 @@ fn composer_box<'a>(ctx: crate::ctx::Ctx<'a>, look: &Look) -> Element<'a, Messag
         }
     }
     if !hidden(Hidden::Emoji) {
+        // One button for all three: it opens the tab last used, and closes
+        // whichever shows.
+        let one = merged(KeySlot::Gif) && state.can_pick_gifs();
+        let tab = if one {
+            shown.or(ctx.composer.picker_tab).unwrap_or(Tab::Emoji)
+        } else {
+            Tab::Emoji
+        };
         buttons = buttons.push(lift(keyed_button(
             ctx,
             KeySlot::Emoji,
             Icon::Smile,
-            tr("Add an emoji"),
+            if one {
+                "Emoji, GIFs and stickers"
+            } else {
+                tr("Add an emoji")
+            },
             COMPOSER_GLYPH,
-            tint(Tab::Emoji),
-            opens(Tab::Emoji),
+            tint(tab),
+            opens(tab),
         )));
     }
     let recording = state

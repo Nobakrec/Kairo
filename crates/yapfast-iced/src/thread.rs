@@ -806,18 +806,10 @@ impl<'a> SideComposer<'a> {
                 attach,
             )));
         }
-        line = line
-            .push(field)
-            .push(lift(crate::composer::spoiler_button(
-                cx,
-                self.which,
-                self.enabled,
-            )))
-            .push(lift(crate::composer::preview_button(
-                cx,
-                self.which,
-                self.enabled,
-            )));
+        line = line.push(field);
+        for button in crate::composer::writing_buttons(cx, self.which, self.enabled) {
+            line = line.push(lift(button));
+        }
         if let Some((label, message, lit)) = self.send {
             let tint = if lit { theme.accent } else { theme.secondary };
             line = line.push(lift(crate::composer::composer_button(

@@ -609,6 +609,9 @@ catalog! {
     CompactMenus in KairoLayout: "Compact menus",
         "Makes right-click menus shorter", "",
         "menu right click context spacing small";
+    CompactBar in KairoLayout: "Compact message bar",
+        "Puts emoji, GIFs and stickers in one button", "Spoiler and preview move to the + button's menu, or right-click what you're typing.",
+        "composer icons buttons emoji gif sticker merge clutter";
     MemberCount in KairoPeople: "Member count",
         "Shows how many people are online and in the server", "",
         "online";
@@ -1099,6 +1102,7 @@ pub fn restore(key: Key, layout: &Layout, state: &AppState) -> Vec<Event> {
         Key::ReadableNames => kairo_back(Switch::ReadableNames),
         Key::ConnectionIcons => kairo_back(Switch::ConnectionIcons),
         Key::MemberCount => kairo_back(Switch::MemberCount),
+        Key::CompactBar => kairo_back(Switch::CompactBar),
         Key::CompactMenus => kairo_back(Switch::CompactMenus),
         Key::NotesByNames => kairo_back(Switch::NotesByNames),
         Key::RelationshipAlerts => kairo_back(Switch::RelationshipAlerts),

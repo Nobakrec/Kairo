@@ -88,6 +88,32 @@ fn the_spoiler_button_covers_the_message_and_uncovers_it() {
     assert_eq!(app.client.state().draft(), "he dies");
 }
 
+/// Kairo's Compact message bar: one button opens the picker on the tab last
+/// used and closes it, and the + menu has Spoiler and Preview.
+#[test]
+fn the_compact_message_bar_keeps_everything_one_press_away() {
+    use crate::{
+        menus::MenuAct,
+        picker::{self, Tab, Target},
+    };
+    let (mut app, _folder) = preview();
+    assert!(app.layout.kairo.compact_bar);
+    let _ = app.update(Message::OpenPicker(Target::Composer, Tab::Emoji));
+    let _ = app.update(Message::Picker(picker::Event::Tab(Tab::Stickers)));
+    assert_eq!(app.composer.picker_tab, Some(Tab::Stickers));
+    let _ = picker::close_picker(&mut app);
+
+    crate::composer::insert(&mut app, crate::composer::Writing::Draft, "he dies");
+    let _ = app.update(Message::Write(crate::composer::Event::Plus));
+    let has = |app: &crate::app::App, act: MenuAct| {
+        let menu = app.win.menu.as_ref().expect("the + menu");
+        menu.rows.iter().any(|row| row.act == act && !row.disabled)
+    };
+    let draft = crate::composer::Writing::Draft;
+    assert!(has(&app, MenuAct::Spoiler(draft)));
+    assert!(has(&app, MenuAct::Preview(draft)));
+}
+
 #[test]
 fn escape_in_the_composer_cancels_a_reply_and_keeps_the_draft() {
     let (mut app, _folder) = preview();

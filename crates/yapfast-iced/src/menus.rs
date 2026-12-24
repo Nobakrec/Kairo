@@ -293,6 +293,8 @@ pub enum MenuAct {
     Field(crate::composer::Writing, MenuEdit),
     /// Kairo: a field's words made a spoiler, or no longer one.
     Spoiler(crate::composer::Writing),
+    /// Kairo: shows or hides how what's written will look.
+    Preview(crate::composer::Writing),
     /// The composer's + menu.
     Upload,
     /// Create Thread, from the composer's + or a message; View Thread.
@@ -1591,6 +1593,10 @@ pub fn act(
         MenuAct::Spoiler(which) => {
             app.win.menu = None;
             crate::composer::toggle_spoiler(app, which)
+        }
+        MenuAct::Preview(which) => {
+            app.win.menu = None;
+            app.update(Message::Write(crate::composer::Event::TogglePreview(which)))
         }
         MenuAct::Upload => Task::batch([focus, crate::uploads::attach(app)]),
         MenuAct::NewThread if item.is_empty() => {

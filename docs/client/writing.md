@@ -38,7 +38,13 @@ is sent so; alone, it's sent as the link, whose words Discord hides. A
 message's links of that kind draw as the emoji too, without their preview
 (`markdown::with_linked_emoji`).
 
-Kairo's crossed eye before it (Spoiler, or Ctrl+Shift+S, or the field's
+Kairo's Compact message bar (`compact_bar`, on) leaves one button for the
+picker, which opens the tab last used (`Composer::picker_tab`), and puts
+Spoiler and Preview in the + menu and the field's right-click menu
+(`writing_rows`). Off, each has its button, and a theme that draws keys for
+the GIF and sticker buttons keeps those.
+
+Kairo's crossed eye (Spoiler, or Ctrl+Shift+S, or the field's
 right-click menu) puts `||` round what's selected, or round the whole
 message with nothing selected, and takes them off again
 (`spoiler::toggle`).

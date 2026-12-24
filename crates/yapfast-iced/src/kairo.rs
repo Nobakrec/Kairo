@@ -57,6 +57,8 @@ pub struct Kairo {
     pub notes_by_names: bool,
     /// Right-click menus with shorter rows and gaps.
     pub compact_menus: bool,
+    /// One picker button in the message bar, with Spoiler and Preview in the + menu.
+    pub compact_bar: bool,
     /// The vertical layout, for a tall window or a portrait monitor.
     pub portrait: Portrait,
     /// The vertical layout is on now (always, or Auto with the window
@@ -135,6 +137,7 @@ impl Default for Kairo {
             relationship_alerts: true,
             notes_by_names: true,
             compact_menus: true,
+            compact_bar: true,
             portrait: Portrait::Auto,
             portrait_now: false,
             portrait_members: false,
@@ -185,6 +188,7 @@ pub enum Switch {
     RelationshipAlerts,
     NotesByNames,
     CompactMenus,
+    CompactBar,
 }
 
 impl Kairo {
@@ -222,6 +226,7 @@ impl Kairo {
             Switch::AutoUpdate => self.auto_update,
             Switch::MemorySaver => self.memory_saver,
             Switch::AppLinks => self.app_links,
+            Switch::CompactBar => self.compact_bar,
             Switch::CompactMenus => self.compact_menus,
             Switch::NotesByNames => self.notes_by_names,
             Switch::RelationshipAlerts => self.relationship_alerts,
@@ -250,6 +255,7 @@ impl Kairo {
             Switch::AutoUpdate => &mut self.auto_update,
             Switch::MemorySaver => &mut self.memory_saver,
             Switch::AppLinks => &mut self.app_links,
+            Switch::CompactBar => &mut self.compact_bar,
             Switch::CompactMenus => &mut self.compact_menus,
             Switch::NotesByNames => &mut self.notes_by_names,
             Switch::RelationshipAlerts => &mut self.relationship_alerts,
