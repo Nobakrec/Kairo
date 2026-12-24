@@ -184,7 +184,7 @@ impl<'a> Page<'a> {
             _ if tab == Tab::Servers && editor(state).is_none() => {
                 parts.push(form::note(
                     theme,
-                    "Choose a server to change your nickname, avatar, banner and About Me there. What you leave alone stays as your main profile has it.",
+                    "Pick a server to change how you look there. Anything you skip uses your main profile.",
                 ));
             }
             _ => parts.push(form::note(theme, "Loading your profile...")),

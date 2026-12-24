@@ -55,6 +55,69 @@ pub fn hide(markdown: &str) -> String {
     out
 }
 
+/// Kairo: `text` with the words from `selected` made a spoiler, or no longer
+/// one when they already are, and where those words are then. With nothing
+/// selected it's the whole of the text.
+pub fn toggle(text: &str, selected: Option<Range<usize>>) -> (String, Range<usize>) {
+    let mut chosen = words(text, selected);
+    if chosen.is_empty() {
+        return (text.to_owned(), chosen);
+    }
+    let hidden = spans(text);
+    if let Some(span) = over(&hidden, &chosen) {
+        let inner = &text[span.start + 2..span.end - 2];
+        let shown = format!("{}{inner}{}", &text[..span.start], &text[span.end..]);
+        return (shown, span.start..span.start + inner.len());
+    }
+    // Spoilers can't be inside one another: those within join it.
+    for span in &hidden {
+        if span.start < chosen.end && chosen.start < span.end {
+            chosen.start = chosen.start.min(span.start);
+            chosen.end = chosen.end.max(span.end);
+        }
+    }
+    let mut inner = String::with_capacity(chosen.len());
+    let mut copied = chosen.start;
+    for span in hidden
+        .iter()
+        .filter(|span| chosen.start <= span.start && span.end <= chosen.end)
+    {
+        inner.push_str(&text[copied..span.start]);
+        inner.push_str(&text[span.start + 2..span.end - 2]);
+        copied = span.end;
+    }
+    inner.push_str(&text[copied..chosen.end]);
+    let start = chosen.start + 2;
+    (
+        format!(
+            "{}||{inner}||{}",
+            &text[..chosen.start],
+            &text[chosen.end..]
+        ),
+        start..start + inner.len(),
+    )
+}
+
+/// Whether [`toggle`] would take a cover off rather than put one on.
+pub fn covered(text: &str, selected: Option<Range<usize>>) -> bool {
+    over(&spans(text), &words(text, selected)).is_some()
+}
+
+/// What's selected, or all of it, without the spaces at either end.
+fn words(text: &str, selected: Option<Range<usize>>) -> Range<usize> {
+    let chosen = selected.unwrap_or(0..text.len());
+    let words = &text[chosen.clone()];
+    let start = chosen.start + words.len() - words.trim_start().len();
+    start..start + words.trim().len()
+}
+
+/// The spoiler `chosen` is in: its bars selected too, or only what's between.
+fn over<'a>(hidden: &'a [Range<usize>], chosen: &Range<usize>) -> Option<&'a Range<usize>> {
+    hidden.iter().find(|span| {
+        *span == chosen || (span.start + 2 <= chosen.start && chosen.end + 2 <= span.end)
+    })
+}
+
 /// Whether `markdown` has a spoiler.
 pub fn any(markdown: &str) -> bool {
     !spans(markdown).is_empty()
@@ -66,7 +129,8 @@ pub fn count(markdown: &str) -> usize {
 }
 
 /// The byte ranges of the spoilers, each with its `||` pair. Pairs inside code
-/// don't count, and neither does an empty pair or one across a paragraph break.
+/// don't count, and neither does an empty pair. Blank lines may be inside, as
+/// in Discord.
 pub(crate) fn spans(markdown: &str) -> Vec<Range<usize>> {
     let bytes = markdown.as_bytes();
     let mut bars = Vec::new();
@@ -98,7 +162,7 @@ pub(crate) fn spans(markdown: &str) -> Vec<Range<usize>> {
             None => open = Some(bar),
             Some(start) => {
                 let inner = &markdown[start + 2..bar];
-                if inner.trim().is_empty() || inner.contains("\n\n") {
+                if inner.trim().is_empty() {
                     open = Some(bar);
                 } else {
                     spans.push(start..bar + 2);
@@ -129,17 +193,10 @@ pub(crate) fn find_run(text: &str, fence: &str) -> Option<usize> {
     None
 }
 
-/// Markdown's text, without its formatting, links or HTML.
+/// Markdown's text, without its formatting, links or colour tags. Its line
+/// breaks stay, as Discord's cover has the text's own shape.
 fn plain(markdown: &str) -> String {
-    use pulldown_cmark::{Event, Parser};
-    let mut text = String::new();
-    for event in Parser::new(markdown) {
-        match event {
-            Event::Text(part) | Event::Code(part) => text.push_str(&part),
-            Event::SoftBreak | Event::HardBreak => text.push(' '),
-            _ => {}
-        }
-    }
+    let text = crate::inline::plain(markdown);
     if text.trim().is_empty() {
         "spoiler".into()
     } else {
@@ -174,7 +231,28 @@ mod tests {
         );
         assert_eq!(target("yapfast:spoiler/d:5/1"), Some(("d:5", 1)));
         assert_eq!(target("yapfast:user/2"), None);
+        // A blank line inside is hidden too.
+        assert_eq!(hide("||a\n\nb|| c"), "(spoiler) c");
         assert_eq!(hide("Spoiler: ||it was him||!"), "Spoiler: (spoiler)!");
+    }
+
+    #[test]
+    fn a_selection_becomes_a_spoiler_and_back() {
+        let (text, at) = toggle("he dies at the end", Some(3..8));
+        assert_eq!(
+            (text.as_str(), &text[at.clone()]),
+            ("he ||dies|| at the end", "dies")
+        );
+        assert_eq!(toggle(&text, Some(at)).0, "he dies at the end");
+        // Nothing selected takes the whole message, and gives it back.
+        let (whole, _) = toggle("all of it\n\nhere ", None);
+        assert_eq!(whole, "||all of it\n\nhere|| ");
+        assert_eq!(toggle(&whole, None).0, "all of it\n\nhere ");
+        // One inside joins it.
+        assert_eq!(toggle("a ||b|| c", None).0, "||a b c||");
+        assert_eq!(toggle("a ||bcd|| e", Some(0..6)).0, "||a bcd|| e");
+        assert_eq!(toggle("  ", None).0, "  ");
+        assert_eq!(count(&toggle("é ñ", Some(3..5)).0), 1);
     }
 
     #[test]
@@ -183,7 +261,6 @@ mod tests {
             "`a || b || c`",
             "```\n||x||\n```",
             "a |||| b",
-            "|| a\n\nb ||",
             "one || alone",
             r"\||not\||",
         ] {

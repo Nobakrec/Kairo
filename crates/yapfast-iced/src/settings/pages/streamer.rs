@@ -45,9 +45,7 @@ impl<'a> Page<'a> {
                 prefs.while_capturing,
                 Some(set(Change::WhileCapturing(!prefs.while_capturing))),
             )
-            .description(
-                "Kairo checks for the listed process names before showing the window and every three seconds after that.",
-            )
+            .description("Kairo looks for these programs when it opens and every 3 seconds after.")
             .view(self.cx.look),
         ]));
         if prefs.while_capturing {
@@ -64,7 +62,7 @@ impl<'a> Page<'a> {
         }
         parts.push(form::note(
             theme,
-            "A Toggle Streamer Mode keybind (Keybinds) and the voice panel's button turn it on and off by hand.",
+            "You can also use the voice panel's button, or set a keybind.",
         ));
 
         parts.push(form::rule(theme));
@@ -76,7 +74,7 @@ impl<'a> Page<'a> {
         if crate::renderer::gpu() {
             parts.push(form::note(
                 theme,
-                "Drawing with the GPU, Soft and Strong draw as Hidden: only the CPU renderer blurs.",
+                "Blur doesn't work with GPU rendering on, so Soft and Strong hide everything instead.",
             ));
         }
 
@@ -88,7 +86,7 @@ impl<'a> Page<'a> {
                 prefs.each,
                 Some(set(Change::Each(!prefs.each))),
             )
-            .description("Each detail below can then hide more or less than the rest.")
+            .description("You can change each one below too.")
             .view(self.cx.look),
         ];
         for surface in Detail::ALL {
@@ -112,9 +110,7 @@ impl<'a> Page<'a> {
                 prefs.peek,
                 Some(set(Change::Peek(!prefs.peek))),
             )
-            .description(
-                "Resting the pointer on something covered shows it until the pointer leaves.",
-            )
+            .description("Hover over something to see it.")
             .view(self.cx.look),
             switch(
                 "Peek at Redacted too",
@@ -123,9 +119,7 @@ impl<'a> Page<'a> {
                     .peek
                     .then(|| set(Change::PeekRedacted(!prefs.peek_redacted))),
             )
-            .description(
-                "Off, a redacted surface never shows what's under its bars, pointer or not.",
-            )
+            .description("When it's off, hovering won't show anything under the bars.")
             .view(self.cx.look),
         ]));
 
@@ -174,7 +168,7 @@ impl<'a> Page<'a> {
                 prefs.silence_sounds,
                 Some(set(Change::SilenceSounds(!prefs.silence_sounds))),
             )
-            .description("No message, call or other sound from Kairo, as Discord's Disable Sounds.")
+            .description("Mutes every sound Kairo makes.")
             .view(self.cx.look),
             switch(
                 "Keep notifications back",
@@ -183,7 +177,7 @@ impl<'a> Page<'a> {
                     !prefs.silence_notifications,
                 ))),
             )
-            .description("No desktop notifications at all, as Discord's Disable Notifications.")
+            .description("Stops all desktop notifications.")
             .view(self.cx.look),
         ]));
         form::page(parts)
@@ -368,13 +362,9 @@ impl<'a> Page<'a> {
 /// What a level does, under the chooser.
 fn level_note(level: Level) -> &'static str {
     match level {
-        Level::Soft => "A light blur: the shapes of words and faces still read, the words don't.",
-        Level::Strong => "A heavy blur: nothing reads, colours and lines still show.",
-        Level::Hidden => {
-            "No words drawn at all, not even blurred: a soft shape for each word and each face."
-        }
-        Level::Redacted => {
-            "No words drawn at all: a solid bar over each line and a solid square or circle for each face, as a redacted document."
-        }
+        Level::Soft => "A light blur. You can see shapes but can't read anything.",
+        Level::Strong => "A heavy blur. You only see colors.",
+        Level::Hidden => "Replaces words and faces with soft shapes.",
+        Level::Redacted => "Puts black bars over everything, like a redacted document.",
     }
 }

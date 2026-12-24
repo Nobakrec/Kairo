@@ -96,7 +96,6 @@ matrix-rtc-core = { workspace = true, optional = true }
 matrix-rtc-media = { workspace = true, optional = true }
 mime = { version = "0.3", optional = true }
 # Plain-text reply snippets from Markdown; the SDK already uses it to format messages.
-pulldown-cmark = { version = "0.13", default-features = false }
 rustls.workspace = true
 serde.workspace = true
 # The wire types the plugin helper speaks, and the ones plugin code behind the

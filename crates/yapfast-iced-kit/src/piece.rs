@@ -1155,7 +1155,8 @@ impl<M> Widget<M, Theme, Renderer> for Piece<'_, M> {
         use iced::advanced::{Renderer as _, text::Renderer as _};
         let state = tree.state.downcast_ref::<State>();
         let bounds = layout.bounds();
-        // Inline code's and spoilers' grounds, struck text's line, and the
+        // Inline code's and spoilers' grounds, struck text's and underlined
+        // text's lines, and the
         // line under the link the pointer is on, as iced's rich text draws
         // them.
         let hovered = self.underlined_link(state, cursor, bounds, viewport);
@@ -1164,7 +1165,7 @@ impl<M> Widget<M, Theme, Renderer> for Piece<'_, M> {
         // as a browser paints text decoration over `::selection`.
         let mut lines: Vec<(Rectangle, Color)> = Vec::new();
         for (index, span) in self.spans.iter().enumerate() {
-            let under = hovered == Some(index);
+            let under = span.underline || hovered == Some(index);
             if span.highlight.is_none() && !span.strikethrough && !under {
                 continue;
             }

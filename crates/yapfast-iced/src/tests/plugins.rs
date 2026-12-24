@@ -1414,10 +1414,7 @@ fn a_plugins_keybind_action_is_offered_and_refuses_taken_keys() {
     record(&mut app, &v);
     assert!(app.layout.keybinds[row].keys.is_none(), "refused");
     assert!(
-        shows(
-            &app,
-            "Yapfast already uses those keys, so a plugin can't have them. Record others."
-        ),
+        shows(&app, "Kairo already uses those keys. Pick different ones."),
         "and said so"
     );
     let n = Key {

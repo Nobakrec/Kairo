@@ -93,6 +93,9 @@ pub enum Event {
     CancelReply,
     TogglePing,
     TogglePreview(Writing),
+    /// Kairo: makes what's selected, or all of the text, a spoiler, or no
+    /// longer one.
+    Spoiler(Writing),
     /// The message request's Accept (true) or Ignore.
     Answer(bool),
     /// The +.
@@ -232,6 +235,7 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
             }
             operation::focus(crate::thread::field_id(which))
         }
+        Event::Spoiler(which) => toggle_spoiler(app, which),
         Event::Answer(accept) => {
             app.client.dispatch(Action::AnswerRequest(accept));
             Task::batch([app.sync(), refocus(app)])
@@ -486,6 +490,7 @@ fn field_event(app: &mut App, which: Writing, event: field::Event) -> Task<Messa
             crate::picker::open_picker(app, Target::Composer, Tab::Gifs)
         }
         field::Event::Gifs => Task::none(),
+        field::Event::Spoiler => toggle_spoiler(app, which),
         field::Event::Menu(at) => {
             let row = MenuRow::new;
             let mut rows = Vec::new();
@@ -511,6 +516,19 @@ fn field_event(app: &mut App, which: Writing, event: field::Event) -> Task<Messa
                 "Select All",
                 Icon::TextSelect,
             ));
+            // Kairo: a spoiler without typing its bars.
+            let draft = writing(app.ctx(), which);
+            if !draft.text().trim().is_empty() {
+                let selected = draft.span().map(|(start, end)| start..end);
+                let label = if yapfast_core::spoiler::covered(&draft.text(), selected.clone()) {
+                    "Remove Spoiler"
+                } else if selected.is_some() {
+                    "Mark as Spoiler"
+                } else {
+                    "Mark All as Spoiler"
+                };
+                rows.push(row(MenuAct::Spoiler(which), label, Icon::EyeOff));
+            }
             // What plugins add to the composer's menu.
             #[cfg(feature = "plugins")]
             if which == Writing::Draft
@@ -743,6 +761,24 @@ pub fn field_menu(app: &mut App, which: Writing, edit: MenuEdit) -> Task<Message
     }
 }
 
+/// Kairo: makes what's selected in a field a spoiler, or all of its text
+/// with nothing selected, and takes the cover off again the next time.
+pub fn toggle_spoiler(app: &mut App, which: Writing) -> Task<Message> {
+    let draft = writing(app.ctx(), which);
+    let selected = draft.span();
+    let text = draft.text();
+    let (text, words) =
+        yapfast_core::spoiler::toggle(&text, selected.map(|(start, end)| start..end));
+    if selected.is_some() {
+        draft.replace_selected(&text, words.start, words.end);
+    } else {
+        // Typing goes on after it.
+        draft.replace(&text, text.len());
+    }
+    keep_text(app, which, text);
+    operation::focus(crate::thread::field_id(which))
+}
+
 /// A field's text changed: the core's draft or edit follows, and so do the
 /// suggestions. A draft changed tells the room this account is typing (the
 /// core's).
@@ -855,7 +891,8 @@ pub(crate) fn preview_button(
     let shown = ctx.composer.preview_for(which).is_some();
     composer_button(
         ctx,
-        if shown { Icon::EyeOff } else { Icon::Eye },
+        // The crossed eye is the spoiler button's.
+        Icon::Eye,
         if shown {
             "Hide preview"
         } else {
@@ -865,6 +902,25 @@ pub(crate) fn preview_button(
         if shown { theme.text } else { theme.secondary },
         (enabled && !writing(ctx, which).is_empty())
             .then_some(Message::Write(Event::TogglePreview(which))),
+    )
+}
+
+/// Kairo's spoiler button: covers what's selected, or the whole message, as
+/// the eye on a waiting picture does.
+pub(crate) fn spoiler_button(
+    ctx: crate::ctx::Ctx<'_>,
+    which: Writing,
+    enabled: bool,
+) -> Element<'static, Message> {
+    let theme = ctx.look.theme;
+    composer_button(
+        ctx,
+        Icon::EyeOff,
+        "Spoiler (Ctrl+Shift+S)",
+        22,
+        theme.secondary,
+        (enabled && !writing(ctx, which).is_empty())
+            .then_some(Message::Write(Event::Spoiler(which))),
     )
 }
 
@@ -1433,7 +1489,9 @@ fn composer_box<'a>(ctx: crate::ctx::Ctx<'a>, look: &Look) -> Element<'a, Messag
     let mut buttons = row![].spacing(6).align_y(Alignment::End);
     // The formatting preview leads the row, the voice message after it.
     if !commanding {
-        buttons = buttons.push(lift(preview_button(ctx, Writing::Draft, look.enabled)));
+        buttons = buttons
+            .push(lift(spoiler_button(ctx, Writing::Draft, look.enabled)))
+            .push(lift(preview_button(ctx, Writing::Draft, look.enabled)));
     }
     let can_voice = look.enabled && ctx.app.can_record_voice_messages();
     if can_voice {

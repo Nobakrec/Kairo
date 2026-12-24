@@ -147,8 +147,7 @@ impl<'a> Page<'a> {
             |index| pref(Pref::CompactDisplay(index == 1)),
         ));
         if own_layout {
-            display =
-                display.hint("Your theme lays messages out its own way, so they keep its layout.");
+            display = display.hint("Your theme has its own layout, so this won't do anything.");
         }
         let density = self.card(Card::Density).push(display.view(look)).push(
             self.row(Key::GroupSpacing)
@@ -163,9 +162,7 @@ impl<'a> Page<'a> {
         let stilled = layout.animate_stilled && reduced;
         let mut plays = self.card(Card::Animations).push(
             self.row(Key::Animations)
-                .off(stilled.then_some(
-                    "This setting has been automatically disabled because of your Reduced Motion setting.",
-                ))
+                .off(stilled.then_some("This is off because Reduced Motion is on."))
                 .end(self.end_choice(
                     Drop::Animations,
                     &["While Kairo is focused", "Always", "Never", "On hover"],

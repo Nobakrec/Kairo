@@ -308,7 +308,7 @@ impl<'a> Page<'a> {
         // The custom games, then from `never` on the programs never shown.
         let mut parts = vec![form::note(
             theme,
-            "Name a game by its executable, a file name or a full path (Browse finds one), and what to show after Playing. These come before the games Kairo knows, but a game's Rich Presence comes first.",
+            "Add games Kairo doesn't know. Pick the game's .exe, then type what shows after Playing. If the game has its own Rich Presence, that shows instead.",
         )];
         for (index, (executable, name)) in self.cx.layout.prefs.game_executables.iter().enumerate()
         {
@@ -408,7 +408,7 @@ impl<'a> Page<'a> {
         let never = parts.len();
         parts.push(form::note(
             theme,
-            "Some programs Kairo takes for games aren't. Name one by its executable, a file name or a full path (Browse finds one), or by the name shown after Playing, and it isn't shown as the game you play.",
+            "Hide programs that show up as games but aren't. Pick the .exe, or type the name that shows after Playing.",
         ));
         for (index, entry) in self.cx.layout.prefs.blocked_games.iter().enumerate() {
             // On, it's hidden; off, it's allowed to show as a game again,

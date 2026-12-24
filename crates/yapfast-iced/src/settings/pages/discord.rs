@@ -24,7 +24,7 @@ impl<'a> Page<'a> {
             return form::sections([
                 form::note(
                     theme,
-                    "Link your Discord account to see its servers and DMs in Kairo, and join its calls. The login stays on this computer.",
+                    "Link your Discord account to use it in Kairo. Your login stays on this computer.",
                 ),
                 crate::signin::link_panel(self.cx),
             ]);

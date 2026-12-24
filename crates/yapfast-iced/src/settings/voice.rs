@@ -415,7 +415,7 @@ const DEVICE: f32 = 280.0;
 /// Why a setting of the voice processing rests while the microphone goes
 /// out raw or in stereo.
 const UNPROCESSED: &str =
-    "Off while your microphone goes out raw or in stereo. See Advanced, below.";
+    "This doesn't work with Raw or Stereo microphone on. They're in Advanced below.";
 
 impl<'a> Page<'a> {
     /// Voice & Video: the devices, how the microphone is sent, what
@@ -537,9 +537,9 @@ impl<'a> Page<'a> {
         let mut card = self.card(Card::Input).push(
             self.row(Key::InputMode)
                 .hint(if push {
-                    "Kairo sends your microphone only while you hold a key."
+                    "Your mic only sends while you hold a key."
                 } else {
-                    "Kairo sends your voice when it hears you speak."
+                    "Your mic sends when you talk."
                 })
                 .end(
                     container(crate::controls::choices_within(
@@ -788,7 +788,7 @@ impl<'a> Page<'a> {
         );
         if kbps > DEFAULT_KBPS {
             bitrate = bitrate.hint(format!(
-                "Uses about {} KB of upload a second, and a weak connection may drop more of it.",
+                "Uses about {} KB of upload a second. Bad internet might struggle with it.",
                 kbps / 8
             ));
         }
@@ -808,7 +808,7 @@ impl<'a> Page<'a> {
             ),
         );
         if boost > 0 {
-            loud = loud.hint("Past what your microphone can reach, so loud sounds clip.");
+            loud = loud.hint("This is really high, so loud sounds will clip.");
         }
         let mut card = card
             .push(
@@ -883,11 +883,9 @@ impl<'a> Page<'a> {
             .map(Shortcut::name)
             .unwrap_or_default();
         let note = if recording {
-            "Press the keys to hold while you talk, together. Escape stops without changing it."
-                .to_owned()
+            "Press the keys you want to hold. Escape cancels.".to_owned()
         } else if key.is_empty() {
-            "Push to talk is on, but no keybind is set, so your microphone sends nothing."
-                .to_owned()
+            "Push to talk is on but you haven't set a key, so nobody can hear you.".to_owned()
         } else {
             self.cx.keybinds.talk_note()
         };
@@ -942,7 +940,7 @@ impl<'a> Page<'a> {
         if !voice.voice_modules.processed() {
             return row
                 .off(Some(
-                    "Off while your microphone goes out raw or in stereo: voice activity sends all the time.",
+                    "This doesn't work with Raw or Stereo microphone on, so your mic is always sending.",
                 ))
                 .view(look);
         }

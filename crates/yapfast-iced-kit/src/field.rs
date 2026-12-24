@@ -81,6 +81,8 @@ pub enum Event {
     Paste,
     /// Ctrl+G, as Discord's: the GIF picker.
     Gifs,
+    /// Ctrl+Shift+S: Kairo's spoiler, on what's selected or all of it.
+    Spoiler,
     /// The field took the keys, or lost them.
     Focus(bool),
     /// Tab, or with `true` Shift+Tab, in a field that passes them on
@@ -255,6 +257,16 @@ impl Draft {
         inner.editor.move_to(Cursor {
             position: at,
             selection: None,
+        });
+    }
+
+    /// Replaces the text as [`Draft::replace`] does, with the bytes from
+    /// `from` to `to` selected.
+    pub fn replace_selected(&self, text: &str, from: usize, to: usize) {
+        self.replace(text, to);
+        self.0.borrow_mut().editor.move_to(Cursor {
+            position: position(text, to),
+            selection: Some(position(text, from)),
         });
     }
 
@@ -1610,6 +1622,9 @@ impl<M: Clone> Widget<M, Theme, Renderer> for Field<'_, M> {
                     }
                     (_, Some('g')) if command && !modifiers.shift() && !self.single => {
                         return publish(shell, Event::Gifs);
+                    }
+                    (_, Some('s')) if command && modifiers.shift() && !self.single => {
+                        return publish(shell, Event::Spoiler);
                     }
                     (_, Some('c')) if command => {
                         // Nothing selected here: the timeline's selection may be.

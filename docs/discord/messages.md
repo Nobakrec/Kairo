@@ -473,7 +473,7 @@ Yapfast is back, rather than showing an error.
 - Markdown shows as Discord's client shows it. Bold, italics, strikethrough,
   inline code, lists and links are runs of styled text
   (`crates/yapfast-iced/src/markdown.rs`, which reads them with
-  pulldown-cmark). Headings (`#` to `###`),
+  `inline.rs` in `yapfast-core`, by Discord's rules). Headings (`#` to `###`),
   subtext (`-# `), quotes (`> ` lines, or `>>> ` and the rest) and code fenced
   by three backticks are blocks that `blocks.rs` in `yapfast-core` splits out
   by Discord's rules, read from its web client, before anything else changes

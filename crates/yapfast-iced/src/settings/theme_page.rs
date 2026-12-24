@@ -71,7 +71,7 @@ impl<'a> Page<'a> {
             self.appearance_tabs(),
             form::note(
                 theme,
-                "Themes restyle Kairo: its colours, fonts, shapes, art and sounds. A theme is data, never code, and you see what one changes before it's installed.",
+                "Themes change Kairo's colors, fonts, shapes, art and sounds. They can't run code, and you can see what one changes before you install it.",
             ),
         ];
         // Always a slot, so the body keeps its place in the tree as an error
@@ -180,7 +180,7 @@ impl<'a> Page<'a> {
                 Icon::Brush,
                 theme.muted,
                 "No themes yet",
-                Some("Find one in the Marketplace, add one from its GitHub repository, or make your own in Create.".into()),
+                Some("Get one from the Marketplace or GitHub, or make your own in Create.".into()),
                 vec![
                     action(
                         theme,
@@ -918,11 +918,11 @@ impl<'a> Page<'a> {
         let layout = self.cx.layout;
         let performance = layout.theme_performance.index() as usize;
         let said = match performance {
-            0 => "Everything an installed theme has: every animation, at the rate it asks for.",
+            0 => "Everything the theme has, all animations on.",
             1 => {
-                "Heavy animations stay still, the rest run at up to 30 frames a second and pause while Kairo isn't focused."
+                "Turns off the heavy animations. The rest run at 30 FPS and pause when you're not in Kairo."
             }
-            _ => "Colours, fonts, shapes and spacing only: no theme animation, effect or motion.",
+            _ => "No animations or effects, only colors, fonts and shapes.",
         };
         let reduced = layout.reduced_motion();
         self.card(Card::ThemeMotion)

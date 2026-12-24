@@ -331,7 +331,7 @@ impl<'a> Page<'a> {
             )
         } else {
             form::setting("Sign out of Kairo")
-                .hint("Leave this account on this device.")
+                .hint("Sign out on this computer.")
                 .end(
                     action(
                         theme,

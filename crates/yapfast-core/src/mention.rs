@@ -454,8 +454,12 @@ mod tests {
         );
         assert_eq!(
             linked("<b>x</b> @Bob", &[bob(&[9])], 0x7cc4ff),
-            format!("\\<b>x\\</b> {pill}"),
-            "escaping the HTML moves the mention"
+            format!("<b>x</b> {pill}")
+        );
+        assert_eq!(
+            linked("</font> @Bob", &[bob(&[8])], 0x7cc4ff),
+            format!("\\</font> {pill}"),
+            "escaping a typed colour tag moves the mention"
         );
         let named = [Mentioned {
             text: "@[Support](https://evil.example)".into(),

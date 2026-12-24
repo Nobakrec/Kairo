@@ -290,6 +290,8 @@ pub enum MenuAct {
     /// Delete without asking, as Shift and the hover bar's Delete do.
     DeleteNow,
     Field(crate::composer::Writing, MenuEdit),
+    /// Kairo: a field's words made a spoiler, or no longer one.
+    Spoiler(crate::composer::Writing),
     /// The composer's + menu.
     Upload,
     /// Create Thread, from the composer's + or a message; View Thread.
@@ -1568,6 +1570,10 @@ pub fn act(
             Task::batch([iced::clipboard::write(copied), focus])
         }
         MenuAct::Field(which, edit) => crate::composer::field_menu(app, which, edit),
+        MenuAct::Spoiler(which) => {
+            app.win.menu = None;
+            crate::composer::toggle_spoiler(app, which)
+        }
         MenuAct::Upload => Task::batch([focus, crate::uploads::attach(app)]),
         MenuAct::NewThread if item.is_empty() => {
             app.client

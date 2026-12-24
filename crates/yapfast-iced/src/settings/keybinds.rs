@@ -245,16 +245,11 @@ impl<'a> Page<'a> {
     pub(super) fn keybinds_page(self) -> Element<'a, Message> {
         let look = self.cx.look;
         let theme = look.theme;
-        let plugins = !plugin_actions(self.cx.state).is_empty();
         // Discord's page: the custom keybinds with Add a Keybind at their
         // title's end, then the default ones, the list's own shortcut
         // first, each group a card.
         let note = self.cx.keybinds.page_note().unwrap_or_else(|| {
-            if plugins {
-                "Keybinds mute, deafen, talk or run a plugin's action from any app. Add one, choose what it does, and record its keys.".to_owned()
-            } else {
-                "Keybinds mute, deafen or talk from any app. Add one, choose what it does, and record its keys.".to_owned()
-            }
+            "These work even when you're in another app or game. Add one, pick what it does and press the keys.".to_owned()
         });
         let add = action(
             theme,
@@ -457,7 +452,7 @@ impl<'a> Page<'a> {
         if settings.keybind_taken == Some(row) {
             body = body.push(form::note(
                 theme,
-                "Yapfast already uses those keys, so a plugin can't have them. Record others.",
+                "Kairo already uses those keys. Pick different ones.",
             ));
         }
         if let Some(given) = self.cx.keybinds.given_note(&binding.shortcut_id()) {

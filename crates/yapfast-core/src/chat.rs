@@ -6627,41 +6627,69 @@ pub fn reply_snippet(markdown: &str, mut emoji: Vec<CustomEmoji>) -> (String, Ve
 /// Hands `each` the text of a Markdown body's first line, piece by piece,
 /// and whether the piece is code.
 fn first_line(markdown: &str, mut each: impl FnMut(&str, bool)) {
-    use pulldown_cmark::{Event, Parser, TagEnd};
     let mut any = false;
-    for event in Parser::new(markdown) {
-        match event {
-            Event::Text(part) => {
-                any |= !part.is_empty();
-                each(&part, false);
+    for block in text_blocks(markdown) {
+        for (part, code) in block_words(&block) {
+            for (index, line) in part.split('\n').enumerate() {
+                if index > 0 && any {
+                    return;
+                }
+                any |= !line.is_empty();
+                each(line, code);
             }
-            Event::Code(part) => {
-                any |= !part.is_empty();
-                each(&part, true);
-            }
-            Event::SoftBreak | Event::HardBreak | Event::End(TagEnd::Paragraph) if any => break,
-            _ => {}
+        }
+        if any {
+            return;
         }
     }
+}
+
+/// A Markdown body's blocks, each its kind and text without its markers.
+fn text_blocks(markdown: &str) -> Vec<(crate::blocks::Kind, std::borrow::Cow<'_, str>)> {
+    use crate::blocks::{Kind, split};
+    match split(markdown) {
+        Some(blocks) => blocks
+            .iter()
+            .map(|block| (block.kind, block.text(markdown)))
+            .collect(),
+        None => vec![(Kind::Text, std::borrow::Cow::Borrowed(markdown))],
+    }
+}
+
+/// A block's words without its styles, and whether each piece is code.
+fn block_words<'a>(
+    (kind, text): &'a (crate::blocks::Kind, std::borrow::Cow<'_, str>),
+) -> Vec<(&'a str, bool)> {
+    use crate::inline::Event;
+    if *kind == crate::blocks::Kind::Code {
+        return vec![(text, true)];
+    }
+    crate::inline::parse(text)
+        .into_iter()
+        .filter_map(|(event, _)| match event {
+            Event::Text(text) | Event::Address(text) | Event::Picture(text) => Some((text, false)),
+            Event::Code(text) => Some((text, true)),
+            _ => None,
+        })
+        .collect()
 }
 
 /// A Markdown body as plain text for a notification: its paragraphs and list items on
 /// lines of their own, cut at about 300 characters.
 pub fn notification_text(markdown: &str) -> String {
-    use pulldown_cmark::{Event, Parser, TagEnd};
     const LIMIT: usize = 300;
     let mut text = String::new();
-    for event in Parser::new(markdown) {
-        match event {
-            Event::Text(part) | Event::Code(part) => text.push_str(&part),
-            Event::SoftBreak
-            | Event::HardBreak
-            | Event::End(TagEnd::Paragraph | TagEnd::Item | TagEnd::Heading(_))
-                if !text.is_empty() && !text.ends_with('\n') =>
-            {
-                text.push('\n');
+    for block in text_blocks(markdown) {
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
+        for (part, _) in block_words(&block) {
+            for (index, line) in part.split('\n').enumerate() {
+                if index > 0 && !text.is_empty() && !text.ends_with('\n') {
+                    text.push('\n');
+                }
+                text.push_str(line);
             }
-            _ => {}
         }
     }
     let text = text.trim_end();

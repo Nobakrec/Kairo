@@ -221,7 +221,7 @@ impl<'a> Page<'a> {
                     )
                     .icon(look.icon(Icon::Refresh, 18, ink));
                     proxy = proxy.push(form::beside(
-                        text("The proxy changes when Kairo restarts. Restarting leaves any call.")
+                        text("Restart Kairo to use the new proxy. You'll leave your call.")
                             .size(14)
                             .color(theme.text),
                         restart,
@@ -231,7 +231,7 @@ impl<'a> Page<'a> {
         }
         card.push(form::padded(form::note(
             theme,
-            "For places where Discord or its calls are blocked. These change how Kairo talks to Discord in ways Discord's own app doesn't, so leave them off unless you need them.",
+            "Only for places that block Discord or calls. Discord's app doesn't do this, so leave them off unless you need them.",
         )))
         .push(prime.view(look))
         .push(self.row(Key::Proxy).below(proxy).view(look))
@@ -246,9 +246,9 @@ impl<'a> Page<'a> {
         }
         let theme = self.cx.look.theme;
         let words = if gpu {
-            "Kairo switches to the GPU when it restarts. Restarting leaves any call."
+            "Restart Kairo to switch to your GPU. You'll leave your call."
         } else {
-            "Kairo switches to the processor when it restarts. Restarting leaves any call."
+            "Restart Kairo to switch to your CPU. You'll leave your call."
         };
         let ink = crate::theme::rgb(theme.text);
         let restart = action(

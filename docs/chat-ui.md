@@ -7,7 +7,8 @@ For the client modules, widgets and headless UI tests, start with
 The chat window for Matrix and Discord, laid out after Discord's client.
 Matrix messages are sent through the SDK's Markdown feature, and the window
 lays formatted text out itself (`crates/yapfast-iced/src/markdown.rs`).
-`pulldown-cmark` reads Markdown there, and in `yapfast-core` for links,
+Kairo's `inline.rs` in `yapfast-core` reads its styles by Discord's rules
+(not CommonMark's, so no Markdown crate), there and for links,
 spoilers, reply snippets and notification text (`links.rs`, `spoiler.rs`,
 `chat.rs`). `image` decodes pictures within bounds, and `rfd` opens native
 file dialogs.

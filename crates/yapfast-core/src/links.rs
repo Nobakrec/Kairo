@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::ops::Range;
 
-use pulldown_cmark::{Event, LinkType, Options, Parser, Tag, TagEnd};
+use crate::inline::{Event, Tag};
 
 /// What a masked link leads to instead of its address: a click asks before
 /// opening the address that follows.
@@ -12,20 +12,20 @@ pub const LEAVE: &str = "yapfast:leave/";
 /// Turns bare web addresses in Markdown into links, leaving code, existing
 /// links and HTML alone.
 pub fn linkify(markdown: &str) -> String {
-    let mut skipped: Vec<Range<usize>> = Vec::new();
-    for (event, range) in
-        Parser::new_ext(markdown, Options::ENABLE_STRIKETHROUGH).into_offset_iter()
-    {
-        match event {
-            Event::Start(
-                Tag::Link { .. } | Tag::Image { .. } | Tag::CodeBlock(_) | Tag::HtmlBlock,
+    let skipped: Vec<Range<usize>> = crate::inline::parse(markdown)
+        .into_iter()
+        .filter(|(event, _)| {
+            matches!(
+                event,
+                Event::Start(Tag::Link(_))
+                    | Event::Code(_)
+                    | Event::Address(_)
+                    | Event::Picture(_)
+                    | Event::Font(_)
             )
-            | Event::Code(_)
-            | Event::Html(_)
-            | Event::InlineHtml(_) => skipped.push(range),
-            _ => {}
-        }
-    }
+        })
+        .map(|(_, range)| range)
+        .collect();
     let mut linked = String::with_capacity(markdown.len() + 16);
     let mut copied = 0;
     for url in addresses(markdown) {
@@ -45,27 +45,24 @@ pub fn linkify(markdown: &str) -> String {
     linked
 }
 
-/// Markdown with the HTML in it escaped, so it shows as typed rather than
-/// styling the text around it.
+/// Markdown with the colour tags someone typed in it escaped, so they show
+/// as typed rather than styling the text: the only HTML Kairo reads, as it
+/// puts its own round mentions.
 pub fn escape_html(markdown: &str) -> Cow<'_, str> {
-    let mut html = Parser::new_ext(markdown, Options::ENABLE_STRIKETHROUGH)
-        .into_offset_iter()
-        .filter(|(event, _)| matches!(event, Event::Html(_) | Event::InlineHtml(_)))
-        .peekable();
-    if html.peek().is_none() {
+    if !markdown.contains("font") {
         return Cow::Borrowed(markdown);
     }
-    let mut escaped = String::with_capacity(markdown.len() + 16);
+    let mut escaped = String::new();
     let mut copied = 0;
-    for (_, range) in html {
-        for (at, _) in markdown[range.clone()].match_indices('<') {
-            let at = range.start + at;
-            if at >= copied {
-                escaped.push_str(&markdown[copied..at]);
-                escaped.push('\\');
-                copied = at;
-            }
+    for (event, range) in crate::inline::parse(markdown) {
+        if matches!(event, Event::Font(_)) {
+            escaped.push_str(&markdown[copied..range.start]);
+            escaped.push('\\');
+            copied = range.start;
         }
+    }
+    if copied == 0 && escaped.is_empty() {
+        return Cow::Borrowed(markdown);
     }
     escaped.push_str(&markdown[copied..]);
     Cow::Owned(escaped)
@@ -75,63 +72,53 @@ pub fn escape_html(markdown: &str) -> Cow<'_, str> {
 /// `[discord.com](https://evil.example)`, leading to [`LEAVE`] and the
 /// address instead, so a click asks before going there.
 pub fn mark_masked(markdown: &str) -> Cow<'_, str> {
-    struct Link {
-        start: usize,
+    struct Link<'a> {
+        range: Range<usize>,
         // Where the text between the brackets ends.
         text_end: usize,
         text: String,
-        dest: String,
+        dest: &'a str,
     }
     let mut marked = String::new();
     let mut copied = 0;
-    let mut link: Option<Link> = None;
-    for (event, range) in
-        Parser::new_ext(markdown, Options::ENABLE_STRIKETHROUGH).into_offset_iter()
-    {
-        match event {
-            Event::Start(Tag::Link {
-                link_type,
-                dest_url,
-                ..
-            }) if !matches!(link_type, LinkType::Autolink | LinkType::Email)
-                && openable(&dest_url) =>
-            {
+    let mut link: Option<Link<'_>> = None;
+    for (event, range) in crate::inline::parse(markdown) {
+        if let Event::Start(Tag::Link(dest)) = event {
+            if openable(dest) {
                 link = Some(Link {
-                    start: range.start,
                     text_end: range.start + 1,
+                    range,
                     text: String::new(),
-                    dest: dest_url.into_string(),
+                    dest,
                 });
             }
-            Event::End(TagEnd::Link) => {
-                let Some(link) = link.take() else { continue };
-                if shows(&link.text, &link.dest) || !markdown[link.start..].starts_with('[') {
-                    continue;
-                }
-                marked.push_str(&markdown[copied..link.start]);
-                marked.push_str(&markdown[link.start..link.text_end]);
-                marked.push_str("](<");
-                marked.push_str(LEAVE);
-                for character in link.dest.chars() {
-                    match character {
-                        '<' | '>' | '\\' | ' ' => {
-                            let _ = write!(marked, "%{:02X}", character as u32);
-                        }
-                        character => marked.push(character),
-                    }
-                }
-                marked.push_str(">)");
-                copied = range.end;
+            continue;
+        }
+        let Some(open) = link.as_mut() else { continue };
+        if range != open.range {
+            if let Event::Text(text) | Event::Code(text) = event {
+                open.text.push_str(text);
             }
-            event => {
-                if let Some(link) = link.as_mut() {
-                    if let Event::Text(text) | Event::Code(text) = event {
-                        link.text.push_str(&text);
-                    }
-                    link.text_end = link.text_end.max(range.end);
+            open.text_end = open.text_end.max(range.end);
+            continue;
+        }
+        let Some(link) = link.take() else { continue };
+        if shows(&link.text, link.dest) {
+            continue;
+        }
+        marked.push_str(&markdown[copied..link.text_end]);
+        marked.push_str("](<");
+        marked.push_str(LEAVE);
+        for character in link.dest.chars() {
+            match character {
+                '<' | '>' | '\\' | ' ' => {
+                    let _ = write!(marked, "%{:02X}", character as u32);
                 }
+                character => marked.push(character),
             }
         }
+        marked.push_str(">)");
+        copied = range.end;
     }
     if copied == 0 {
         return Cow::Borrowed(markdown);
@@ -681,10 +668,10 @@ mod tests {
     }
 
     #[test]
-    fn escapes_html_only() {
+    fn escapes_typed_colour_tags_only() {
         assert_eq!(
             escape_html("<font color=\"#5865f2\">@Admin</font> <u>x</u>"),
-            "\\<font color=\"#5865f2\">@Admin\\</font> \\<u>x\\</u>"
+            "\\<font color=\"#5865f2\">@Admin\\</font> <u>x</u>"
         );
         assert!(matches!(
             escape_html("<https://a.example> a < b <3 `<u>` **b**"),

@@ -210,386 +210,386 @@ macro_rules! catalog {
 catalog! {
     // Voice & Video.
     Microphone in Devices: "Microphone", "", "", "input device mic";
-    MicrophoneVolume in Devices: "Microphone volume", "How loud calls send your microphone.", "", "input gain";
+    MicrophoneVolume in Devices: "Microphone volume", "How loud you are in calls", "", "input gain";
     Speakers in Devices: "Speakers", "", "", "output device headphones";
-    SpeakerVolume in Devices: "Speaker volume", "How loud calls play.", "", "output";
+    SpeakerVolume in Devices: "Speaker volume", "How loud calls are for you", "", "output";
     MicTest in Devices: "Mic test",
-        "Plays your voice back to you, with your noise suppression and volumes.",
-        "Wear headphones, or it echoes.",
+        "Hear yourself how others hear you",
+        "Wear headphones or it'll echo.",
         "microphone check playback";
     InputMode in Input: "Input mode",
-        "Voice activity sends when you speak. Push to talk sends while you hold a key.",
+        "Voice activity sends when you talk. Push to talk sends while you hold a key",
         "", "ptt";
     InputSensitivity in Input: "Input sensitivity",
-        "Kairo sends your voice when it's louder than the handle.",
-        "Other sounds are sent when they're 18 dB louder still. The bar is your microphone after noise suppression and at its volume, as Kairo hears it to decide.",
+        "Your mic only sends when you're louder than the handle",
+        "The bar shows your mic after noise suppression. Sounds that aren't your voice need to be a lot louder to get through.",
         "voice activity gate threshold level";
-    PushToTalkKeybind in Input: "Push to talk keybind", "The keys you hold while you talk.", "", "ptt shortcut";
+    PushToTalkKeybind in Input: "Push to talk keybind", "What you hold to talk", "", "ptt shortcut";
     PushToTalkDelay in Input: "Push to talk release delay",
-        "How long your microphone keeps sending after you let go of the key.",
-        "A short delay keeps the end of a word from being cut off.",
+        "How long your mic stays on after you let go",
+        "Raise it if the ends of your words get cut off.",
         "ptt";
     UnmuteOnJoin in Input: "Turn on your microphone when you join a call",
-        "Off, you join muted and unmute when you're ready.", "", "mute";
+        "Turn it off to join calls muted", "", "mute";
     NoiseSuppression in Processing: "Noise suppression",
-        "Takes background noise out of your microphone.",
-        "DeepFilterNet also takes out typing and other sudden noise. RNNoise uses less processing. Off sends your microphone as it is, for a quiet room. A call going on switches straight away.",
+        "Gets rid of background noise",
+        "DeepFilterNet also removes typing and sudden noises. RNNoise is lighter on your PC. Off sends your mic as is.",
         "deepfilternet rnnoise krisp background";
     NoiseStrength in Processing: "Noise suppression strength",
-        "How much of the noise it takes out.",
-        "Full takes out the most noise, but can cut off giggles and breathy laughs. Medium and Light leave a little of the room's sound in, which can sound more natural, and let a little more noise through.",
+        "How much noise gets removed",
+        "Full removes the most but can cut off quiet laughs. Light sounds more natural but lets some noise in.",
         "full medium light";
     LevelVoice in Processing: "Even out your voice",
-        "Keeps your voice steady as you lean towards the microphone or away from it.",
-        "Whispers and shouts still come through as they are.",
+        "Keeps your volume steady if you move around",
+        "",
         "automatic gain control agc leveling";
     RoomEcho in Processing: "Take out your room's echo",
-        "For a bare or echoey room that makes your voice sound far away.",
-        "Uses a little more processing, and your voice goes out 10 ms later.",
+        "For empty rooms that make you sound far away",
+        "Uses a bit more CPU and adds 10 ms of delay.",
         "dereverb reverb";
     Camera in Video: "Camera", "", "", "webcam video device";
-    CameraTest in Video: "Camera preview", "See what your camera shows before a call does.", "", "webcam test video";
+    CameraTest in Video: "Camera preview", "See yourself before you join", "", "webcam test video";
     GpuEncoding in Video: "Encode streams with the GPU",
-        "Screen sharing uses the graphics card's video encoder.",
-        "It takes almost no processor time and looks better at low bitrates. Off, or without one, Kairo encodes on the processor.",
+        "Your graphics card handles your streams, so your CPU doesn't have to",
+        "Looks better at low bitrates too. If it's off or your GPU can't do it, Kairo uses your CPU.",
         "hardware acceleration nvenc vaapi amf go live screen share";
     LivePreview in Video: "Enhanced live preview quality",
-        "Shows your own stream's preview at its resolution and frame rate.",
-        "Uses more resources and applies to the next stream.",
+        "See your own stream at full quality",
+        "Uses more of your PC. Starts with your next stream.",
         "go live screen share";
     HideShareCursor in Video: "Hide cursor when sharing",
-        "Keeps your mouse pointer out of shared screens and windows. Applies to your next stream.",
+        "Your mouse won't show when you share your screen. Starts with your next stream",
         "", "go live screen share screenshare";
     RawMicrophone in VoiceAdvanced: "Raw microphone",
-        "Sends your microphone as it comes, for a mic you already process yourself.",
+        "Sends your mic with nothing done to it",
         if cfg!(windows) {
-            "For a mic you process with Equalizer APO and the like. Turns off echo cancellation, noise suppression, automatic gain, evening out your voice and the voice gate, so voice activity sends all the time. Push to talk still works. Turning it on also lets Windows' effects run, which Equalizer APO needs."
+            "For Equalizer APO and stuff like that. Turns off echo cancellation, noise suppression and voice activity's cutoff, so your mic is always sending unless you use push to talk. Windows' own mic effects turn on."
         } else {
-            "For a mic you process with EasyEffects and the like. Turns off echo cancellation, noise suppression, automatic gain, evening out your voice and the voice gate, so voice activity sends all the time. Push to talk still works."
+            "For EasyEffects and stuff like that. Turns off echo cancellation, noise suppression and voice activity's cutoff, so your mic is always sending unless you use push to talk."
         },
         "unprocessed easyeffects equalizer apo";
     StereoMicrophone in VoiceAdvanced: "Stereo microphone",
-        "Records both channels of your microphone or audio interface and sends them apart.",
-        "Kairo's voice processing hears one channel, so stereo goes out raw. Others hear stereo in Discord's desktop app and Kairo. The browser and phones may play it as mono.",
+        "Sends left and right separately",
+        "This turns off Kairo's voice processing. Phones and the browser might still play it as mono.",
         "channels audio interface";
     Bitrate in VoiceAdvanced: "Bitrate",
-        "How much data your voice takes. Kairo sends 128 kbps unless changed.",
-        "Discord's own app sends the channel's bitrate, 64 kbps unless the server changes it, and at most 384 kbps on a server with three boosts, which is as far as this goes.",
+        "Higher sounds better but uses more data. Kairo uses 128 kbps by default",
+        "Discord uses 64 kbps in most channels. The max is 384 kbps.",
         "kbps quality opus";
     ConstantBitrate in VoiceAdvanced: "Constant bitrate",
-        "Spends the whole bitrate on every moment, quiet ones too, rather than on average.",
+        "Uses the full bitrate all the time, even when it's quiet",
         "", "cbr";
     MicrophoneBoost in VoiceAdvanced: "Microphone boost",
-        "Raises a quiet microphone before anything else hears it.",
-        "Your microphone's volume still applies after. A boost goes past what the microphone can reach, so loud sounds clip.",
+        "Makes a quiet mic louder",
+        "Too much will make loud sounds clip.",
         "gain db quiet";
     PacketPriority in VoiceAdvanced: "Quality of Service high packet priority",
-        "Hints to your router that voice packets are high priority.",
-        "Some routers or internet service providers may misbehave when this is set. Takes effect when you rejoin the call.",
+        "Tells your router to put your calls first",
+        "Some routers and internet providers don't like this one. Rejoin the call for it to work.",
         "qos dscp router";
     WindowsEffects in VoiceAdvanced: "Let Windows process your microphone",
-        "Runs the effects Windows and your sound driver add to the microphone.",
-        "Such as their own noise suppression. Off, Kairo skips them, as they can muffle your voice on top of Kairo's. Turn it on if your microphone sounds worse without them, as some laptop microphones can.",
+        "Lets Windows and your sound driver change how your mic sounds",
+        "It's off because it can make you sound muffled. Try it if your mic sounds worse without it.",
         "audio enhancements driver";
 
     // Sounds.
-    SoundSet in Sounds: "Sound set", "The instrument Kairo's sounds play on.", "", "kalimba piano marimba rhodes";
-    SoundVolume in Sounds: "Event volume", "How loud sounds for messages, voice and streams play.", "", "notification sound";
+    SoundSet in Sounds: "Sound set", "What Kairo's sounds are played on", "", "kalimba piano marimba rhodes";
+    SoundVolume in Sounds: "Event volume", "How loud messages, calls and streams sound", "", "notification sound";
     AdjustEachSound in Sounds: "Adjust each sound",
-        "Set how loud each one is, as a share of the event volume. 0% turns a sound off.", "", "mute";
+        "Change how loud each sound is. 0% turns it off", "", "mute";
     CustomSounds in Sounds: "Custom sound set",
-        "Play sound files of your own. Choose Custom in a sound's menu to pick its file.",
-        "WAV, Ogg, Opus and MP3 files can be up to 1 MiB, with a 4-second limit for events and a 6-second limit for call tones.",
+        "Use your own sounds. Pick Custom on any sound to choose a file",
+        "WAV, Ogg, Opus or MP3, up to 1 MiB. 4 seconds max, or 6 for ringtones.",
         "upload ringtone";
     SoundboardVolume in Soundboard: "Soundboard volume",
-        "How loud soundboard sounds play in calls, yours and everyone else's.",
-        "Discord keeps it for all your devices.", "";
+        "How loud the soundboard is, yours and everyone else's",
+        "This saves to your Discord account, so it changes on your other devices too.", "";
     EntranceSound in Soundboard: "Entrance sound",
-        "Plays to everyone in a voice channel or DM call as you join it.",
-        "Not in stage channels. A server's own sound comes before the one for all servers. Choosing one needs Nitro.",
+        "Plays for everyone when you join a call",
+        "You need Nitro to pick one. Doesn't play in stage channels.",
         "join sound";
 
     // Messages.
     LinkPreviews in MessageDisplay: "Show link previews",
-        "Cards for links, videos and bots under messages. Linked pictures still show.", "", "embeds";
+        "Shows the cards under links. Pictures still show either way", "", "embeds";
     CompactAvatars in MessageDisplay: "Show user avatars",
-        "Small avatars before names in the Compact message display.", "", "pictures";
+        "Small avatars next to names in Compact mode", "", "pictures";
     CollapseLong in MessageDisplay: "Collapse long messages",
-        "Long messages and code show their first lines, with Show more to see the rest.", "", "fold";
+        "Cuts off long messages until you press Show more", "", "fold";
     BoostGems in MessageDisplay: "Show boost gems",
-        "A gem by the name of each member boosting their Discord server, in the member list.", "", "";
+        "Shows a gem in the member list next to people boosting the server", "", "";
     ShareTyping in MessageSending: "Let others see when you're typing",
-        "Others still show here when they type.", "", "typing indicator";
+        "You'll still see when they're typing", "", "typing indicator";
     ReplyPing in MessageSending: "Mention people you reply to",
-        "They get notified of your reply. Switch it for one reply with @ On on the reply bar.", "", "ping";
+        "Pings people when you reply. You can change it for each reply too", "", "ping";
     StripTracking in MessageSending: "Remove tracking from links you send",
-        "The links still go to the same page.",
-        "Takes out tags like utm_source and fbclid, and share ids from YouTube, Spotify and X.",
+        "The links still go to the same place",
+        "Removes stuff like utm_source, fbclid and the share IDs from YouTube, Spotify and X.",
         "utm privacy";
     PeekChannels in MessageShortcuts: "Peek at channels",
-        "Hold Alt over a channel or DM to see its newest messages without opening it.",
-        "Peeking doesn't mark it read.", "preview";
+        "Hold Alt over a channel or DM to see what's new",
+        "It won't mark it as read.", "preview";
     ReactionDigits in MessageShortcuts: "Number keys for quick reactions",
-        "With a message's menu open, 1 to 4 add the four reactions at its top.",
-        "Each is numbered in its corner.", "emoji";
+        "Press 1 to 4 with a message's menu open to react",
+        "", "emoji";
     DmSearchSwitcher in MessageShortcuts: "Search DMs with the quick switcher",
-        "The box over the DM list opens the quick switcher instead of filtering the list.",
-        "As Discord's \"Find or start a conversation\" does.", "find conversation";
+        "The search over your DMs opens the quick switcher, like Discord",
+        "", "find conversation";
 
     // Notifications.
     Notifications in Notifications: "Show desktop notifications",
-        "For new messages while Kairo isn't in front. Clicking one opens the conversation.", "", "";
+        "For new messages when Kairo isn't in front", "", "";
     NotificationText in Notifications: "Show what messages say",
-        "Off shows only who wrote and where, for a screen others can see.", "", "privacy content";
+        "Turn it off if people can see your screen. You'll only see who and where", "", "privacy content";
     FlashTaskbar in Notifications: "Flash the taskbar",
-        "With a notification, until you come back to Kairo.",
-        "The window's title counts mentions and DMs waiting either way.", "";
+        "Flashes with a notification until you open Kairo",
+        "", "";
     NotificationSound in NotificationSound: "Notification sound",
-        "A sound for new messages and mentions, as notifications come.",
-        "Off is silent. Call and voice sounds are on the Sounds page.",
+        "Plays a sound for new messages and pings",
+        "For calls, go to Sounds.",
         "ding ping message mention sound set";
 
     // Language & Time.
     Language in Language: "Language", "", "", "locale";
-    TimeFormat in DateTime: "Time format", "Auto follows your system's time format.", "", "12-hour 24-hour clock";
-    ClockSeconds in DateTime: "Show seconds", "Include seconds in message timestamps.", "", "clock";
-    DateFormat in DateTime: "Date format", "The order of the day, month and year.", "", "";
+    TimeFormat in DateTime: "Time format", "Auto uses whatever your computer uses", "", "12-hour 24-hour clock";
+    ClockSeconds in DateTime: "Show seconds", "Shows seconds on message times", "", "clock";
+    DateFormat in DateTime: "Date format", "Which goes first: day, month or year", "", "";
 
     // Accessibility.
-    TextSize in Reading: "Text size in chat", "Adjust the size of the chat font.", "", "font zoom";
+    TextSize in Reading: "Text size in chat", "How big messages are", "", "font zoom";
     AppSize in Reading: "App size",
-        "Makes all of Kairo bigger or smaller: text, buttons and pictures.",
-        "Ctrl with + or - and Ctrl+0 do the same anywhere. The level shows a moment each time.",
+        "Makes everything in Kairo bigger or smaller",
+        "Ctrl and + or - does the same thing. Ctrl+0 resets it.",
         "zoom scale interface ui bigger smaller";
     ScrollSpeed in Reading: "Scroll speed",
-        "How far the mouse wheel or touchpad moves lists and message fields.", "", "wheel";
-    ChatDisplay in Density: "Chat message display", "Change the appearance of chat messages.",
-        "Compact puts each message on one line: the time, the name, then the text. A theme that lays messages out its own way keeps its layout.",
+        "How far your mouse wheel scrolls", "", "wheel";
+    ChatDisplay in Density: "Chat message display", "Compact puts each message on one line",
+        "Some themes have their own layout and will ignore this.",
         "compact cozy irc";
     GroupSpacing in Density: "Space between message groups",
-        "Adjust the spacing between message groups.", "", "gap padding";
+        "How much space goes between people's messages", "", "gap padding";
     ReducedMotion in Motion: "Enable Reduced Motion",
-        "Reduces animations, hover effects and other moving effects.",
-        "Themes' animations stay still, and animated images stop playing.", "";
+        "Less movement and fewer animations",
+        "GIFs and moving themes stop too.", "";
     SyncReducedMotion in Motion: "Sync with computer setting",
-        "Reduced motion follows whether your desktop turns its animations off.", "", "";
-    Animations in Animations: "Play animations", "When GIFs, stickers, emoji and other moving pictures play.", "", "gif autoplay";
+        "Follows your computer's animation setting", "", "";
+    Animations in Animations: "Play animations", "When GIFs, stickers and emoji move", "", "gif autoplay";
     AnimateGifs in Animations: "Animate GIFs", "", "", "";
     AnimateStickers in Animations: "Animate stickers", "", "", "";
     AnimateEmoji in Animations: "Animate emoji", "", "", "";
-    AnimateOther in Animations: "Animate other images", "Such as avatars and profile banners.", "", "avatar banner";
+    AnimateOther in Animations: "Animate other images", "Like avatars and banners", "", "avatar banner";
 
     // Appearance.
     Theme in Theme: "Theme", "", "", "colours dark light";
     Font in Font: "Your own font", "", "", "typeface custom";
     FontSmoothing in Font: "Font smoothing",
-        "How letter edges are smoothed. Changes take effect after restarting Kairo.",
-        "Grayscale smooths letter edges with shades of gray. Subpixel uses the display's color channels for sharper edges. None turns smoothing off.",
+        "Smooths out the edges of letters. Restart Kairo to see it",
+        "Subpixel looks sharper, Grayscale looks softer. None turns it off.",
         "antialiasing subpixel grayscale";
     ReadableText in Text: "Readable text",
-        "Messages, names, channels and what you type use Kairo's own font in every theme.",
-        "The theme's art, colours and layout stay.", "";
+        "Uses Kairo's own font for text in every theme",
+        "The theme's art and colors stay.", "";
     TextGlow in Text: "Draw text glow",
-        "The soft edge a theme puts round text.",
-        "Off, text keeps its shadow and outline and takes less drawing.", "";
-    Submenus in Menus: "Submenus", "Whether a row's submenu opens beside the menu or folds down inside it.", "", "";
-    SubmenusSlide in Menus: "Slide submenus open", "Off, a menu's lists open and fold at once.", "", "animation";
+        "The glow some themes put around text",
+        "Turn it off if Kairo feels slow.", "";
+    Submenus in Menus: "Submenus", "Open to the side, or fold down inside the menu", "", "";
+    SubmenusSlide in Menus: "Slide submenus open", "Turn it off to have them open right away", "", "animation";
     DockPeople in Sidebar: "Show who's in the call under Voice Connected",
-        "Lists the first eight people in your call at the sidebar's foot.",
-        "So you can see them from anywhere in the app.", "voice users";
+        "See who's in your call from anywhere",
+        "Shows the first 8 people.", "voice users";
     BoostGoal in Sidebar: "Show boost goal",
-        "The server's boost progress bar over its channels.", "", "boosts progress";
+        "Shows the server's boost progress over its channels", "", "boosts progress";
     PlainFolderIcons in Sidebar: "Use plain folder icons",
-        "Replace server previews in closed folders with a single coloured icon.", "", "server list rail";
+        "One colored icon for closed folders, instead of tiny server icons", "", "server list rail";
     ActivityCards in Sidebar: "Show activity cards",
-        "What people in the server are playing, above its member list.",
-        "Off, only the Activity heading stays, and its eye shows them again.", "";
-    ProfileEffects in People: "Play profile effects", "The animations some people put over their profile cards.", "", "";
-    Decorations in People: "Show avatar decorations", "The pictures around people's avatars.", "", "";
+        "Shows what people are playing, above the member list",
+        "", "";
+    ProfileEffects in People: "Play profile effects", "The animations people put over their profiles", "", "";
+    Decorations in People: "Show avatar decorations", "The frames around people's avatars", "", "";
     Nameplates in People: "Show nameplates",
-        "The pictures behind people's rows in the member list and on your account card.", "", "";
+        "The pictures behind names in the member list", "", "";
     MovingCosmetics in People: "Animate decorations and nameplates",
-        "They play when pointed at, as in Discord. Off, they hold still.", "", "";
-    NameStyles in People: "Show name styles", "The fonts and colours people give their display names.", "", "";
-    NameColours in People: "Draw role colour gradients",
-        "The colours that run across a name with a gradient or holographic role colour.",
-        "Off, the name keeps the role's first colour.", "";
-    ServerTags in People: "Show server tags", "The tag and its badge beside people's names.", "", "clan";
-    ProfileFrames in People: "Show profile frames", "The frames some people put around their profile cards.", "", "";
+        "They move when you hover over them", "", "";
+    NameStyles in People: "Show name styles", "The fonts and colors people pick for their names", "", "";
+    NameColours in People: "Draw role color gradients",
+        "For roles with more than one color",
+        "When it's off you'll only see the first color.", "";
+    ServerTags in People: "Show server tags", "The little tags next to people's names", "", "clan";
+    ProfileFrames in People: "Show profile frames", "The frames people put around their profiles", "", "";
     Badges in People: "Show badges",
-        "The badges Discord lists on a profile, and the levels its tooltips show.",
-        "Off, neither their pictures nor their levels are asked for.", "";
+        "Nitro, boosting, HypeSquad and the rest",
+        "", "";
     ProfileBackgrounds in People: "Show profile backgrounds",
-        "The banner picture at the top of a profile card, and its colour.",
-        "Off, the top keeps the card's own colour and no banner is asked for.", "banner";
+        "The banner at the top of someone's profile",
+        "", "banner";
     CardConnections in People: "Show connections on profile cards",
-        "The accounts people link, such as Steam or GitHub, on the card as on the full profile.", "", "";
+        "The accounts people linked, like Steam or GitHub", "", "";
 
     // Themes: the applied theme's own settings, then every theme's.
     ThemeContent in ThemeApplied: "Let the theme style people's profiles and media",
-        "Off, everyone's pictures, colours and profiles show as they made them.", "", "avatars banners";
+        "Turn it off to see profiles and pictures how people made them", "", "avatars banners";
     ThemeNotificationSounds in ThemeApplied: "Notification sounds",
-        "The theme's sounds for messages, mentions and calls, in place of Kairo's.",
-        "Your sound volumes and Do Not Disturb still apply.", "theme sound pack";
+        "Uses the theme's sounds for messages and calls",
+        "Your volumes and Do Not Disturb still work.", "theme sound pack";
     ThemeInterfaceSounds in ThemeApplied: "Interface sounds",
-        "Clicks, hovers, menus and send. Only while Kairo is in front, never in Do Not Disturb.", "",
+        "Clicks, hovers and stuff like that. Only plays when Kairo is in front", "",
         "theme ui click hover";
-    ThemeInterfaceVolume in ThemeApplied: "Interface sound volume", "How loud the theme's interface sounds play.", "", "";
+    ThemeInterfaceVolume in ThemeApplied: "Interface sound volume", "How loud those are", "", "";
     ThemePerformance in ThemeMotion: "Performance",
-        "How much of an installed theme runs: every animation, the light ones, or none.", "",
+        "How many of the theme's animations play", "",
         "full balanced light fps battery cpu animations";
     ThemeReduceMotion in ThemeMotion: "Reduce motion",
-        "Stills themes' animations and effects, and GIFs, emoji and stickers. Accessibility has it too.",
-        "It holds whatever Performance is set to.", "reduced accessibility";
+        "Stops theme animations, GIFs, emoji and stickers",
+        "", "reduced accessibility";
     ThemeTransitions in ThemeMotion: "Transitions between channels",
-        "A theme's fade or dissolve when you change channel or server, at Full.",
-        "Off, a channel shows at once.", "animation fade dissolve";
+        "The fade when you switch channels. Needs Performance on Full",
+        "", "animation fade dissolve";
 
     // Window.
     AppIcon in AppIcon: "Application icon", "", "", "logo";
-    TrayIcon in AppIcon: "Use the application icon in the tray", "Off, the tray icon has its own choice.", "", "";
+    TrayIcon in AppIcon: "Use the application icon in the tray", "Turn it off to pick a different tray icon", "", "";
     SystemTitleBar in TitleBar: "Use the system title bar",
-        "Your desktop draws the window's title bar and buttons. Off, Kairo draws its own.", "", "decorations";
+        "Uses your computer's normal bar instead of Kairo's", "", "decorations";
     DiscordBar in TitleBar: "Show Discord's bar",
-        "Back and Forward, where you are, the Inbox and Help, as Discord's app shows them.",
-        "Off, the Inbox and Help go to the channel's header.", "";
+        "The bar at the top with back, forward, inbox and help",
+        "When it's off, inbox and help move next to the channel's name.", "";
     SeeThrough in SeeThrough: "See-through window",
-        "How much of your desktop shows through the window's background.",
-        "Text, menus and popouts stay solid.", "transparent blur frosted glass acrylic mica";
+        "Lets you see your desktop through Kairo",
+        "Text and menus stay solid.", "transparent blur frosted glass acrylic mica";
     CloseToTray in Startup: "Close to tray",
-        "Closing the window keeps Kairo running in the system tray, with any call.",
-        "Quit from the tray icon's menu.", "minimize";
+        "Kairo keeps running when you close it, and so does your call",
+        "To fully close it, right-click the tray icon and press Quit.", "minimize";
     OpenOnStartup in Startup: "Automatically open Kairo when your computer starts up", "", "", "autostart login";
-    StartMinimized in Startup: "Start Kairo minimized", "Start Kairo in the background, out of your way.", "", "tray";
+    StartMinimized in Startup: "Start Kairo minimized", "Kairo opens in the background", "", "tray";
     MultipleWindows in Startup: "Allow multiple windows",
-        "Starting Kairo while it runs opens another Kairo, with its own window and tray icon.",
-        "Off, it brings the open window forward.", "instances";
+        "Lets you open Kairo more than once",
+        "", "instances";
 
     // Advanced.
     GpuRendering in Performance: "Render with the GPU",
-        "Draws on the graphics card: much less processor time, about twice the memory.",
-        "Most of all with moving pictures, a big screen or a theme's effects. If the GPU fails to start, Kairo goes back to the processor.",
+        "Much easier on your CPU, but uses about twice the RAM",
+        "Helps most with GIFs, big screens and animated themes. If your GPU doesn't work, Kairo goes back to your CPU.",
         "graphics card hardware acceleration cpu";
     VoicePrime in Network: "Send packets before joining a call",
-        "Some networks that block calls let them through after a few small packets.",
-        "Before a call connects, sends a few small packets to the voice server, then waits, as Discord Drover does. Joining a call takes the wait longer.",
+        "Can fix calls on networks that block them",
+        "Joining takes a little longer. It's the same trick Discord Drover uses.",
         "drover blocked censorship";
-    Proxy in Network: "Proxy", "For Discord's messages, pictures, captchas and the connections calls start with.",
-        "A call's sound and video don't go through it. Use only a proxy you trust. socks5h:// lets the proxy look up Discord's addresses, where your network's lookups are blocked.",
+    Proxy in Network: "Proxy", "Sends Kairo's traffic through a proxy",
+        "Calls and streams don't go through it. Only use one you trust. Use socks5h:// if your network blocks Discord's addresses.",
         "socks5 http blocked";
     DeveloperMode in Developer: "Developer Mode",
-        "Menus offer Copy ID for servers, channels and people.",
-        "Which helps when you write apps that use the Discord API.", "copy id";
+        "Adds Copy ID to right-click menus",
+        "", "copy id";
     DiscordLinks in Developer: "Open Discord links in Kairo",
-        "discord:// links from other apps and shortcuts open here instead of Discord.",
-        "Turning it off gives them back to the app that had them.", "protocol handler";
-    LogLevel in Developer: "Log level", "How much Kairo writes to its log.", "", "diagnostics debug";
+        "discord:// links open here instead of Discord",
+        "", "protocol handler";
+    LogLevel in Developer: "Log level", "How much Kairo saves to its log", "", "diagnostics debug";
 
     // Discord.
     HiddenChannels in DiscordSync: "Show channels you can't access",
-        "They appear locked. Server admins hid them on purpose.", "", "";
+        "Shows them with a lock. You still can't open them", "", "";
     SyncReads in DiscordSync: "Mark messages read on Discord",
-        "Channels you read in Kairo show as read in the Discord apps too.", "", "ack";
+        "What you read here is read in Discord too", "", "ack";
     ShowIdle in DiscordSync: "Show me as idle when I'm away",
-        "After 10 minutes without using Kairo, as in Discord.",
-        "Either way, your phone gets notifications while you're away.", "afk status";
+        "After 10 minutes, same as Discord",
+        "", "afk status";
     HideBlocked in DiscordSync: "Hide messages from people you blocked",
-        "Leaves them out entirely, rather than showing a line you can open.", "", "";
+        "Hides them completely, without the \"blocked message\" line", "", "";
 
     // Game Activity.
     ShareGame in Games: "Share the game you play",
-        "Your Discord account keeps this setting, so it's the same in Discord's apps.",
-        "Kairo looks for games among the programs running, and on Linux takes the Rich Presence games send.",
+        "This saves to your Discord account, so it changes in Discord too",
+        "",
         "rich presence status playing";
 
     // About.
-    CheckUpdates in Updates: "Check for updates", "Checks for new versions every 6 hours.", "", "upgrade";
-    Nightlies in Updates: "Include nightly builds", "Get the newest features before release. Expect some bugs.", "", "beta prerelease";
+    CheckUpdates in Updates: "Check for updates", "Checks every 6 hours", "", "upgrade";
+    Nightlies in Updates: "Include nightly builds", "New stuff early, but expect bugs", "", "beta prerelease";
     AutoUpdate in Updates: "Install updates automatically",
-        "When a check finds a new version, Kairo installs it and restarts.",
-        "As it starts, or while it's closed to the tray, and back into the tray. Never during a call or with a message written and not sent. Off, it only tells you.",
+        "Installs new versions and restarts for you",
+        "Never during a call or while you're writing something.",
         "auto update upgrade";
 
     // Kairo.
     MessageLogger in KairoMessages: "Message Logger",
-        "Deleted messages stay in red, and edited ones show what they said before.",
-        "Only what you saw while Kairo was open. Right-click a deleted one to remove it.",
+        "Deleted messages stay in red, and you can see what got edited",
+        "Only works on messages you saw while Kairo was open. Right-click one to remove it.",
         "deleted edited history vencord messagelogger";
-    LoggerIgnoresBots in KairoMessages: "Ignore bots", "The message logger lets bots' deleted messages go.", "", "";
+    LoggerIgnoresBots in KairoMessages: "Ignore bots", "Don't keep messages bots delete", "", "";
     DeletedTag in KairoMessages: "Tag deleted pictures and files",
-        "A deleted message with only pictures or files says (deleted).",
-        "It has no text to turn red.", "";
+        "Adds (deleted) to pictures and files, since they can't turn red",
+        "", "";
     HoverBar in KairoMessages: "Buttons on hover",
-        "Quick reactions, reply and more show over a message as you point at it.",
-        "Off, right-click a message for them instead. The vertical layout always leaves them to the right click.",
+        "The buttons that show up when you hover over a message",
+        "You can always right-click instead. Vertical layout never shows them.",
         "toolbar actions";
-    ReplyTimestamps in KairoMessages: "Show reply times", "The message a reply quotes shows when it was sent.", "", "timestamp";
+    ReplyTimestamps in KairoMessages: "Show reply times", "Shows when the message being replied to was sent", "", "timestamp";
     EmojiLinksAlways in KairoMessages: "Always send emoji as links",
-        "Custom emoji and stickers go as picture links even when you could use them.",
-        "Without Nitro, the ones you can't use always go as links. Turn this on to try it while you have Nitro.",
+        "Sends custom emoji and stickers as picture links, even with Nitro",
+        "Without Nitro this already happens for the ones you can't use.",
         "fakenitro nitro sticker";
     ReadAllButton in KairoServerList: "Read All button",
-        "A button under Direct Messages marks every server and DM read at once.", "",
+        "Marks every server and DM as read", "",
         "mark all read unread";
     MemorySaver in KairoPerformance: "Memory saver",
-        "Keeps fewer closed channels and pictures ready, and gives memory back in the background.",
-        "Keeps 15 closed channels ready instead of 40, and fewer pictures off screen, and gives back the memory Kairo isn't using once it's been in the background for half a minute. A channel past them opens from this device's copy and catches up, as after a restart.",
+        "Uses less RAM, but older channels take a second to load",
+        "Keeps 15 channels ready instead of 40.",
         "ram memory usage";
     AppLinks in KairoLinks: "Open links in their apps",
-        "Spotify, Steam, Zoom, Teams and Epic Games links open in their apps when installed.",
-        "Instead of the browser, on Windows. Anything else, or without the app, opens in your browser.",
+        "Spotify, Steam, Zoom, Teams and Epic links skip the browser",
+        "Only on Windows, and only if you have the app.",
         "spotify steam zoom teams epic browser";
     ProfilePanel in KairoLayout: "Show profiles in DMs",
-        "The profile of who you're talking to shows beside a DM.",
-        "Off keeps it closed; the header's profile button still opens it for a moment.",
+        "Shows their profile on the side",
+        "",
         "user panel sidebar";
     Portrait in KairoLayout: "Vertical layout",
-        "For a tall window or a portrait monitor, so messages get the room.",
-        "The channel list narrows, and the member list and a DM's profile stay closed until you open them from the header. Auto turns it on whenever the window is taller than it's wide.",
+        "For tall windows and vertical monitors",
+        "Auto turns it on when the window is taller than it is wide.",
         "portrait monitor tall narrow";
     ShowUsernames in KairoPeople: "Show usernames",
-        "Someone's username shows beside the nickname a server or you gave them.",
-        "So you always know who's who.", "nickname";
+        "Shows usernames next to nicknames",
+        "", "nickname";
     PlatformIndicators in KairoPeople: "Platform indicators",
-        "Icons in the member list show whether people are on desktop, web or phone.", "",
+        "Shows if someone's on PC, web or their phone", "",
         "mobile device";
-    ReadableNames in KairoPeople: "Readable name colours",
-        "Role colours too pale or too dark for your theme are shaded until they read.",
-        "Too pale for a light theme, or too dark for a dark one. They keep their colour.",
+    ReadableNames in KairoPeople: "Readable name colors",
+        "Fixes role colors that are too light or dark to read",
+        "",
         "contrast role color";
     ConnectionIcons in KairoPeople: "Connection icons",
-        "Each account in a profile's Connections shows its service's icon.",
-        "Kairo draws the common services' own icons. A personal site's, and any other service's, come from Google's favicon service, which is only asked for the site.",
+        "Shows icons for the accounts on someone's profile",
+        "Icons Kairo doesn't have come from Google, which only sees the site's name.",
         "favicon";
     Badge in KairoPeople: "Kairo badge",
-        "Other Kairo users see a Kairo badge on your profile.",
-        "It works by adding a few invisible characters to the end of your About Me; turning this off takes them away. Discord and its apps show nothing different.",
+        "Other people on Kairo can see you use it",
+        "It adds a few invisible characters to your About Me. Turn it off to remove them.",
         "about me";
     FixEmbeds in KairoLinks: "Fix embeds",
-        "Links to X, Bluesky, TikTok, Reddit and Instagram posts you send get previews that play.", "Each link goes through FxTwitter, FixupX, FxBluesky, fxTikTok, rxddit or ddinstagram, which show the post's pictures and videos in Discord's preview. Only links you send change.",
+        "Makes X, Bluesky, TikTok, Reddit and Instagram links play in chat", "Only changes links you send. They go through FxTwitter, FixupX, FxBluesky, fxTikTok, rxddit or ddinstagram.",
         "fxtwitter embed preview twitter tiktok instagram";
     Timestamps in KairoWriting: "Timestamp tags",
-        "Type {time 3pm} or {date 2026-12-20} to send a time each person sees in their own time zone.", "Also {time 15:30} and {time 2026-12-20 3:30pm}. Times are your computer's. A tag Kairo can't read goes as typed.",
+        "Type {time 3pm} or {date 2026-12-20} and everyone sees it in their own time", "{time 15:30} and {time 2026-12-20 3:30pm} work too.",
         "time zone timestamp date";
     Replacements in KairoWriting: "Text replacements",
-        "Words you type, swapped for your text as you send: shrug=¯\\_(ツ)_/¯, brb=be right back.",
-        "Pairs are separated by commas, each written word=text. A word is swapped only where it stands on its own, and never in code.",
+        "Swaps words when you send, like brb=be right back",
+        "Put commas between them. It won't touch code.",
         "text replace shortcut";
     Keywords in KairoWriting: "Keyword alerts",
-        "Get notified when someone's message has one of these words, separated by commas.",
-        "It notifies as a mention does, in any server or chat you can see, unless you're on Do Not Disturb.",
+        "Pings you when someone says one of these. Put commas between them",
+        "Works in every server and DM, unless you're on Do Not Disturb.",
         "keyword notify highlight";
     RelationshipAlerts in KairoPeople: "Relationship alerts",
-        "Get notified when a friend is no longer your friend, and you didn't remove them.", "Discord tells the same thing whoever ends a friendship, so Kairo leaves out the ones you ended from Kairo in the last two minutes.",
+        "Tells you when someone unfriends you", "",
         "unfriend removed friend notify";
     NotesByNames in KairoPeople: "Notes next to names",
-        "Your Discord notes on people show beside their names in chats and member lists.", "Only you see your notes. They're read once when Kairo connects and stay current as you change them.",
+        "Your notes on people show next to their names. Only you see them", "",
         "notes note names remember";
     CompactMenus in KairoLayout: "Compact menus",
-        "Right-click menus with shorter rows and less space between them.", "Turn it off for Discord's roomier spacing.",
+        "Makes right-click menus shorter", "",
         "menu right click context spacing small";
     MemberCount in KairoPeople: "Member count",
-        "How many members are online, and how many a server has, over its member list.", "",
+        "Shows how many people are online and in the server", "",
         "online";
 }
 
@@ -733,7 +733,7 @@ pub const PLACES: &[Place] = &[
     place(
         Section::Account,
         "Sign out",
-        "Leave this account on this device.",
+        "Sign out on this computer.",
         "log out logout switch account",
     ),
     place(
@@ -751,7 +751,7 @@ pub const PLACES: &[Place] = &[
     place(
         Section::ConnectedApps,
         "Connections",
-        "Accounts linked to your Discord account, such as Steam, Spotify or GitHub.",
+        "Your Steam, Spotify, GitHub and other accounts.",
         "link twitch youtube xbox playstation reddit",
     ),
     place(
@@ -770,13 +770,13 @@ pub const PLACES: &[Place] = &[
     place(
         Section::Appearance,
         "Try it",
-        "Click any part of a small Kairo to change its colour.",
+        "Click any part of a small Kairo to change its color.",
         "live preview window colour color editor",
     ),
     place(
         Section::Appearance,
         "Custom images",
-        "Your own pictures for the home button, Read All and any icon.",
+        "Use your own pictures for icons and buttons.",
         "icon picture home logo read all replace",
     ),
     on_tab(
@@ -810,7 +810,7 @@ pub const PLACES: &[Place] = &[
         place(
             Section::Themes,
             "Create a theme",
-            "Make a theme of your own from a colour or a picture.",
+            "Make your own theme from a color or picture.",
             "custom new editor make",
         ),
         Tab::Create,
@@ -819,7 +819,7 @@ pub const PLACES: &[Place] = &[
     place(
         Section::About,
         "Troubleshooting",
-        "Copy the log into a bug report, or open the folder that holds it.",
+        "Get the log for a bug report.",
         "log bug report crash yapfast.log logs",
     ),
 ];

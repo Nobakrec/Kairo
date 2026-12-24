@@ -61,7 +61,8 @@ impl<'a> Page<'a> {
                         }),
                     )
                     .view(look),
-            );
+            )
+            .push(self.kairo_switch(Key::CompactMenus, Switch::CompactMenus));
         // The badge says under it why it couldn't change, or that it shows.
         let badge_note = match &self.cx.state.kairo_mark {
             Some(Err(why)) => Some(text(why.clone()).size(13).color(theme.danger)),
@@ -84,6 +85,7 @@ impl<'a> Page<'a> {
             .push(self.kairo_switch(Key::ConnectionIcons, Switch::ConnectionIcons))
             .push(badge.view(look))
             .push(self.kairo_switch(Key::MemberCount, Switch::MemberCount))
+            .push(self.kairo_switch(Key::NotesByNames, Switch::NotesByNames))
             .push(self.kairo_switch(Key::RelationshipAlerts, Switch::RelationshipAlerts));
         let words = &self.cx.layout.kairo_text;
         let writing = self

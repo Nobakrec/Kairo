@@ -197,9 +197,9 @@ impl<'a> Page<'a> {
         }
         let mut font = self
             .row(Key::Font)
-            .hint("Draw all of Kairo in your own font. Code and emoji keep their fonts.")
+            .hint("Use your own font everywhere. Code and emoji stay the same.")
             .more(
-                "Choose its TTF, OTF, TTC or WOFF files, every weight and italic you have. WOFF2 isn't supported.",
+                "Pick all its TTF, OTF, TTC or WOFF files, bold and italic too. WOFF2 doesn't work.",
                 self.s.more == Some(Key::Font),
                 crate::app::settings(Event::More(Key::Font)),
             )
@@ -228,7 +228,7 @@ impl<'a> Page<'a> {
         {
             let ink = crate::theme::rgb(theme.text);
             smooth = smooth.below(form::beside(
-                text("Font smoothing changes when Kairo restarts. Restarting leaves any call.")
+                text("Restart Kairo to see it. You'll leave your call.")
                     .size(14)
                     .color(theme.text),
                 action(

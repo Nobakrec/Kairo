@@ -63,6 +63,31 @@ fn shift_enter_breaks_the_line_and_enter_sends_both() {
     assert_eq!(sent.body, "one\ntwo");
 }
 
+/// Kairo: the spoiler button and Ctrl+Shift+S cover what's written, and
+/// take the cover off again.
+#[test]
+fn the_spoiler_button_covers_the_message_and_uncovers_it() {
+    let (mut app, _folder) = preview();
+    let spoiler = || {
+        Message::Write(crate::composer::Event::Spoiler(
+            crate::composer::Writing::Draft,
+        ))
+    };
+    crate::composer::insert(&mut app, crate::composer::Writing::Draft, "he dies");
+    let _ = app.update(spoiler());
+    assert_eq!(app.composer.draft.text(), "||he dies||");
+    assert_eq!(app.client.state().draft(), "||he dies||");
+    let _ = app.update(spoiler());
+    assert_eq!(app.composer.draft.text(), "he dies");
+    // Only what's selected, which stays selected.
+    app.composer.draft.replace_selected("he dies", 3, 7);
+    let _ = app.update(spoiler());
+    assert_eq!(app.composer.draft.text(), "he ||dies||");
+    assert_eq!(app.composer.draft.selection().as_deref(), Some("dies"));
+    let _ = app.update(spoiler());
+    assert_eq!(app.client.state().draft(), "he dies");
+}
+
 #[test]
 fn escape_in_the_composer_cancels_a_reply_and_keeps_the_draft() {
     let (mut app, _folder) = preview();

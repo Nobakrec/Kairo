@@ -30,6 +30,11 @@ it, laid out as the timeline will show the message, by Discord's rules
 (`composer::draft_preview`); it follows the typing and closes when the
 draft empties. Enter sends the text as typed.
 
+Kairo's crossed eye before it (Spoiler, or Ctrl+Shift+S, or the field's
+right-click menu) puts `||` round what's selected, or round the whole
+message with nothing selected, and takes them off again
+(`spoiler::toggle`).
+
 Typing with no field focused takes the text reported by the keyboard layout
 into the composer. A dead key waits for the next key to produce text.
 

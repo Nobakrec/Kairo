@@ -114,7 +114,7 @@ impl<'a> Page<'a> {
                 column![
                     form::note(
                         theme,
-                        "The sound set changes every sound. To use a file of your own for these, turn on your own sounds.",
+                        "The sound set changes every sound. To use your own files, turn on your own sounds.",
                     ),
                     action(
                         theme,

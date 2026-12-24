@@ -205,7 +205,7 @@ impl<'a> Page<'a> {
                 column![
                     form::note(
                         theme,
-                        "Click an icon to choose its picture. Changed ones show yours; click one again for another, or use Reset all.",
+                        "Click an icon to change it. Reset all puts them back.",
                     ),
                     self.icon_grid(),
                 ]

@@ -56,7 +56,7 @@ impl<'a> Page<'a> {
             Some(pref(Pref::CloseToTray(!close))),
         );
         if !self.cx.tray {
-            tray = tray.hint("No system tray is running, so closing the window quits Kairo.");
+            tray = tray.hint("You don't have a system tray, so closing the window quits Kairo.");
         }
         card.push(tray.view(look))
             .push(self.flip(

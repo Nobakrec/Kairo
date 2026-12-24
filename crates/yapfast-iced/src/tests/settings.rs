@@ -2327,10 +2327,7 @@ fn reduced_motion_stills_animations_and_can_follow_the_desktop() {
     });
     assert!(app.layout.reduced_motion());
     assert_eq!(app.layout.animate(), Animate::Never, "stilled");
-    assert!(shows(
-        &app,
-        "This setting has been automatically disabled because of your Reduced Motion setting."
-    ));
+    assert!(shows(&app, "This is off because Reduced Motion is on."));
     assert_eq!(stored(&folder)["reduce_motion"], true);
     // Chosen again, they play with reduced motion on.
     interact(&mut app, |ui| {
@@ -3122,7 +3119,7 @@ fn voices_advanced_folds_and_a_raw_microphone_rests_the_processing() {
     assert!(shows(&app, "Noise suppression") && shows(&app, "Input sensitivity"));
     assert!(shows(
         &app,
-        "Off while your microphone goes out raw or in stereo. See Advanced, below."
+        "This doesn't work with Raw or Stereo microphone on. They're in Advanced below."
     ));
     let before = app.layout.voice.reduce_room_echo;
     interact(&mut app, |ui| {
@@ -3143,13 +3140,13 @@ fn a_settings_info_button_shows_its_longer_explanation() {
     let (mut app, _folder) = preview();
     open(&mut app, Section::Messages);
     let long =
-        "Takes out tags like utm_source and fbclid, and share ids from YouTube, Spotify and X.";
+        "Removes stuff like utm_source, fbclid and the share IDs from YouTube, Spotify and X.";
     assert!(!shows(&app, long));
     let _ = app.update(crate::app::settings(Event::More(Key::StripTracking)));
     assert!(shows(&app, long));
     let _ = app.update(crate::app::settings(Event::More(Key::PeekChannels)));
     assert!(!shows(&app, long), "another's takes its place");
-    assert!(shows(&app, "Peeking doesn't mark it read."));
+    assert!(shows(&app, "It won't mark it as read."));
 }
 
 /// Window has the see-through window, and starting and closing, which
@@ -3197,7 +3194,7 @@ fn a_search_finds_places_on_pages_and_opens_them() {
     let (mut app, _folder) = preview();
     open(&mut app, Section::Voice);
     let _ = app.update(crate::app::settings(Event::Search("log out".into())));
-    assert!(shows(&app, "Leave this account on this device."));
+    assert!(shows(&app, "Sign out on this computer."));
     interact(&mut app, |ui| {
         ui.click("Sign out").expect("the result");
     });

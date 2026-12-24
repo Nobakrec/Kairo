@@ -11,15 +11,12 @@
 //! Custom emoji ([`with_emoji`]) take the room of their picture in the
 //! text, which is drawn there.
 
-use std::ops::Range;
-
 use iced::{
     Color, Element, Font, Length, Padding,
     border::Radius,
     font::Style as FontStyle,
-    widget::{Space, column, container, row, span, text::Span},
+    widget::{Space, column, container, span, text::Span},
 };
-use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use yapfast_core::{
     blocks::{self, Block, Kind},
     chat::{ChatMessage, Notice, NoticeKind},
@@ -1331,18 +1328,14 @@ struct Style {
     colors: Vec<u32>,
 }
 
-/// Inline Markdown as runs. Paragraphs and list items keep the line breaks
-/// between them as typed; block syntax Discord hasn't shows as typed.
+/// Inline Markdown as runs, by Discord's rules ([`yapfast_core::inline`]).
+/// What Discord has no syntax for shows as typed.
 fn inline(markdown: &str) -> Vec<Run> {
+    use yapfast_core::inline::{Event, Tag};
     let mut runs: Vec<Run> = Vec::new();
     let mut style = Style::default();
-    // Where the last paragraph or item ended in `markdown`, for the line
-    // breaks between it and the next.
-    let mut ended: Option<usize> = None;
-    // Lists open, each with its next number when ordered.
-    let mut lists: Vec<Option<u64>> = Vec::new();
-    // Inside block syntax shown as typed, until it ends.
-    let mut typed: Option<Range<usize>> = None;
+    // The styles open, the innermost last.
+    let mut open: Vec<Tag<'_>> = Vec::new();
     let push = |runs: &mut Vec<Run>, style: &Style, text: &str, code: bool| {
         if text.is_empty() {
             return;
@@ -1379,87 +1372,43 @@ fn inline(markdown: &str) -> Vec<Run> {
             }),
         }
     };
-    // The line breaks typed between the end of one paragraph or item and
-    // the start of the next, at least one.
-    let breaks = |runs: &mut Vec<Run>, ended: Option<usize>, start: usize| {
-        if let Some(end) = ended {
-            let count = markdown
-                .get(end..start)
-                .map_or(1, |gap| gap.matches('\n').count().max(1));
-            push(runs, &Style::default(), &"\n".repeat(count), false);
-        }
-    };
-    // Where a block's text ends, before the line breaks it takes in.
-    let end =
-        |range: &Range<usize>| range.start + markdown[range.clone()].trim_end_matches('\n').len();
-    // Discord strikes only `~~words~~`: with subscript on, the parser reads
-    // a single `~words~` as subscript, which Discord hasn't, so its tildes
-    // show as typed.
-    let options = Options::ENABLE_STRIKETHROUGH | Options::ENABLE_SUBSCRIPT;
-    for (event, range) in Parser::new_ext(markdown, options).into_offset_iter() {
-        if let Some(shown) = &typed {
-            if range.end <= shown.end && range != *shown {
-                continue;
-            }
-            if range == *shown && matches!(event, Event::End(_)) {
-                typed = None;
-                ended = Some(end(&range));
-                continue;
-            }
-        }
+    for (event, _) in yapfast_core::inline::parse(markdown) {
         match event {
-            Event::Start(Tag::Heading { .. })
-                if setext_underline(&markdown[range.clone()]).is_some() =>
-            {
-                breaks(&mut runs, ended.take(), range.start);
+            Event::Start(tag) => {
+                match tag {
+                    Tag::Bold => style.bold += 1,
+                    Tag::Italic => style.italic += 1,
+                    Tag::Underline => style.underline += 1,
+                    Tag::Strike => style.strike += 1,
+                    Tag::Link(address) => style.links.push(address.to_owned()),
+                }
+                open.push(tag);
             }
-            Event::End(TagEnd::Heading(_))
-                if let Some(underline) = setext_underline(&markdown[range.clone()]) =>
-            {
-                push(&mut runs, &Style::default(), "\n", false);
-                push(&mut runs, &Style::default(), underline, false);
-                ended = Some(end(&range));
+            Event::End => match open.pop() {
+                Some(Tag::Bold) => style.bold -= 1,
+                Some(Tag::Italic) => style.italic -= 1,
+                Some(Tag::Underline) => style.underline -= 1,
+                Some(Tag::Strike) => style.strike -= 1,
+                Some(Tag::Link(_)) => {
+                    style.links.pop();
+                }
+                None => {}
+            },
+            Event::Text(text) | Event::Picture(text) => push(&mut runs, &style, text, false),
+            Event::Code(code) => push(&mut runs, &style, code, true),
+            Event::Address(address) => {
+                style.links.push(address.to_owned());
+                push(&mut runs, &style, address, false);
+                style.links.pop();
             }
-            Event::Start(
-                Tag::Heading { .. }
-                | Tag::CodeBlock(_)
-                | Tag::BlockQuote(_)
-                | Tag::HtmlBlock
-                | Tag::Table(_),
-            ) => {
-                breaks(&mut runs, ended.take(), range.start);
-                let text = markdown[range.clone()].trim_end_matches('\n');
-                push(&mut runs, &Style::default(), text, false);
-                typed = Some(range);
-            }
-            Event::Rule => {
-                breaks(&mut runs, ended.take(), range.start);
-                let text = markdown[range.clone()].trim_end_matches('\n');
-                push(&mut runs, &Style::default(), text, false);
-                ended = Some(end(&range));
-            }
-            Event::Start(Tag::Paragraph) => {
-                breaks(&mut runs, ended.take(), range.start);
-            }
-            Event::End(TagEnd::Paragraph) => ended = Some(end(&range)),
-            Event::Start(Tag::List(start)) => {
-                breaks(&mut runs, ended.take(), range.start);
-                lists.push(start);
-            }
-            Event::End(TagEnd::List(_)) => {
-                lists.pop();
-                ended = Some(end(&range));
-            }
-            Event::Start(Tag::Item) => {
-                breaks(&mut runs, ended.take(), range.start);
-                let depth = lists.len().saturating_sub(1);
-                let marker = match lists.last_mut() {
-                    Some(Some(number)) => {
-                        *number += 1;
-                        format!("{}. ", *number - 1)
-                    }
-                    _ => "• ".to_owned(),
-                };
+            Event::Font(tag) => match font_color(tag) {
+                Some(color) => style.colors.push(color),
+                None => {
+                    style.colors.pop();
+                }
+            },
+            Event::Item(depth, number) => {
+                let marker = number.map_or_else(|| "• ".to_owned(), |number| format!("{number}. "));
                 push(
                     &mut runs,
                     &Style::default(),
@@ -1467,73 +1416,9 @@ fn inline(markdown: &str) -> Vec<Run> {
                     false,
                 );
             }
-            Event::End(TagEnd::Item) => {
-                ended = Some(end(&range));
-            }
-            // `__text__` is Discord's underline; CommonMark reads it as
-            // strong, so the delimiter tells them apart.
-            Event::Start(Tag::Strong) if markdown[range.start..].starts_with("__") => {
-                style.underline += 1;
-            }
-            Event::End(TagEnd::Strong) if markdown[range.start..].starts_with("__") => {
-                style.underline = style.underline.saturating_sub(1);
-            }
-            Event::Start(Tag::Strong) => style.bold += 1,
-            Event::End(TagEnd::Strong) => style.bold = style.bold.saturating_sub(1),
-            Event::Start(Tag::Emphasis) => style.italic += 1,
-            Event::End(TagEnd::Emphasis) => style.italic = style.italic.saturating_sub(1),
-            Event::Start(Tag::Strikethrough) => style.strike += 1,
-            Event::End(TagEnd::Strikethrough) => style.strike = style.strike.saturating_sub(1),
-            Event::Start(Tag::Subscript) | Event::End(TagEnd::Subscript) => {
-                push(&mut runs, &style, "~", false);
-            }
-            Event::Start(Tag::Link { dest_url, .. }) => style.links.push(dest_url.into_string()),
-            Event::End(TagEnd::Link) => {
-                style.links.pop();
-            }
-            // An image's text shows as typed, as Discord has none.
-            Event::Start(Tag::Image { .. }) => {
-                push(&mut runs, &style, &markdown[range.clone()], false);
-                typed = Some(range);
-            }
-            Event::Text(text) => {
-                // Discord's `emoticon` rule keeps the shrug's backslash,
-                // which CommonMark takes as an escape.
-                if markdown[..range.start].ends_with(SHRUG_ESCAPED)
-                    && markdown[range.start..].starts_with(SHRUG_REST)
-                {
-                    push(&mut runs, &style, "\\", false);
-                }
-                push(&mut runs, &style, &text, false);
-            }
-            Event::Code(code) => push(&mut runs, &style, &code, true),
-            Event::SoftBreak | Event::HardBreak => push(&mut runs, &style, "\n", false),
-            Event::InlineHtml(html) | Event::Html(html) => {
-                if let Some(color) = font_color(&html) {
-                    style.colors.push(color);
-                } else if html.trim().eq_ignore_ascii_case("</font>") {
-                    style.colors.pop();
-                } else {
-                    push(&mut runs, &style, &html, false);
-                }
-            }
-            _ => {}
         }
     }
     runs
-}
-
-/// The shrug, `¯\_(ツ)_/¯`, either side of its backslash, which Discord keeps.
-const SHRUG_ESCAPED: &str = "\u{af}\\";
-const SHRUG_REST: &str = "_(\u{30c4})_/\u{af}";
-
-// Discord leaves Setext underlines visible and still styles the text above them.
-fn setext_underline(heading: &str) -> Option<&str> {
-    let (_, last) = heading.trim_end_matches('\n').rsplit_once('\n')?;
-    let line = last.trim();
-    (!line.is_empty()
-        && (line.bytes().all(|byte| byte == b'-') || line.bytes().all(|byte| byte == b'=')))
-    .then_some(last)
 }
 
 /// The colour of a `<font color="#rrggbb">` tag.
@@ -1958,11 +1843,16 @@ impl<'c> crate::ctx::Ctx<'c> {
             } else {
                 piece.into()
             };
-            let shown = container(shown).padding(Padding {
+            let inset = Padding {
                 top: part.padding,
-                left: if part.quoted { QUOTE_INSET } else { 0.0 },
+                left: if part.quoted {
+                    QUOTE_BAR + QUOTE_INSET
+                } else {
+                    0.0
+                },
                 ..Padding::ZERO
-            });
+            };
+            let shown = container(shown).padding(inset);
             let shown: Element<'c, Message> = if part.quoted {
                 let spine = theme.reply_spine;
                 let radius = Radius {
@@ -1973,9 +1863,9 @@ impl<'c> crate::ctx::Ctx<'c> {
                 };
                 let bar = container(Space::new().width(QUOTE_BAR).height(Length::Fill))
                     .style(move |_| crate::style::rounded(spine, radius));
-                row![bar, shown.width(Length::Fill)]
-                    .height(Length::Shrink)
-                    .into()
+                // Over the text, which gives it its height: beside it in a row
+                // the bar is laid out first, at none.
+                iced::widget::stack![shown.width(Length::Fill), bar].into()
             } else {
                 shown.into()
             };
@@ -2395,6 +2285,25 @@ let x = 1;
     fn every_line_break_and_blank_line_shows() {
         let body = parse("one\ntwo\n\n\nthree", &[], 0, "m", |_| false);
         assert_eq!(body.plain(), "one\ntwo\n\n\nthree");
+    }
+
+    #[test]
+    fn formatting_a_tester_found_broken_shows_as_discords() {
+        let heading = parse("# > \\*hysterical cackling\\*", &[], 0, "m", |_| false);
+        assert_eq!(heading.parts[0].shape, Shape::Heading(1));
+        assert_eq!(heading.plain(), "> *hysterical cackling*");
+        for (typed, shown) in [
+            ("    **indented**", "    indented"),
+            ("** spaced **", " spaced "),
+            ("#### **four**", "#### four"),
+            ("&amp; &lt;3", "&amp; &lt;3"),
+            ("[ref]: https://a.example", "[ref]: https://a.example"),
+            ("line\\\nnext", "line\\\nnext"),
+        ] {
+            assert_eq!(parse(typed, &[], 0, "m", |_| false).plain(), shown);
+        }
+        let hidden = runs("||a\n\nb||");
+        assert!(hidden.len() == 1 && hidden[0].hidden, "a blank line hides");
     }
 
     #[test]

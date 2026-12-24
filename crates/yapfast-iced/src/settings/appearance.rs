@@ -1035,9 +1035,7 @@ impl<'a> Page<'a> {
             |name| {
                 form::note(
                     theme,
-                    format!(
-                        "Showing {name}, an installed theme. Choose one above, or manage it in Installed."
-                    ),
+                    format!("You're using {name}. Pick another above, or change it in Installed."),
                 )
             },
         );
@@ -1367,7 +1365,7 @@ impl<'a> Page<'a> {
                     editor.theme.dark,
                     Some(theme_message(Event::Dark(!editor.theme.dark))),
                 )
-                .description("Drop-down lists and scroll bars draw dark to match.")
+                .description("Makes drop-downs and scroll bars dark too.")
                 .view(self.cx.look),
             );
             let selected = editor
@@ -1385,10 +1383,7 @@ impl<'a> Page<'a> {
             parts.push(form::group(live));
             parts.push(form::group([
                 form::heading(theme, "EVERY COLOUR"),
-                form::note(
-                    theme,
-                    "Each as #rgb, #rrggbb or #rrggbbaa, or picked from its swatch. The window shows a change as you make it.",
-                ),
+                form::note(theme, "Click a color to change it, or type its hex code."),
                 picker_colour_rows(theme, editor),
             ]));
             column(parts).spacing(24).into()
@@ -1552,7 +1547,7 @@ impl<'a> Page<'a> {
                 column![
                     form::note(
                         theme,
-                        "Click any part of this window to change its colour. Kairo makes your own copy of the theme to change, and the whole app follows as you go.",
+                        "Click any part of this window to change its color. It makes your own copy, so the original theme stays the same.",
                     ),
                     super::live_preview::window(&shown, None),
                 ]
@@ -1609,12 +1604,12 @@ impl<'a> Page<'a> {
         let (label, off) = if system {
             (
                 "Show Discord's bar under it",
-                "Off, the desktop's title bar alone, and the Inbox and Help in the channel's header.",
+                "When it's off, inbox and help move next to the channel's name.",
             )
         } else {
             (
                 "Show Discord's bar in it",
-                "Off, a slim bar keeps only the window's buttons, and the Inbox and Help go to the channel's header.",
+                "When it's off, you get a slim bar, and inbox and help move next to the channel's name.",
             )
         };
         let entry = Key::DiscordBar.entry();
@@ -1665,9 +1660,7 @@ impl<'a> Page<'a> {
         let rests = if !crate::see_through::AVAILABLE {
             Some("The window can't be see-through on Windows yet.")
         } else if !crate::renderer::gpu() {
-            Some(
-                "The window can be see-through only while the GPU draws it. Turn on GPU rendering in Advanced.",
-            )
+            Some("This needs GPU rendering. Turn it on in Advanced.")
         } else {
             None
         };
@@ -1698,10 +1691,10 @@ impl<'a> Page<'a> {
             rows.push(form::note(
                 theme,
                 if window.amount == 0 {
-                    "This theme keeps the window solid. Choose My own to set your own.".to_owned()
+                    "This theme keeps the window solid. Pick My own to change it.".to_owned()
                 } else {
                     format!(
-                        "This theme makes the window {}% see-through, {look}. Choose My own to set your own.",
+                        "This theme makes the window {}% see-through, {look}. Pick My own to change it.",
                         window.amount
                     )
                 },
@@ -1711,7 +1704,7 @@ impl<'a> Page<'a> {
         if see.follow_theme {
             rows.push(form::note(
                 theme,
-                "This theme doesn't set a window look, so yours shows.",
+                "This theme doesn't change this, so it uses yours.",
             ));
         }
         rows.push(
@@ -1724,7 +1717,7 @@ impl<'a> Page<'a> {
         );
         rows.push(form::note(
             theme,
-            "How much of your desktop shows through the window's background. Text, menus and popouts stay solid. 0% is the solid window.",
+            "Lets you see your desktop through Kairo. 0% is solid.",
         ));
         if see.amount == 0 {
             return self.see_through_rows(card, rows);
@@ -1740,11 +1733,11 @@ impl<'a> Page<'a> {
             match crate::see_through::blur_supported() {
                 Some(false) => rows.push(form::note(
                     theme,
-                    "Your system doesn't support blur behind windows, so this is tint only.",
+                    "Your computer can't blur behind windows, so this only tints it.",
                 )),
                 Some(true) | None => rows.push(form::note(
                     theme,
-                    "Your system blurs what's behind the window, as strongly as it blurs its own.",
+                    "Your computer decides how strong the blur is.",
                 )),
             }
         }
@@ -1777,7 +1770,7 @@ impl<'a> Page<'a> {
                     see.edges,
                     Some(message(See::Edges(!see.edges))),
                 )
-                .description("A light line along the top and left, and a soft shadow inside the edges, as themes' glass has.")
+                .description("Adds a light edge and soft shadow, like glass themes have.")
                 .view(self.cx.look),
             );
             rows.push(
@@ -1791,7 +1784,7 @@ impl<'a> Page<'a> {
                     see.each_pane,
                     Some(message(See::EachPane(!see.each_pane))),
                 )
-                .description("The server list and channels, and the conversation, are each their own sheet of glass. Off, the whole window is one.")
+                .description("Splits the sidebar and chat into their own pieces of glass.")
                 .view(self.cx.look),
             );
         }

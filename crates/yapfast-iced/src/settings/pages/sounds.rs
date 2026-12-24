@@ -287,7 +287,7 @@ impl<'a> Page<'a> {
             );
         let mut parts = vec![form::note(
             theme,
-            "Call tones and sounds for messages, voice and streams play on the speakers chosen for calls.",
+            "These play on the speakers you picked for calls.",
         )];
         parts.extend(sounds.view(look));
         if custom || voice.adjust_each_sound {
@@ -442,9 +442,7 @@ impl<'a> Page<'a> {
         }
         self.row(Key::EntranceSound)
             .badge(self.discord_only())
-            .off((!nitro).then_some(
-                "Entrance sounds play to everyone as you join a voice channel. They need Nitro.",
-            ))
+            .off((!nitro).then_some("Everyone hears it when you join. You need Nitro."))
             .below(row(line).spacing(8).align_y(Alignment::Center))
             .view(self.cx.look)
     }

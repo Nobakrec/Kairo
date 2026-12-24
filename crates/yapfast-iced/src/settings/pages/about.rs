@@ -112,7 +112,7 @@ impl<'a> Page<'a> {
         let troubleshooting = form::section("Troubleshooting")
             .push(form::padded(form::note(
                 theme,
-                "When something goes wrong, the log says what happened. Copy it into a bug report, or open the folder that holds it.",
+                "If something breaks, copy the log and send it with your bug report.",
             )))
             .push(form::padded(form::buttons([
                 action(
@@ -139,7 +139,7 @@ impl<'a> Page<'a> {
             form::section("Uninstall")
                 .push(form::padded(form::note(
                     theme,
-                    "Removes Kairo from this computer. The uninstaller asks first, and Kairo closes. Your settings and themes stay, in case you install it again.",
+                    "Removes Kairo from this computer. Your settings and themes stay in case you come back.",
                 )))
                 .push(form::padded(form::buttons([action(
                     theme,

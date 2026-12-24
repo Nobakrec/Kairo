@@ -48,6 +48,11 @@ NEW
     tiles now open a list of the ones you own. Pick one, or "No ...", and
     Save Changes. Profile frames still go through Discord's Shop for now.
 
+  Spoiler button for text
+    Press the crossed eye in the message box to hide your whole message,
+    or select some words first to only hide those. Right-click and
+    Ctrl+Shift+S work too. Do it again to undo it.
+
   Edit your profile board
     In Edit Profile's Board tab, add games to Games I Like, Want to Play,
     Games in Rotation and Favorite Game by searching their names, move
@@ -70,6 +75,9 @@ NEW
 
 CHANGED
 
+  Simpler settings
+    Descriptions in Settings are a lot shorter and easier to read.
+
   Compact menus
     Right-click menus have shorter rows and less space between groups,
     so long ones no longer fill the screen. Turn off Compact menus in
@@ -85,6 +93,16 @@ CHANGED
 
 
 FIXED
+
+  Text formatting
+    Messages now follow Discord's formatting rules. Bold, underline and
+    the rest work inside headings, lists and words, quotes have their bar
+    again, underlines show up, and backslashes don't show when they
+    shouldn't. Some messages with links used to show up blank.
+    Spoilers with a blank line in them are hidden now.
+
+  Missing switches
+    Compact menus and Notes next to names are in Settings > Kairo now.
 
   Server tag list
     Edit Profile's server tag list shows each tag with its badge and the

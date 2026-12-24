@@ -3084,7 +3084,7 @@ impl<'a> Page<'a> {
                 creator.theme.dark,
                 Some(message(Event::Dark(!creator.theme.dark))),
             )
-            .description("Drop-down lists and scroll bars draw dark to match.")
+            .description("Makes drop-downs and scroll bars dark too.")
             .view(self.cx.look),
         );
         parts.push(section(
