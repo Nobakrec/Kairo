@@ -82,6 +82,7 @@ impl Playing {
         let id = game.id.clone();
         tokio::spawn(async move {
             let left = play(&discord, &game, asked, &events).await;
+            tracing::info!("a game's window closed");
             let error = match left {
                 Ok(Left::Here) => None,
                 // Discord knows already.
@@ -167,6 +168,11 @@ async fn play(
             .cloned()
             .unwrap_or_else(|| std::env::temp_dir().join("yapfast-games")),
     })?;
+    tracing::info!(
+        application = game.application,
+        ticket = ticket.is_some(),
+        "a game's window opened"
+    );
     let _ = events.send(Event::GameOpened {
         room: discord::room_id(
             game.guild.as_deref().unwrap_or(discord::DM_GUILD),

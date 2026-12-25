@@ -24,6 +24,13 @@ what the game found, take its picture, or cut it off, over a local port:
 printf 'click #yes\nresults\n' | nc -q 5 127.0.0.1 18440
 ```
 
+`check_window.py` tries a game window by itself: on Windows the one Kairo
+uses, as it says inside, and anywhere this stand-in, to try the check:
+
+```sh
+python testing/games/check_window.py testing/games/window.py
+```
+
 The fake's `/_control/game` has others start and join games; see
 [`fake_games.ts`](../fake_games.ts). [Discord's games](../../docs/discord/games.md)
 has how it all fits together.

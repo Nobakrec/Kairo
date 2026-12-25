@@ -442,6 +442,9 @@ unsafe extern "system" fn procedure(
 /// Starts the engine in the window and loads the page with the game in it.
 fn start(window: HWND, job: &Job) -> Result<()> {
     let (environment, controller) = engine(window, job)?;
+    // SAFETY: it fills the pointer it's given with a string of its own.
+    let version = text(|to| unsafe { environment.BrowserVersionString(to) });
+    tracing::info!(version, "a game's window has its engine");
     // SAFETY: calls into the engine's objects, on the thread that made them,
     // with values and strings that live through each.
     unsafe {

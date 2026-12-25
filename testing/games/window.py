@@ -61,7 +61,9 @@ async def main() -> None:
     online = True
 
     async with async_playwright() as playwright:
-        browser = await playwright.chromium.launch()
+        # check_window.py, which tries the window itself, tries this one too.
+        arguments = os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "").split()
+        browser = await playwright.chromium.launch(args=arguments)
         context = await browser.new_context(viewport={"width": 1200, "height": 780})
         page = await context.new_page()
         policy = (WINDOW / "lib.rs").read_text().split('"default-src', 1)[1].split('"', 1)[0]
@@ -79,6 +81,13 @@ async def main() -> None:
                         "referrer-policy": "origin",
                     },
                 )
+                return
+            if request.is_navigation_request() and request.frame == page.main_frame:
+                # The window stays on its page: this answer changes nothing.
+                await route.fulfill(status=204)
+                return
+            if request.url.startswith("http://localhost:"):
+                await route.continue_()
                 return
             if not online or not request.url.startswith(job["origin"] + "/"):
                 await route.abort("internetdisconnected")

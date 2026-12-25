@@ -224,6 +224,7 @@ def own_page(playwright, program, folder, shots):
     window.process.stdin.close()
     check("Kairo quitting closes it", window.ended(processes), window.process.poll())
     site.shutdown()
+    site.server_close()
 
     # A game whose site is gone says so, and tries again when asked.
     window = Window(program, job(folder, origin + "/", origin))
