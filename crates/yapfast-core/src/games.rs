@@ -1,7 +1,8 @@
 //! One of Discord's games played here: its window, a process of its own
 //! ([`kairo_game_window`]), and the talk between the page in it and Kairo
-//! ([`yapfast_discord::games::bridge`]). One plays at a time, as in Discord's
-//! client. While none does, all of this is a few pointers. See
+//! ([`yapfast_discord::games::bridge`]). A game Discord doesn't have shows
+//! its own website there, and has nothing to say. One plays at a time, as in
+//! Discord's client. While none does, all of this is a few pointers. See
 //! docs/discord/games.md.
 
 use std::{
@@ -15,7 +16,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow};
 use kairo_game_window::{Control, Failure, Job, Report};
 use tokio::sync::{
     broadcast,
@@ -32,7 +33,7 @@ use yapfast_discord::{
 use crate::{chat::Event, discord};
 
 pub use kairo_game_window::{ARGUMENT, run as show};
-pub use yapfast_discord::games::{GARTIC_PHONE, OFFERED, WORDLE};
+pub use yapfast_discord::games::{ALWAYS, Offered, Share, room_link, site};
 
 /// Names another program to show games in, which a test stands in with where
 /// games have no window.
@@ -64,7 +65,8 @@ pub fn available() -> bool {
 }
 
 /// The game played here, from when Discord says it is to when its window
-/// closes. Dropping it closes the window and leaves the game.
+/// closes. Dropping it closes the window and leaves the game, of which
+/// nobody's told: whoever drops it knows.
 pub(crate) struct Playing {
     game: String,
     asks: UnboundedSender<Ask>,
@@ -72,6 +74,11 @@ pub(crate) struct Playing {
 
 enum Ask {
     Front,
+    /// What the game shared by this id was sent on, or not.
+    Shared {
+        id: u64,
+        sent: bool,
+    },
 }
 
 impl Playing {
@@ -83,22 +90,32 @@ impl Playing {
         tokio::spawn(async move {
             let left = play(&discord, &game, asked, &events).await;
             tracing::info!("a game's window closed");
-            let error = match left {
-                Ok(Left::Here) => None,
-                // Discord knows already.
-                Ok(Left::Ended) => {
-                    let _ = events.send(Event::GameClosed(None));
-                    return;
-                }
-                Err(error) => {
-                    tracing::warn!(error = format!("{error:#}"), "a game ended");
-                    Some(error.to_string())
-                }
-            };
-            let _ = events.send(Event::GameClosed(error));
-            if let Err(error) = discord.leave_game(&game).await {
+            // Discord knows already that it ended one.
+            let leaves = !matches!(left, Ok(Left::Ended));
+            tell_closed(left, &events);
+            if leaves && let Err(error) = discord.leave_game(&game).await {
                 tracing::debug!(failure = ?yapfast_discord::api::request_failure(&error), "could not leave a game");
             }
+        });
+        Self { game: id, asks }
+    }
+
+    /// Opens the window of a game Discord doesn't have on its own website,
+    /// `site`: in the room there that `link` opens, or where one is made. It's
+    /// played in `room`, which gets the link to it.
+    pub(crate) fn visit(
+        application: String,
+        site: &'static str,
+        room: String,
+        link: Option<String>,
+        events: UnboundedSender<Event>,
+    ) -> Self {
+        let (asks, asked) = mpsc::unbounded_channel();
+        let id = application.clone();
+        tokio::spawn(async move {
+            let left = visit(application, site, room, link, asked, &events).await;
+            tracing::info!("a game's window closed");
+            tell_closed(left, &events);
         });
         Self { game: id, asks }
     }
@@ -116,14 +133,112 @@ impl Playing {
     pub(crate) fn front(&self) {
         let _ = self.asks.send(Ask::Front);
     }
+
+    /// Tells the game whether what it shared by `id` was sent on, and goes
+    /// back to its window.
+    pub(crate) fn shared(&self, id: u64, sent: bool) {
+        let _ = self.asks.send(Ask::Shared { id, sent });
+    }
 }
 
 /// How playing ended.
 enum Left {
-    /// The person closed the window, or Kairo did for them.
+    /// The person closed the window, or the game did.
     Here,
+    /// Kairo closed it: the person left, or plays another.
+    Dropped,
     /// Discord ended it, or this account went on to play it elsewhere.
     Ended,
+}
+
+/// Says a game's window closed, unless Kairo closed it itself: another's may
+/// be open by now.
+fn tell_closed(left: Result<Left>, events: &UnboundedSender<Event>) {
+    let why = match left {
+        Ok(Left::Dropped) => return,
+        Ok(Left::Here | Left::Ended) => None,
+        Err(error) => {
+            tracing::warn!(error = format!("{error:#}"), "a game ended");
+            Some(error.to_string())
+        }
+    };
+    let _ = events.send(Event::GameClosed(why));
+}
+
+/// Where the browser engine keeps the games' files.
+fn folder() -> PathBuf {
+    let known = FOLDER.get().cloned();
+    known.unwrap_or_else(|| std::env::temp_dir().join("yapfast-games"))
+}
+
+/// What the person is told of a window that failed.
+fn failed(failure: Failure) -> anyhow::Error {
+    anyhow!(match failure {
+        Failure::NoEngine =>
+            "Games need Microsoft Edge WebView2, which this computer doesn't have. It's free on microsoft.com.",
+        Failure::Engine => "The game's window stopped working. Try again.",
+    })
+}
+
+/// Shows a game's own website until its window closes, and has the person
+/// send on the link to their room there once they copied it.
+async fn visit(
+    application: String,
+    site: &'static str,
+    room: String,
+    link: Option<String>,
+    mut asked: UnboundedReceiver<Ask>,
+    events: &UnboundedSender<Event>,
+) -> Result<Left> {
+    let name = games::name(&application).unwrap_or("Game");
+    let (mut window, mut reports) = Window::open(&Job {
+        title: name.into(),
+        address: link.unwrap_or_else(|| format!("{site}/")),
+        origin: site.into(),
+        site: true,
+        parameters: serde_json::Value::Null,
+        dark: DARK.load(Ordering::Relaxed),
+        links: false,
+        folder: folder(),
+    })?;
+    tracing::info!(application, "a game's own website opened");
+    let _ = events.send(Event::GameOpened {
+        room,
+        application: application.clone(),
+        name: name.into(),
+    });
+    // The link the person was given to send on, by its number.
+    let (mut shares, mut waiting) = (0, None);
+    loop {
+        tokio::select! {
+            report = reports.recv() => match report {
+                Some(Report::Copied(link)) if room_link(&link) == Some(&*application) => {
+                    if waiting.as_ref().is_some_and(|(_, known)| *known == link) {
+                        continue;
+                    }
+                    shares += 1;
+                    waiting = Some((shares, link.clone()));
+                    let what = Share::Room(link);
+                    let _ = events.send(Event::GameShares { id: shares, what });
+                }
+                Some(Report::Link(link)) => {
+                    let _ = events.send(Event::GameLink(link));
+                }
+                Some(Report::Failed(failure)) => return Err(failed(failure)),
+                Some(_) => {}
+                None => return Ok(Left::Here),
+            },
+            ask = asked.recv() => match ask {
+                Some(Ask::Front) => window.front(),
+                Some(Ask::Shared { id, .. }) => {
+                    if waiting.take_if(|(waits, _)| *waits == id).is_some() {
+                        window.front();
+                    }
+                }
+                None => return Ok(Left::Dropped),
+            },
+        }
+    }
 }
 
 async fn play(
@@ -150,6 +265,7 @@ async fn play(
                 id: game.application.clone(),
                 name: games::name(&game.application).unwrap_or("Game").into(),
                 user_install: true,
+                links: false,
             }
         }
     };
@@ -161,12 +277,11 @@ async fn play(
         title: application.name.clone(),
         address: games::address(&game.application, &parameters),
         origin: games::origin(&game.application),
+        site: false,
         parameters,
         dark: DARK.load(Ordering::Relaxed),
-        folder: FOLDER
-            .get()
-            .cloned()
-            .unwrap_or_else(|| std::env::temp_dir().join("yapfast-games")),
+        links: application.links,
+        folder: folder(),
     })?;
     tracing::info!(
         application = game.application,
@@ -187,14 +302,20 @@ async fn play(
         tokio::select! {
             report = reports.recv() => match report {
                 Some(Report::Said(message)) => bridge.said(message),
-                Some(Report::Answered { id, yes }) => bridge.answered(id, yes),
+                Some(Report::Answered { id, yes }) => {
+                    bridge.answered(id, yes);
+                }
+                Some(Report::Picked(path)) => bridge.picked(path),
+                Some(Report::Link(link)) => {
+                    let bridge = bridge.clone();
+                    tokio::spawn(async move { bridge.open_link(&link).await });
+                }
                 Some(Report::Failed(failure)) => {
                     bridge.end();
-                    bail!(match failure {
-                        Failure::NoEngine => "Games need Microsoft Edge WebView2, which this computer doesn't have. It's free on microsoft.com.",
-                        Failure::Engine => "The game's window stopped working. Try again.",
-                    });
+                    return Err(failed(failure));
                 }
+                // Only a game's own website copies links.
+                Some(Report::Copied(_)) => {}
                 None => break Left::Here,
             },
             Some(next) = wanted.recv() => match next {
@@ -207,6 +328,11 @@ async fn play(
                     no: question.no.into(),
                 }),
                 Do::Tell(line) => window.tell(&Control::Tell(line.into())),
+                Do::Share { id, what } => {
+                    window.tell(&Control::Tell("Pick who to send it to in Kairo".into()));
+                    let _ = events.send(Event::GameShares { id, what });
+                }
+                Do::Pick => window.tell(&Control::Pick),
                 Do::Open(link) => {
                     let _ = events.send(Event::GameLink(link));
                 }
@@ -228,7 +354,13 @@ async fn play(
             }
             ask = asked.recv() => match ask {
                 Some(Ask::Front) => window.front(),
-                None => break Left::Here,
+                // One another took the place of leaves Kairo in front.
+                Some(Ask::Shared { id, sent }) => {
+                    if bridge.answered(id, sent) {
+                        window.front();
+                    }
+                }
+                None => break Left::Dropped,
             },
         }
     };

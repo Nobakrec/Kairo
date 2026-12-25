@@ -429,6 +429,7 @@ mod cards;
 mod channel_settings;
 mod dialogs;
 mod editor;
+mod games;
 mod header;
 mod link_dialogs;
 mod media;

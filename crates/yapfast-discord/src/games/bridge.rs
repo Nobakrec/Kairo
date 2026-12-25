@@ -10,6 +10,7 @@
 
 use std::{
     collections::HashMap,
+    path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
@@ -17,7 +18,7 @@ use std::{
 use serde_json::{Value, json};
 use tokio::sync::{Semaphore, mpsc, oneshot};
 
-use super::Game;
+use super::{Game, Share};
 use crate::{
     message::Names,
     oauth,
@@ -31,6 +32,7 @@ const FRAME: u64 = 1;
 const CLOSE: u64 = 2;
 
 /// Error codes, as Discord's client answers with.
+const UNKNOWN: u64 = 1000;
 const INVALID_PAYLOAD: u64 = 4000;
 const INVALID_COMMAND: u64 = 4002;
 const INVALID_EVENT: u64 = 4004;
@@ -40,6 +42,8 @@ const INVALID_CLIENT: u64 = 4007;
 const INVALID_TOKEN: u64 = 4009;
 const INVALID_USER: u64 = 4010;
 const OAUTH2: u64 = 5000;
+const PURCHASE_CANCELED: u64 = 5008;
+const RATE_LIMITED: u64 = 5011;
 
 /// Any of these scopes shows a game who talks in its voice channel.
 const VOICE: [&str; 2] = ["rpc", "rpc.voice.read"];
@@ -48,8 +52,14 @@ const VOICE: [&str; 2] = ["rpc", "rpc.voice.read"];
 const TOGETHER: usize = 8;
 
 /// How long after the person said no to a link a page's next one is refused
-/// without asking, so a page can't keep them from closing its question.
+/// without asking, so a page can't keep them from closing its question; and
+/// after they closed something to share, or a picture to pick, as long as
+/// Discord's client takes.
 const NO_MORE_LINKS: Duration = Duration::from_secs(5);
+const NO_MORE_SHARES: Duration = Duration::from_secs(1);
+
+/// The most letters of a game's own a message shares.
+const MESSAGE: usize = 1000;
 
 /// What a game's window does next.
 #[derive(Clone, Debug, PartialEq)]
@@ -58,10 +68,15 @@ pub enum Do {
     Say(Value),
     /// Asks the person, whose answer goes to [`Bridge::answered`].
     Ask { id: u64, question: Question },
+    /// Has the person send something on, or not, which goes to
+    /// [`Bridge::answered`].
+    Share { id: u64, what: Share },
+    /// Has the person pick a picture, which goes to [`Bridge::picked`].
+    Pick,
     /// Opens a link the person agreed to.
     Open(String),
     /// Tells the person something for a moment.
-    Tell(&'static str),
+    Tell(std::borrow::Cow<'static, str>),
     /// The game ended itself.
     Close,
 }
@@ -83,7 +98,18 @@ pub struct Application {
     /// It installs to an account, rather than only to servers, which is how
     /// Discord's client then authorizes it.
     pub user_install: bool,
+    /// Its page may open links itself: the person is asked about each.
+    pub links: bool,
 }
+
+/// The apps that open links themselves in Discord's client, besides those
+/// with ads, whose clicks lead nowhere here. The last is Watch Together.
+const LINKS: [&str; 4] = [
+    "755600276941176913",
+    "880218832743055411",
+    "1050941315912835122",
+    "880218394199220334",
+];
 
 impl Application {
     /// The application object Discord gives for `id`.
@@ -92,6 +118,7 @@ impl Application {
             id: id.to_owned(),
             name: value["name"].as_str().unwrap_or("Game").to_owned(),
             user_install: value["integration_types_config"].get("1").is_some(),
+            links: LINKS.contains(&id),
         }
     }
 }
@@ -118,11 +145,19 @@ struct State {
     /// What the page was last told of who plays, and of who is in voice.
     players: Value,
     voice: HashMap<String, Value>,
-    /// The question on screen.
+    /// The question on screen, and what the person was given to send on.
     question: Option<(u64, oneshot::Sender<bool>)>,
+    share: Option<(u64, oneshot::Sender<bool>)>,
     asked: u64,
-    refused_link: Option<Instant>,
+    /// A picture is being picked.
+    picking: Option<oneshot::Sender<Option<PathBuf>>>,
+    refused: Option<Instant>,
+    /// What the game was refused, for the log to say once each.
+    refusals: Vec<(String, u64)>,
 }
+
+/// The most refusals the log says of a game.
+const REFUSALS: usize = 30;
 
 /// Kairo's side of the talk with one game's page.
 pub struct Bridge {
@@ -302,7 +337,7 @@ impl Bridge {
                 self.say(json!({"cmd": cmd, "data": data, "evt": null, "nonce": nonce}));
             }
             Err(Failure(code, message)) => {
-                tracing::debug!(%cmd, event, code, message, "a game was refused something");
+                self.log_refusal(cmd.as_str().unwrap_or_default(), event, code);
                 self.say(json!({
                     "cmd": cmd,
                     "evt": "ERROR",
@@ -400,24 +435,33 @@ impl Bridge {
                 activity
             })),
             "GET_SKUS_EMBEDDED" => ok(json!({"skus": []})),
-            "SHARE_LINK" => {
-                self.window(Do::Tell("Games can't share links in Kairo yet"));
-                ok(json!({"success": false, "didCopyLink": false, "didSendMessage": false}))
-            }
+            "GET_SELECTED_VOICE_CHANNEL" => Some(self.allowed(&VOICE).and_then(|()| {
+                let snapshot = self.snapshot();
+                let channel = self.state().game.channel.clone();
+                let here = snapshot.voice.get(&channel).is_some_and(|members| {
+                    let me = snapshot.user_id.as_ref();
+                    members.iter().any(|member| Some(&member.user_id) == me)
+                });
+                if here {
+                    self.channel(Some(&channel))
+                } else {
+                    Ok(Value::Null)
+                }
+            })),
             "OPEN_USER_PROFILE" => ok(json!({"opened": false})),
-            "OPEN_INVITE_DIALOG" => {
-                self.window(Do::Tell("Games can't invite people in Kairo yet"));
-                Some(failed(INVALID_PERMISSIONS, "Kairo can't invite people yet"))
-            }
-            "OPEN_SHARE_MOMENT_DIALOG" | "INITIATE_IMAGE_UPLOAD" => {
-                self.window(Do::Tell("Games can't share pictures in Kairo yet"));
-                Some(failed(INVALID_PERMISSIONS, "Kairo can't share pictures yet"))
-            }
+            // Discord's client answers as its dialog opens.
+            "OPEN_INVITE_DIALOG" => Some(self.may_invite().and_then(|()| {
+                self.share(Share::Invite(self.application.id.clone()))
+                    .map(|_| Value::Null)
+            })),
             "START_PURCHASE" => {
-                self.window(Do::Tell("Games can't sell things in Kairo"));
-                Some(failed(INVALID_COMMAND, "Kairo has no purchases"))
+                self.window(Do::Tell("Kairo can't buy things in games. Discord can.".into()));
+                Some(failed(PURCHASE_CANCELED, "Purchase was canceled"))
             }
-            "AUTHORIZE"
+            "SHARE_LINK"
+            | "OPEN_SHARE_MOMENT_DIALOG"
+            | "INITIATE_IMAGE_UPLOAD"
+            | "AUTHORIZE"
             | "AUTHENTICATE"
             | "GET_ACTIVITY_INSTANCE_CONNECTED_PARTICIPANTS"
             // What SDKs before 1.0 called it.
@@ -425,10 +469,7 @@ impl Bridge {
             | "GET_ENTITLEMENTS_EMBEDDED"
             | "REQUEST_PROXY_TICKET_REFRESH"
             | "OPEN_EXTERNAL_LINK" => None,
-            other => {
-                tracing::debug!(command = other.get(..40).unwrap_or(other), "a game asked for something Kairo doesn't do");
-                Some(failed(INVALID_COMMAND, "Invalid command"))
-            }
+            _ => Some(failed(INVALID_COMMAND, "Invalid command")),
         }
     }
 
@@ -457,6 +498,32 @@ impl Bridge {
                     .map(|ticket| json!({"ticket": ticket}))
                     .or_else(|error| failed(INVALID_COMMAND, error.to_string()))
             }
+            "SHARE_LINK" => {
+                let Some(message) = args["message"].as_str() else {
+                    return failed(INVALID_PAYLOAD, "message is required");
+                };
+                // A game doesn't get to call everyone.
+                let message: String = message
+                    .replace("@everyone", "@\u{200b}everyone")
+                    .replace("@here", "@\u{200b}here")
+                    .chars()
+                    .take(MESSAGE)
+                    .collect();
+                let me = self.snapshot().user_id.clone();
+                let link = super::link(&self.application.id, me.as_deref(), args);
+                let sent = self.share(Share::Link { message, link })?;
+                let sent = sent.await.unwrap_or(false);
+                Ok(json!({"success": sent, "didCopyLink": false, "didSendMessage": sent}))
+            }
+            "OPEN_SHARE_MOMENT_DIALOG" => {
+                let picture = args["mediaUrl"].as_str().unwrap_or_default();
+                if !crate::api::on_cdn(picture) {
+                    return failed(INVALID_PAYLOAD, "mediaUrl must be a Discord CDN url");
+                }
+                let _ = self.share(Share::Picture(picture.to_owned()))?.await;
+                Ok(Value::Null)
+            }
+            "INITIATE_IMAGE_UPLOAD" => self.upload_picture().await,
             "OPEN_EXTERNAL_LINK" => {
                 let opened = self
                     .open_link(args["url"].as_str().unwrap_or_default())
@@ -541,12 +608,23 @@ impl Bridge {
         answered.await.unwrap_or(false)
     }
 
-    /// The person's answer to the question `id`.
-    pub fn answered(&self, id: u64, yes: bool) {
-        let question = self.state().question.take_if(|(asked, _)| *asked == id);
-        if let Some((_, answer)) = question {
+    /// The person's answer to the question `id`, or whether they sent on
+    /// what they were given by it. Whether that still waited for one.
+    pub fn answered(&self, id: u64, yes: bool) -> bool {
+        let answer = {
+            let mut state = self.state();
+            let asked = |waits: &mut (u64, _)| waits.0 == id;
+            let shared = state.share.take_if(asked);
+            if shared.is_some() && !yes {
+                state.refused = Some(Instant::now());
+            }
+            shared.or_else(|| state.question.take_if(asked))
+        };
+        let waited = answer.is_some();
+        if let Some((_, answer)) = answer {
             let _ = answer.send(yes);
         }
+        waited
     }
 
     /// The window closed: whatever it was asked is answered with no.
@@ -554,6 +632,98 @@ impl Bridge {
         let mut state = self.state();
         state.open = false;
         state.question = None;
+        state.share = None;
+        state.picking = None;
+    }
+
+    /// Whether the person said no to something the page asked for `within`
+    /// so long.
+    fn refused(&self, within: Duration) -> bool {
+        let refused = self.state().refused;
+        refused.is_some_and(|at| at.elapsed() < within)
+    }
+
+    /// Gives the person something to send on, in place of the last; what
+    /// comes says whether they did.
+    fn share(&self, what: Share) -> Result<oneshot::Receiver<bool>, Failure> {
+        if self.refused(NO_MORE_SHARES) {
+            return failed(RATE_LIMITED, "A share dialog was opened too recently");
+        }
+        let (answer, answered) = oneshot::channel();
+        let id = {
+            let mut state = self.state();
+            state.asked += 1;
+            state.share = Some((state.asked, answer));
+            state.asked
+        };
+        self.window(Do::Share { id, what });
+        Ok(answered)
+    }
+
+    /// Has the person pick a picture, and uploads it for the page to show.
+    async fn upload_picture(&self) -> Answer {
+        let (pick, picked) = oneshot::channel();
+        let refused = self.refused(NO_MORE_SHARES);
+        {
+            let mut state = self.state();
+            if refused || state.picking.is_some() {
+                return failed(RATE_LIMITED, "Upload canceled");
+            }
+            state.picking = Some(pick);
+        }
+        self.window(Do::Pick);
+        let Ok(Some(path)) = picked.await else {
+            self.state().refused = Some(Instant::now());
+            return failed(UNKNOWN, "Upload canceled");
+        };
+        let channel = self.state().game.channel.clone();
+        let uploaded = self
+            .discord
+            .upload_game_picture(&self.application.id, &channel, &path)
+            .await;
+        uploaded.map_or_else(
+            |error| {
+                tracing::warn!(failure = ?crate::api::request_failure(&error), "could not upload a picture for a game");
+                self.window(Do::Tell(error.to_string().into()));
+                failed(UNKNOWN, "Failed to upload image")
+            },
+            |url| Ok(json!({"image_url": url})),
+        )
+    }
+
+    /// The picture the person picked, or none.
+    pub fn picked(&self, path: Option<PathBuf>) {
+        let picking = self.state().picking.take();
+        if let Some(picking) = picking {
+            let _ = picking.send(path);
+        }
+    }
+
+    /// Whether this account may invite people to the game's channel, which
+    /// the person is told if not.
+    fn may_invite(&self) -> Result<(), Failure> {
+        if self.state().game.guild.is_none() {
+            self.window(Do::Tell("Invites only work in servers.".into()));
+            return failed(INVALID_CHANNEL, "Invalid channel");
+        }
+        if self.permission_bits() & permission::CREATE_INSTANT_INVITE == 0 {
+            self.window(Do::Tell("You aren't allowed to invite people here.".into()));
+            return failed(INVALID_PERMISSIONS, "No invite permissions");
+        }
+        Ok(())
+    }
+
+    /// Logs what a game was refused, once each: what Kairo doesn't do yet
+    /// shows there.
+    fn log_refusal(&self, command: &str, event: &str, code: u64) {
+        let what: String = format!("{command} {event}").chars().take(60).collect();
+        let refusal = (what, code);
+        let mut state = self.state();
+        if state.refusals.len() < REFUSALS && !state.refusals.contains(&refusal) {
+            let (what, game) = (refusal.0.trim(), &self.application.name);
+            tracing::info!(game, what, code, "a game was refused something");
+            state.refusals.push(refusal);
+        }
     }
 
     /// Opens a link in the person's browser if they say so.
@@ -564,11 +734,7 @@ impl Bridge {
         else {
             return false;
         };
-        let soon = self
-            .state()
-            .refused_link
-            .is_some_and(|at| at.elapsed() < NO_MORE_LINKS);
-        if soon {
+        if self.refused(NO_MORE_LINKS) {
             return false;
         }
         let yes = self
@@ -582,7 +748,7 @@ impl Bridge {
         if yes {
             self.window(Do::Open(link.into()));
         } else {
-            self.state().refused_link = Some(Instant::now());
+            self.state().refused = Some(Instant::now());
         }
         yes
     }
@@ -913,9 +1079,13 @@ impl Bridge {
 
     /// What this account may do in the game's channel, as bits in decimal.
     fn permissions(&self) -> Answer {
+        Ok(json!({"permissions": self.permission_bits().to_string()}))
+    }
+
+    fn permission_bits(&self) -> u64 {
         let game = self.state().game.clone();
         let snapshot = self.snapshot();
-        let bits = match &game.guild {
+        match &game.guild {
             Some(guild) => {
                 let server = snapshot.servers.iter().find(|server| server.id == *guild);
                 let me = snapshot.user_id.as_deref().unwrap_or_default();
@@ -936,8 +1106,7 @@ impl Bridge {
                     | permission::CONNECT
                     | permission::SPEAK
             }
-        };
-        Ok(json!({"permissions": bits.to_string()}))
+        }
     }
 }
 

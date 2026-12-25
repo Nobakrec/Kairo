@@ -2,9 +2,9 @@
 """Tries Kairo's game window on Windows, with the browser engine it really
 uses: opens it with a page of its own as the game, and checks that messages
 go both ways, that questions and notes show, that the window stays on its
-page, and that closing it ends every process of it. Then it opens the pages
-of Discord's games in it, with nobody signed in, to see that they load in the
-window's frame and greet it as Discord's client.
+page, and that closing it ends every process of it. Then it opens Wordle's
+own page in it, with nobody signed in, to see that it loads in the window's
+frame and greets it as Discord's client, and Gartic Phone's website.
 
     cargo build -p kairo-game-window --example window
     pip install playwright psutil
@@ -30,7 +30,8 @@ from playwright.sync_api import sync_playwright
 
 PAGE = "https://discord.com/kairo-game"
 TOOLS = 9333
-GAMES = {"Wordle": "1211781489931452447", "Gartic Phone": "1007373802981822582"}
+GAMES = {"Wordle": "1211781489931452447"}
+SITE = "https://garticphone.com"
 
 GAME = b"""<!doctype html><meta charset=utf-8><title>Game</title>
 <body style="background:#1f6f54;color:#fff;font:16px sans-serif">The game <button id=press>Press</button>
@@ -108,7 +109,7 @@ class Window:
                 pass
         return total / (1 << 20)
 
-    def page(self, playwright, seconds=40):
+    def page(self, playwright, seconds=40, wanted=PAGE):
         """The window's page, through the engine's tools."""
         until = time.monotonic() + seconds
         while time.monotonic() < until and self.process.poll() is None:
@@ -116,7 +117,7 @@ class Window:
                 browser = playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{TOOLS}")
                 for context in browser.contexts:
                     for page in context.pages:
-                        if page.url == PAGE:
+                        if page.url.startswith(wanted):
                             return page
                 browser.close()
             except Exception:  # noqa: BLE001 - not there yet
@@ -133,13 +134,15 @@ class Window:
         return not psutil.wait_procs(processes, seconds)[1]
 
 
-def job(folder, address, origin, title="Test game", parameters=None):
+def job(folder, address, origin, title="Test game", parameters=None, site=False):
     return {
         "title": title,
         "address": address,
         "origin": origin,
+        "site": site,
         "parameters": parameters or {"frame_id": "f"},
         "dark": True,
+        "links": False,
         "folder": str(folder),
     }
 
@@ -260,6 +263,37 @@ def discords(playwright, program, folder, shots):
         check(f"{name}'s window closes", window.ended(processes))
 
 
+def website(playwright, program, folder, shots):
+    """A game's own website: it fills the window, which stays on it, and an
+    address of its own copied there reaches Kairo."""
+    window = Window(program, job(folder, SITE + "/", SITE, "Gartic Phone", site=True))
+    page = window.page(playwright, wanted=SITE)
+    check("Gartic Phone's website opens", page is not None)
+    if page is None:
+        window.process.kill()
+        return
+    page.wait_for_timeout(6000)
+    print("      it's at", page.url, "and called", page.title(), flush=True)
+    if shots:
+        page.screenshot(path=str(shots / "website.png"))
+    here = page.url
+    page.evaluate("setTimeout(() => { location.href = 'https://example.com/' })")
+    page.wait_for_timeout(1500)
+    check("nothing takes it elsewhere", page.url == here, page.url)
+    window.tell("front")
+    page.wait_for_timeout(500)
+    link = f"{SITE}/en/?c=0123456789"
+    for text, wanted in ((link, link), ("https://example.com/", None)):
+        copy = "(text) => { const area = document.createElement('textarea'); area.value = text; document.body.append(area); area.select(); document.execCommand('copy'); area.remove(); }"
+        page.evaluate(copy, text)
+        copied = window.heard(lambda report: "copied" in report, 3)
+        check(f"copying {text} there " + ("reaches Kairo" if wanted else "doesn't"), (copied or {}).get("copied") == wanted, copied)
+    print(f"      {window.memory():.0f} MB in {len(window.processes())} processes", flush=True)
+    processes = window.processes()
+    window.tell("close")
+    check("its window closes", window.ended(processes))
+
+
 def main():
     options = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     options.add_argument("program")
@@ -270,6 +304,7 @@ def main():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, sync_playwright() as playwright:
         own_page(playwright, options.program, Path(folder), options.shots)
         discords(playwright, options.program, Path(folder), options.shots)
+        website(playwright, options.program, Path(folder), options.shots)
     print(f"{len(failures)} failed" if failures else "all of it works")
     sys.exit(bool(failures))
 

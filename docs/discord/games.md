@@ -2,8 +2,9 @@
 
 Kairo plays Discord's games, which Discord's API calls Activities: web pages
 an app serves from `{application}.discordsays.com`, shown in a frame by
-Discord's client, which they talk with. Wordle and Gartic Phone can be started
-from Kairo; any game someone else started can be joined.
+Discord's client, which they talk with. Kairo starts any game in Discord's
+launcher and joins any that someone else started. Gartic Phone, which Discord
+dropped in June 2025, it plays on [its own website](#gartic-phone).
 
 Kairo has no browser engine in it, and doesn't get one: a game gets a window
 of its own, in a process of its own, with the engine Windows already has
@@ -34,10 +35,15 @@ the branch is merged without `games-copy` among the default features.
 
 ## Using it
 
-- The + of the message bar has Play a Game, with Wordle and Gartic Phone,
-  in any channel or DM this account can write in.
+- The + of the message bar has Play a Game, in any channel or DM this
+  account can write in. It lists every game Discord's launcher has, those
+  played lately first (`recent_games` in `layout.json`), then Wordle and
+  Gartic Phone. Its search finds any other game Discord has too, and Enter
+  plays the first one found.
+- A link to a Gartic Phone room, clicked in a chat, opens in the game's window.
 - The game button in a call's dock lists the games going on in the call, to
-  join, and the two to start. It's lit while one is going on.
+  join, the first two of that list, and More Games. It's lit while one is
+  going on.
 - A line over the conversation says who plays a game in that channel or
   call, with Join, or Show and Leave for the one played here.
 - The buttons of messages apps send work too: whatever makes Discord say
@@ -46,20 +52,63 @@ the branch is merged without `games-copy` among the default features.
 One game plays at a time, as in Discord's client; starting another closes the
 first. Closing the window leaves the game.
 
+## Which games there are
+
+`GET /activities/shelf` is Discord's launcher: a config and an application for
+each game. `games::shelf` keeps the name, one line of the description and the
+icon's address of those that play on a computer and are out, in Discord's
+`shelf_rank`, and leaves out those for adults unless Discord lets this account
+see such. Play a Game asks for it when it opens, at most every 6 hours, as
+Discord's client does. Until it comes, or if it doesn't, Wordle and Gartic
+Phone still list.
+
+Discord has several hundred more, in its App Directory. A search of two
+letters or more looks there as well once the typing stops (`GET
+/application-directory-static/search`), and what it finds lists after the
+launcher's: by name, and then those on most servers first, since several go
+by "Chess". `games::found` keeps the apps with an `embedded_activity_config`.
+Asked for those alone (`exclude_non_embedded_apps`), Discord found nothing in
+December 2026, and all of them say they're in development, so neither is gone
+by. One under the name of a game in the launcher is somebody's copy of it, and
+isn't listed.
+
+The dialog (`yapfast-iced/src/game_picker.rs`) loads the icons of the rows in
+view and lets go of them when it closes.
+
+## Gartic Phone
+
+Gartic Phone was one of Discord's games from March 2023 to June 2025. Discord
+answers 404 for its app since, whoever asks, so nothing can start it there. It
+goes on at garticphone.com, where one person makes a room and the others join
+with its link, on Discord or not.
+
+`games::site` names that website, and `games::Playing::visit` opens it in the
+game's window, as a browser would, with nothing between it and Kairo. When the
+person copies a link to their room there, with the site's own Invite button,
+the window tells Kairo (`Report::Copied`), which offers to send it to the chat
+the game was started from, like [anything a game shares](#sharing). The window
+reads the clipboard only while it's in front, when something was just copied,
+and says nothing of what isn't an address of that website.
+
+The window stays on the website: a link elsewhere opens in the browser. Its
+drawings may be downloaded, and nothing from anywhere else.
+
 ## How it starts
 
 `Discord::play` (`yapfast-discord/src/service/games.rs`) starts a game with
 its app's Entry Point command, as Discord's client does, so an app that posts
 a message when it's started still does. The command comes from the app's own
 index, `GET /applications/{application}/application-command-index`, which
-Discord may take a few seconds to build (a 202).
+Discord may take a few seconds to build (a 202), and answers with 404 once it
+has the game no more.
 
 An app may have to be added before Discord lets it start: when it answers the
 command itself (`handler` 1) and neither this account nor the server has it,
 as Discord's client asks, or when Discord refuses its index or its command.
 `play` then fails with `games::NeedsApp`, and Kairo opens the authorization
 that adds it to the account, the dialog authorization links open, with Add
-and Play. Wordle is Discord's own and never has to be added.
+and Play. Discord's own apps (`games::OWN`), Wordle among them, never have to
+be added.
 
 One going on in the channel is joined with `POST
 /activities/{channel}/{application}`. That starts nothing: with no game going
@@ -89,8 +138,12 @@ both ways and shows Kairo's questions over the game; a question's Yes unlocks
 after 0.7 seconds, so a click meant for the game can't answer it.
 
 The window is no browser: links, pop-ups, downloads, the microphone, the
-camera and every other permission are off, and it can't leave its page. A
-game asks Kairo to open a link, and Kairo asks the person.
+camera and every other permission but sound are off, and it can't leave its
+page. A game asks Kairo to open a link, and Kairo asks the person. Watch
+Together and three others open links themselves, as in Discord's client
+(`Application::links`): those the person clicks are asked about too.
+The engine's tracking prevention is off, as Discord's client has none: a game
+may wait for its ad.
 
 The engine keeps the games' cookies and files in `games` in Kairo's data
 folder, with up to 100 MB of cache.
@@ -113,14 +166,34 @@ answer repeats. The game's page is somebody else's program, so:
 
 | Works | Answers that it can't |
 | --- | --- |
-| Who plays and their nicknames, live | Inviting people, sharing a link or a picture |
-| The channel, this account's permissions and profile in the server | Purchases |
-| Who is in the voice channel and who talks | Changing voice settings |
-| Friends, what was bought, the language | Quests |
-| Opening links, `/.proxy` tickets | Picture in picture |
+| Who plays and their nicknames, live | Purchases |
+| The channel, this account's permissions and profile in the server | Changing voice settings |
+| Who is in the voice channel and who talks | Quests |
+| Friends, what was bought, the language | Picture in picture |
+| Opening links, `/.proxy` tickets | |
+| Sharing a link or a picture, inviting people, uploading a picture | |
 
 A command Kairo doesn't know fails with 4002, as in Discord's client, which
-games expect of older clients.
+games expect of older clients. The log says once what each game was refused.
+
+## Sharing
+
+A game's Share and Invite buttons (`SHARE_LINK`, `OPEN_SHARE_MOMENT_DIALOG`,
+`OPEN_INVITE_DIALOG`) give the person a `games::Share`: Kairo's window comes
+forward with the dialog that forwards messages, which goes to up to five
+chats, with the one the game is played in chosen, except for an invite. The
+game is told how it went and its window comes back.
+
+- A link is `https://discord.com/activities/{application}` with who shared it
+  and what the game added, after the game's own words. An `@everyone` in
+  those calls nobody.
+- A picture has to be on Discord's CDN. Its link there runs out, so it's
+  downloaded and sent as a file.
+- An invite is one to the channel with the game as its `target_application`.
+  Only servers have them.
+
+`INITIATE_IMAGE_UPLOAD` opens Windows' own dialog over the game to pick a
+PNG, JPEG or GIF, which goes to `POST /applications/{application}/attachment`.
 
 ## Testing
 
@@ -134,14 +207,15 @@ schema, in a stand-in for the window made with Chromium. Its
 [README](../../testing/games/README.md) says how to run it.
 
 `testing/games/check_window.py` tries the window itself on Windows, with
-WebView2, and opens Wordle's and Gartic Phone's own pages in it with nobody
-signed in.
+WebView2, and opens Wordle's own page in it with nobody signed in, and Gartic
+Phone's website.
 
 `YAPFAST_GAME_DEVTOOLS=1` opens the engine's tools beside a game on Windows.
 `YAPFAST_LOG=yapfast::game,yapfast_discord::games` logs what a game writes to
 its console, whatever that is, and what it was refused. Without it the log
 has when a game's window opened and ended, how many messages went each way
-and the processor time the window took, and why Discord refused to start one.
+and the processor time the window took, why Discord refused to start one, and
+what each game asked for that it didn't get.
 
 Wordle has been played on Discord itself, on Windows 10: Kairo Games took
 52 MB with the game open, and the same once it was closed.

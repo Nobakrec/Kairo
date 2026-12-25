@@ -659,7 +659,11 @@ fn plus(app: &mut App) -> Task<Message> {
         });
     }
     if crate::games::offered(app.ctx()) {
-        rows.push(crate::games::menu_row());
+        rows.push(MenuRow::new(
+            MenuAct::PlayGame,
+            "Play a Game",
+            Icon::Gamepad,
+        ));
     }
     // Kairo's Compact message bar: what's written, spoilered or previewed.
     if written {

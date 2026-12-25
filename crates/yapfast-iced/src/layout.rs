@@ -162,6 +162,8 @@ pub struct Layout {
     pub plugin_toast_most: Option<u32>,
     pub plugin_toast_seconds: Option<u32>,
     pub plugin_menu_pins: Vec<String>,
+    /// The games played lately, the last first (`game_picker.rs`).
+    pub recent_games: Vec<yapfast_core::games::Offered>,
     /// How calls are joined: unmuted unless turned off, and deafened.
     pub unmute_on_join: Option<bool>,
     pub deafen_on_join: bool,

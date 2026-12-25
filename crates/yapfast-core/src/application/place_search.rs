@@ -174,7 +174,7 @@ pub(super) fn rank_used(used: Vec<(String, PlaceUses)>, now: u64) -> Vec<String>
 /// How well `name` matches `query`, both in lower case, as Discord's search
 /// scores a channel or group: the whole name, its start, within it, each
 /// word within it, its letters in order. A channel's dashes match spaces.
-fn name_score(name: &str, query: &str) -> u32 {
+pub(super) fn name_score(name: &str, query: &str) -> u32 {
     // A channel's hyphens are its spaces, in the name and in what's typed
     // alike: "general-chat" finds #general-chat as "general chat" does.
     let name = name.replace('-', " ");

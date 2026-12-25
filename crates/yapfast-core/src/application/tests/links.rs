@@ -945,8 +945,8 @@ fn an_authorization_never_opens_an_address_that_isnt_a_web_page() {
 #[cfg(feature = "discord")]
 #[test]
 fn a_game_starts_once_its_app_is_authorized() {
-    let (room, game) = ("discord:10:11", yapfast_discord::games::GARTIC_PHONE);
-    let query = "client_id=1007373802981822582&scope=applications.commands&integration_type=1";
+    let (room, game) = ("discord:10:11", "7");
+    let query = "client_id=7&scope=applications.commands&integration_type=1";
     let play = || Action::PlayGame {
         room: room.into(),
         application: game.into(),
@@ -959,7 +959,7 @@ fn a_game_starts_once_its_app_is_authorized() {
     let plays = |effects: &[Effect], now: bool| {
         matches!(
             effects,
-            [Effect::Backend(Command::Discord(DiscordCommand::PlayGame { room: at, application, added }))]
+            [Effect::Backend(Command::Discord(DiscordCommand::PlayGame { room: at, application, added, link: None }))]
                 if at == room && application == game && *added == now
         )
     };
@@ -975,7 +975,7 @@ fn a_game_starts_once_its_app_is_authorized() {
         query: query.into(),
         result: Ok(chat::OAuthPreview {
             query: query.into(),
-            name: "Gartic Phone".into(),
+            name: "Colonist".into(),
             about: None,
             icon: None,
             bot: None,

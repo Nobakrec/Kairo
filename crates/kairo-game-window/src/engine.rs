@@ -6,6 +6,7 @@
 use std::{
     cell::{Cell, RefCell},
     io::BufRead,
+    path::PathBuf,
     sync::mpsc,
     time::{Duration, Instant},
 };
@@ -23,8 +24,8 @@ use webview2_com::{
 use windows::{
     Win32::{
         Foundation::{
-            COLORREF, E_POINTER, ERROR_FILE_NOT_FOUND, FILETIME, HWND, LPARAM, LRESULT, POINT,
-            RECT, WPARAM,
+            COLORREF, E_POINTER, ERROR_FILE_NOT_FOUND, FILETIME, HGLOBAL, HWND, LPARAM, LRESULT,
+            POINT, RECT, WPARAM,
         },
         Graphics::{
             Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute},
@@ -34,8 +35,15 @@ use windows::{
             },
         },
         System::{
-            Com::{COINIT_APARTMENTTHREADED, CoInitializeEx},
+            Com::{
+                CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+            },
+            DataExchange::{
+                AddClipboardFormatListener, CloseClipboard, GetClipboardData, OpenClipboard,
+                RemoveClipboardFormatListener,
+            },
             LibraryLoader::GetModuleHandleW,
+            Memory::{GlobalLock, GlobalSize, GlobalUnlock},
             Threading::{GetCurrentProcess, GetProcessTimes},
         },
         UI::{
@@ -44,7 +52,10 @@ use windows::{
                 MDT_EFFECTIVE_DPI, SetProcessDpiAwarenessContext,
             },
             Input::KeyboardAndMouse::SetFocus,
-            Shell::SHCreateMemStream,
+            Shell::{
+                Common::COMDLG_FILTERSPEC, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FileOpenDialog,
+                IFileOpenDialog, SHCreateMemStream, SIGDN_FILESYSPATH,
+            },
             WindowsAndMessaging::*,
         },
     },
@@ -78,12 +89,18 @@ const OLDEST_ENGINE: &str = "104.0.1293.44";
 /// Opens the engine's tools with the window, to look into a game.
 const TOOLS: &str = "YAPFAST_GAME_DEVTOOLS";
 
+/// The clipboard's format for text, and the longest address looked for there.
+const CF_UNICODETEXT: u32 = 13;
+const ADDRESS: usize = 512;
+
 thread_local! {
     static OPEN: RefCell<Option<Open>> = const { RefCell::new(None) };
     /// The window is minimized, and the engine rests.
     static RESTING: Cell<bool> = const { Cell::new(false) };
     /// How many messages the page sent Kairo, and Kairo the page.
     static MESSAGES: Cell<(u32, u32)> = const { Cell::new((0, 0)) };
+    /// The game's own website, when that's what the window shows.
+    static SITE: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
 /// The engine in the window, once it's there. Its objects are counted
@@ -372,6 +389,7 @@ fn obey(window: HWND, control: Control) {
         Control::Close => unsafe {
             let _ = DestroyWindow(window);
         },
+        Control::Pick => tell(&Report::Picked(pick(window).ok())),
         Control::Say(_) | Control::Ask { .. } | Control::Tell(_) => {
             let (said, told) = MESSAGES.get();
             MESSAGES.set((said, told + 1));
@@ -383,6 +401,97 @@ fn obey(window: HWND, control: Control) {
             }
         }
     }
+}
+
+/// The picture the person picks in Windows' own dialog, over the window,
+/// which goes on meanwhile. Closing the dialog is an error too.
+fn pick(window: HWND) -> windows::core::Result<PathBuf> {
+    // SAFETY: calls into the dialog's own objects, on a thread COM knows,
+    // with strings that live through each.
+    unsafe {
+        let dialog: IFileOpenDialog =
+            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+        dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
+            pszName: w!("Pictures"),
+            pszSpec: w!("*.png;*.jpg;*.jpeg;*.gif"),
+        }])?;
+        dialog.SetOptions(dialog.GetOptions()? | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST)?;
+        dialog.Show(Some(window))?;
+        let picked = dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
+        Ok(take_pwstr(picked).into())
+    }
+}
+
+/// Tells Kairo of an address of the game's own website that the person just
+/// copied in the window. What's copied anywhere else is nobody's business.
+fn copied(window: HWND) {
+    // SAFETY: it takes nothing.
+    if unsafe { GetForegroundWindow() } != window {
+        return;
+    }
+    let site = SITE.with_borrow(Clone::clone);
+    let Some((site, text)) = site.zip(clipboard(window)) else {
+        return;
+    };
+    let address = text.trim();
+    if within(address, &site) && !address.contains(char::is_whitespace) {
+        tell(&Report::Copied(address.to_owned()));
+    }
+}
+
+/// The text on the clipboard, when it's no longer than an address.
+fn clipboard(window: HWND) -> Option<String> {
+    // SAFETY: the clipboard is closed again once it opened, and its text is
+    // read within the size Windows says it has, while it's locked.
+    unsafe {
+        // Others that listen may be reading it too.
+        let mut tries = 5;
+        while let Err(error) = OpenClipboard(Some(window)) {
+            tries -= 1;
+            if tries == 0 {
+                tracing::warn!(%error, "could not read what was copied");
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let text = GetClipboardData(CF_UNICODETEXT).ok().and_then(|text| {
+            let text = HGLOBAL(text.0);
+            let start = GlobalLock(text).cast::<u16>();
+            if start.is_null() {
+                return None;
+            }
+            let units = (GlobalSize(text) / size_of::<u16>()).min(ADDRESS);
+            let units = std::slice::from_raw_parts(start, units);
+            let end = units.iter().position(|unit| *unit == 0);
+            let read = end.map(|end| String::from_utf16_lossy(&units[..end]));
+            let _ = GlobalUnlock(text);
+            read
+        });
+        let _ = CloseClipboard();
+        text
+    }
+}
+
+/// Whether `address` is one of `site`'s, which has no slash at its end.
+fn within(address: &str, site: &str) -> bool {
+    address
+        .strip_prefix(site)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#']))
+}
+
+/// Whether a download from `address` is a picture or file of `site`'s: made
+/// in its page, or from it or a server under its name.
+fn gives(address: &str, site: &str) -> bool {
+    let address = address.strip_prefix("blob:").unwrap_or(address);
+    let under = || {
+        let host = address
+            .strip_prefix("https://")?
+            .split(['/', '?', '#'])
+            .next()?;
+        let name = site.strip_prefix("https://")?;
+        host.strip_suffix(name)?.strip_suffix('.')
+    };
+    address.starts_with("data:image/") || within(address, site) || under().is_some()
 }
 
 /// Hands the window's page a message, as JSON.
@@ -455,7 +564,14 @@ unsafe extern "system" fn procedure(
                 };
                 return LRESULT(0);
             }
+            WM_CLIPBOARDUPDATE => {
+                copied(window);
+                return LRESULT(0);
+            }
             WM_DESTROY => {
+                if SITE.take().is_some() {
+                    let _ = RemoveClipboardFormatListener(window);
+                }
                 if let Some(open) = OPEN.take() {
                     let _ = open.controller.Close();
                 }
@@ -491,13 +607,23 @@ fn start(window: HWND, job: &Job) -> Result<()> {
                 B: shade.2,
             });
         }
-        restrict(&page)?;
-        answer(&environment, &page, job)?;
+        restrict(&page, job.site)?;
+        let first = if job.site {
+            SITE.set(Some(job.origin.clone()));
+            if let Err(error) = AddClipboardFormatListener(window) {
+                tracing::warn!(%error, "a game's links have to be pasted by hand");
+            }
+            &job.address
+        } else {
+            answer(&environment, &page, job)?;
+            listen_to_frame(&page, job)?;
+            PAGE_ADDRESS
+        };
         watch(window, &page, job)?;
         let open = Open { controller, page };
         open.fit(window);
         OPEN.set(Some(open.clone()));
-        open.page.Navigate(&HSTRING::from(PAGE_ADDRESS))?;
+        open.page.Navigate(&HSTRING::from(first))?;
         let _ = SetFocus(Some(window));
         if std::env::var_os(TOOLS).is_some_and(|on| on == "1") {
             let _ = open.page.OpenDevToolsWindow();
@@ -531,6 +657,9 @@ fn environment(job: &Job) -> Result<ICoreWebView2Environment> {
     unsafe {
         options.set_additional_browser_arguments(ARGUMENTS.into());
         options.set_target_compatible_browser_version(OLDEST_ENGINE.into());
+        // Discord's client has none, and a game with ads may wait for them.
+        // The games' folder holds nothing of the person's own browsing.
+        options.set_enable_tracking_prevention(false);
         // A crash stays on this computer.
         options.set_is_custom_crash_reporting_enabled(true);
     }
@@ -590,18 +719,20 @@ fn failure(error: webview2_com::Error) -> anyhow::Error {
 }
 
 /// Turns off what makes the window a browser: a game's page gets the frame
-/// it plays in, and nothing of the person's.
-fn restrict(page: &ICoreWebView2) -> windows::core::Result<()> {
+/// it plays in, and nothing of the person's. A game's own website keeps what
+/// one counts on: its questions, and the engine's word when it won't load.
+fn restrict(page: &ICoreWebView2, site: bool) -> windows::core::Result<()> {
     // SAFETY: calls into the engine's objects with plain values.
     unsafe {
         let settings = page.Settings()?;
         settings.SetAreDefaultContextMenusEnabled(false)?;
-        settings.SetAreDefaultScriptDialogsEnabled(false)?;
+        settings.SetAreDefaultScriptDialogsEnabled(site)?;
         settings.SetAreDevToolsEnabled(std::env::var_os(TOOLS).is_some())?;
         settings.SetAreHostObjectsAllowed(false)?;
-        settings.SetIsBuiltInErrorPageEnabled(false)?;
+        settings.SetIsBuiltInErrorPageEnabled(site)?;
         settings.SetIsStatusBarEnabled(false)?;
         settings.SetIsZoomControlEnabled(false)?;
+        settings.SetIsWebMessageEnabled(!site)?;
         // Newer engines' settings, each left as it is on one without it.
         if let Ok(settings) = settings.cast::<ICoreWebView2Settings3>() {
             settings.SetAreBrowserAcceleratorKeysEnabled(false)?;
@@ -618,7 +749,8 @@ fn restrict(page: &ICoreWebView2) -> windows::core::Result<()> {
         }
         // Microsoft would be asked about the game's address, which has the
         // ticket in it. The window loads nothing else, and downloads nothing.
-        if let Ok(settings) = settings.cast::<ICoreWebView2Settings8>() {
+        // A website may do both.
+        if !site && let Ok(settings) = settings.cast::<ICoreWebView2Settings8>() {
             settings.SetIsReputationCheckingRequired(false)?;
         }
     }
@@ -675,8 +807,8 @@ fn answer(
     }
 }
 
-/// Listens to the page and the engine for as long as the window is there.
-fn watch(window: HWND, page: &ICoreWebView2, job: &Job) -> windows::core::Result<()> {
+/// Listens to the window's own page and the game in its frame.
+fn listen_to_frame(page: &ICoreWebView2, job: &Job) -> windows::core::Result<()> {
     let game = job.address.clone();
     let open = json!({"open": {
         "title": job.title,
@@ -684,6 +816,7 @@ fn watch(window: HWND, page: &ICoreWebView2, job: &Job) -> windows::core::Result
         "origin": job.origin,
         "parameters": job.parameters,
         "dark": job.dark,
+        "links": job.links,
     }})
     .to_string();
     let mut token = 0;
@@ -717,38 +850,6 @@ fn watch(window: HWND, page: &ICoreWebView2, job: &Job) -> windows::core::Result
             })),
             &mut token,
         )?;
-        // The window stays on its page: links and pop-ups go nowhere, and a
-        // game that wants one opened asks Kairo.
-        page.add_NavigationStarting(
-            &NavigationStartingEventHandler::create(Box::new(|_, navigation| match navigation {
-                Some(to) if text(|address| to.Uri(address)) != PAGE_ADDRESS => to.SetCancel(true),
-                _ => Ok(()),
-            })),
-            &mut token,
-        )?;
-        page.add_NewWindowRequested(
-            &NewWindowRequestedEventHandler::create(Box::new(|_, asked| match asked {
-                Some(asked) => asked.SetHandled(true),
-                None => Ok(()),
-            })),
-            &mut token,
-        )?;
-        page.add_PermissionRequested(
-            &PermissionRequestedEventHandler::create(Box::new(|_, asked| match asked {
-                Some(asked) => asked.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY),
-                None => Ok(()),
-            })),
-            &mut token,
-        )?;
-        if let Ok(page) = page.cast::<ICoreWebView2_4>() {
-            page.add_DownloadStarting(
-                &DownloadStartingEventHandler::create(Box::new(|_, download| match download {
-                    Some(download) => download.SetCancel(true),
-                    None => Ok(()),
-                })),
-                &mut token,
-            )?;
-        }
         // The game's own load, among those of the frames in it.
         let loading = std::rc::Rc::new(std::cell::Cell::new(0));
         let loads = loading.clone();
@@ -797,7 +898,95 @@ fn watch(window: HWND, page: &ICoreWebView2, job: &Job) -> windows::core::Result
                 post(&page, &json!({"failed": why}).to_string())
             })),
             &mut token,
+        )
+    }
+}
+
+/// Listens to the engine for as long as the window is there.
+fn watch(window: HWND, page: &ICoreWebView2, job: &Job) -> windows::core::Result<()> {
+    let site = job.site.then(|| job.origin.clone());
+    let own = site.clone();
+    let mut token = 0;
+    // SAFETY: calls into the engine's objects, on the thread that made them,
+    // with values and strings that live through each.
+    unsafe {
+        // The window stays on its page, or the game's own website: a game
+        // that wants a link opened asks Kairo. A link one opens itself, which
+        // only some may, goes to Kairo too, when the person clicked it.
+        page.add_NavigationStarting(
+            &NavigationStartingEventHandler::create(Box::new(move |_, navigation| {
+                let Some(navigation) = navigation else {
+                    return Ok(());
+                };
+                let to = text(|to| navigation.Uri(to));
+                let Some(site) = &site else {
+                    return navigation.SetCancel(to != PAGE_ADDRESS);
+                };
+                if within(&to, site) {
+                    return Ok(());
+                }
+                navigation.SetCancel(true)?;
+                let mut clicked = BOOL::default();
+                navigation.IsUserInitiated(&mut clicked)?;
+                if clicked.as_bool() {
+                    tell(&Report::Link(to));
+                }
+                Ok(())
+            })),
+            &mut token,
         )?;
+        page.add_NewWindowRequested(
+            &NewWindowRequestedEventHandler::create(Box::new(|_, asked| {
+                let Some(asked) = asked else {
+                    return Ok(());
+                };
+                asked.SetHandled(true)?;
+                let mut clicked = BOOL::default();
+                asked.IsUserInitiated(&mut clicked)?;
+                if clicked.as_bool() {
+                    tell(&Report::Link(text(|to| asked.Uri(to))));
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        page.add_PermissionRequested(
+            &PermissionRequestedEventHandler::create(Box::new(|_, asked| {
+                let Some(asked) = asked else {
+                    return Ok(());
+                };
+                asked.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
+                // Sound is all a game may have without asking.
+                let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
+                asked.PermissionKind(&mut kind)?;
+                if kind == COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY {
+                    asked.SetState(COREWEBVIEW2_PERMISSION_STATE_ALLOW)?;
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        // A game's own website may give what was drawn on it to keep; nothing
+        // else downloads.
+        if let Ok(page) = page.cast::<ICoreWebView2_4>() {
+            page.add_DownloadStarting(
+                &DownloadStartingEventHandler::create(Box::new(move |_, download| {
+                    let Some(download) = download else {
+                        return Ok(());
+                    };
+                    download.SetCancel(true)?;
+                    if let Some(site) = &own {
+                        let file = download.DownloadOperation()?;
+                        if gives(&text(|to| file.Uri(to)), site) {
+                            download.SetCancel(false)?;
+                        }
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )?;
+        }
+        let framed = !job.site;
         page.add_ProcessFailed(
             &ProcessFailedEventHandler::create(Box::new(move |page, failed| {
                 let (Some(page), Some(failed)) = (page, failed) else {
@@ -812,7 +1001,7 @@ fn watch(window: HWND, page: &ICoreWebView2, job: &Job) -> windows::core::Result
                         tell(&Report::Failed(Failure::Engine));
                         DestroyWindow(window)
                     }
-                    COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED => {
+                    COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED if framed => {
                         post(&page, &json!({"failed": "The game crashed."}).to_string())
                     }
                     // The engine starts the others again itself.
@@ -850,5 +1039,37 @@ mod tests {
         );
         // A screen that says nothing.
         assert_eq!(centred(RECT::default(), 96).right, 1200);
+    }
+
+    #[test]
+    fn a_games_own_website_is_known_by_its_whole_name() {
+        let site = "https://example.com";
+        for address in ["", "/", "/en/?c=1", "?c=1"] {
+            assert!(within(&format!("{site}{address}"), site));
+        }
+        for address in [
+            "https://example.com.evil.test/",
+            "https://example.com@evil.test/",
+            "http://example.com/",
+            "https://www.example.com/",
+        ] {
+            assert!(!within(address, site), "{address}");
+        }
+        for address in [
+            "blob:https://example.com/1b4e",
+            "data:image/gif;base64,R0lG",
+            "https://example.com/album.gif",
+            "https://files.example.com/album.gif",
+        ] {
+            assert!(gives(address, site), "{address}");
+        }
+        for address in [
+            "blob:https://evil.test/1b4e",
+            "data:text/html,hi",
+            "https://evil-example.com/album.gif",
+            "https://files.example.com@evil.test/album.gif",
+        ] {
+            assert!(!gives(address, site), "{address}");
+        }
     }
 }

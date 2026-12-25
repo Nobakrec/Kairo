@@ -1053,6 +1053,26 @@ impl Api {
         read_json(response, JSON_LIMIT).await.map(Some)
     }
 
+    /// The games Discord's launcher offers this account; see
+    /// [`crate::games::shelf`].
+    pub(crate) async fn game_shelf(&self) -> Result<Value> {
+        self.json(self.request(Method::GET, "/activities/shelf"))
+            .await
+    }
+
+    /// The apps Discord's App Directory finds for `query`, games among them;
+    /// see [`crate::games::found`]. Asked for games alone, as Discord's client
+    /// can with `exclude_non_embedded_apps`, it finds nothing.
+    pub(crate) async fn find_games(&self, query: &str) -> Result<Value> {
+        let query: String = query.chars().take(100).collect();
+        let path = format!(
+            "/application-directory-static/search?query={}&page=1&page_size=25&locale={}",
+            encode(&query),
+            client::LOCALE,
+        );
+        self.json(self.request(Method::GET, &path)).await
+    }
+
     /// Joins the game of `application` going on in a channel, in the gateway
     /// `session`. Discord then tells of it over the gateway, as
     /// EMBEDDED_ACTIVITY_UPDATE_V2. It started games too once, as
@@ -1082,6 +1102,26 @@ impl Api {
         let body = json!({"session_id": session});
         self.empty(with_json(self.request(Method::POST, &path), &body))
             .await
+    }
+
+    /// Uploads a picture, given by its name, type and bytes, for a game in
+    /// `channel` to show; its address, which works for a while.
+    pub(crate) async fn upload_game_picture(
+        &self,
+        application: &str,
+        channel: &str,
+        file: (&str, &str, &[u8]),
+    ) -> Result<String> {
+        let path = format!("/applications/{application}/attachment?channel_id={channel}");
+        let (content_type, body) = form(&[], file);
+        let request = self
+            .request(Method::POST, &path)
+            .header(header::CONTENT_TYPE, content_type)
+            .body(body);
+        self.json(request).await?["attachment"]["url"]
+            .as_str()
+            .map(str::to_owned)
+            .context("could not understand Discord's answer")
     }
 
     /// A ticket for the page of a game in `channel`: Discord's proxy, which
@@ -2591,6 +2631,19 @@ impl Api {
         self.invite(request).await
     }
 
+    /// Makes an invite to `channel` that opens `application`'s game there;
+    /// its code.
+    pub(crate) async fn create_game_invite(
+        &self,
+        channel: &str,
+        application: &str,
+    ) -> Result<String> {
+        let path = format!("/channels/{channel}/invites");
+        let body = json!({"target_type": 2, "target_application_id": application});
+        self.invite(with_json(self.request(Method::POST, &path), &body))
+            .await
+    }
+
     /// The code of the invite a request made.
     async fn invite(&self, request: RequestBuilder) -> Result<String> {
         let response = self.execute(request).await?;
@@ -3528,7 +3581,7 @@ fn form_errors(body: &Value) -> Option<String> {
 const REQUESTS_CLOSED: u64 = 80000;
 const UNKNOWN_USERNAME: u64 = 80004;
 const ALREADY_FRIENDS: u64 = 80007;
-const UNKNOWN_APPLICATION: u64 = 10002;
+pub(crate) const UNKNOWN_APPLICATION: u64 = 10002;
 const UNKNOWN_INVITE: u64 = 10006;
 const INVALID_INVITE: u64 = 50020;
 const INVALID_REMOTE_AUTH_TICKET: u64 = 20042;
@@ -3702,11 +3755,7 @@ fn encode(segment: &str) -> String {
 /// Refuses a file from anywhere but Discord's CDN and media proxy, the GIF
 /// providers and games' pictures, or the test server.
 fn allowed(url: &str) -> Result<()> {
-    let test_file = client::test_server()
-        .and_then(|server| url.strip_prefix(server))
-        .is_some_and(|path| path.starts_with('/'));
-    if !discord_file(url)
-        && !test_file
+    if !on_cdn(url)
         && !crate::gifs::provider_media(url)
         && !crate::activity::outside_picture(url)
         && !url.starts_with(crate::profile::FAVICONS)
@@ -3714,6 +3763,14 @@ fn allowed(url: &str) -> Result<()> {
         bail!("not a Discord file");
     }
     Ok(())
+}
+
+/// Whether a file is on Discord's CDN or media proxy, or the test server.
+pub(crate) fn on_cdn(url: &str) -> bool {
+    discord_file(url)
+        || client::test_server()
+            .and_then(|server| url.strip_prefix(server))
+            .is_some_and(|path| path.starts_with('/'))
 }
 
 /// An attachment's link on Discord's CDN or media proxy, signed by its

@@ -292,7 +292,8 @@ slash command, where one may write, is written in the composer
   a time as the list nears its end; one's own reaction, or as a moderator
   anyone's, comes off from its row.
   Forward opens Discord's dialog (`forward.rs`): up to five conversations
-  the core finds, an optional message, the slowmode warning, Send.
+  the core finds, an optional message, the slowmode warning, Send. What [a
+  game](../discord/games.md#sharing) shares goes through it too.
   Delete Message opens a confirmation with the author's avatar, name and
   time above the rendered message text and link previews. Long previews
   scroll between the question and the action buttons. Close and Cancel

@@ -76,6 +76,15 @@ pub fn follow_link(app: &mut App, link: &str, at: iced::Point) -> Task<Message> 
         app.client.dispatch(Action::Open(room));
         return app.sync();
     }
+    // A room on a game's own website opens in the game's window.
+    if yapfast_core::games::available()
+        && yapfast_core::games::room_link(link).is_some()
+        && let Some(room) = app.client.state().selected.clone()
+    {
+        let link = link.to_owned();
+        app.client.dispatch(Action::JoinGameRoom { room, link });
+        return app.sync();
+    }
     // Discord's own links open their place here, when this client can show
     // it, and in the browser otherwise: an invite shows its server first
     // and joins only when asked.

@@ -4,8 +4,15 @@ use super::*;
 use crate::{
     api::RequestFailure,
     commands::{APP_HANDLER, ENTRY_POINT},
-    games::{self, Game},
+    games::{self, Game, Ready, Share},
 };
+
+/// The largest picture a game shares or shows, which is Discord's own limit
+/// with Nitro Basic.
+const PICTURE: usize = 50 << 20;
+
+/// What Discord's 404 for a game means.
+const GONE: &str = "Discord doesn't have this game anymore.";
 
 /// How long a game Discord was asked to start may take to begin. Its app
 /// answers within 3 seconds or Discord says it failed.
@@ -75,10 +82,103 @@ impl Discord {
             .unwrap_or_else(|_| Err(anyhow!("The game didn't start. Try again.")))
     }
 
+    /// The games to start, as Discord's launcher offers them.
+    pub async fn offered_games(&self) -> Result<Vec<games::Offered>> {
+        let shelf = self.api.game_shelf().await?;
+        let games = games::shelf(&shelf, self.adult());
+        let given = shelf["activities"].as_array().map_or(0, Vec::len);
+        tracing::info!(given, listed = games.len(), "Discord's launcher came");
+        Ok(games)
+    }
+
+    /// The games `query` finds among every one Discord has.
+    pub async fn find_games(&self, query: &str) -> Result<Vec<games::Offered>> {
+        let found = self.api.find_games(query).await?;
+        Ok(games::found(&found, self.adult()))
+    }
+
+    /// Whether Discord lets this account see what's for adults.
+    fn adult(&self) -> bool {
+        let snapshot = self.snapshots.borrow();
+        snapshot.account.as_ref().is_some_and(|me| me.nsfw_allowed)
+    }
+
     /// Leaves `game`, which ends once nobody plays it.
     pub async fn leave_game(&self, game: &Game) -> Result<()> {
         let session = self.session().await?;
         self.api.leave_game(game, &session).await
+    }
+
+    /// Makes ready what the game played in `channel` shares: its picture
+    /// downloaded, or its invite made.
+    pub async fn ready_to_share(&self, channel: &str, what: Share) -> Result<Ready> {
+        Ok(match what {
+            Share::Link { message, link } => Ready::Words(format!("{message}\n{link}")),
+            Share::Invite(application) => {
+                let code = self.api.create_game_invite(channel, &application).await?;
+                Ready::Words(format!("https://discord.gg/{code}"))
+            }
+            Share::Room(link) => Ready::Words(link),
+            Share::Picture(url) => {
+                let path = url.split(['?', '#']).next().unwrap_or_default();
+                let name = path.rsplit('/').next().filter(|name| name.contains('.'));
+                Ready::Picture {
+                    name: name.unwrap_or("game.png").to_owned(),
+                    data: self.download_now(&url, PICTURE).await?,
+                }
+            }
+        })
+    }
+
+    /// Sends what a game shares in `channel`, after the person's own `note`;
+    /// `silent` notifies nobody. The gateway shows it.
+    pub async fn share(
+        &self,
+        guild: &str,
+        channel: &str,
+        what: &Ready,
+        note: &str,
+        silent: bool,
+    ) -> Result<()> {
+        let (words, files) = match what {
+            Ready::Words(words) => (format!("{note}\n{words}"), vec![]),
+            Ready::Picture { name, data } => (note.to_owned(), vec![(name.clone(), data.clone())]),
+        };
+        let options = crate::api::Sending {
+            nonce: &message::nonce(),
+            reply: None,
+            ping_reply: false,
+            silent,
+        };
+        self.send(guild, channel, words.trim(), options, files)
+            .await
+            .map(drop)
+    }
+
+    /// Uploads the picture at `path` for the game of `application` in
+    /// `channel` to show; its address.
+    pub(crate) async fn upload_game_picture(
+        &self,
+        application: &str,
+        channel: &str,
+        path: &Path,
+    ) -> Result<String> {
+        let size = tokio::fs::metadata(path).await?.len();
+        if size > PICTURE as u64 {
+            bail!("That picture is too big.");
+        }
+        let data = tokio::fs::read(path).await?;
+        let kind = match data.as_slice() {
+            [0x89, b'P', b'N', b'G', ..] => "image/png",
+            [0xff, 0xd8, 0xff, ..] => "image/jpeg",
+            [b'G', b'I', b'F', b'8', ..] => "image/gif",
+            _ => bail!("Games take PNG, JPEG and GIF pictures."),
+        };
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let file = (&*name, kind, &*data);
+        self.api
+            .upload_game_picture(application, channel, file)
+            .await
     }
 
     /// See [`Api::game_ticket`].
@@ -140,9 +240,9 @@ impl Discord {
         let refused = match self.entry_point(application).await {
             Ok(command) => {
                 // An app answers only for accounts and servers that added
-                // it; Discord answers itself for its own Wordle and any app
-                // that leaves it to.
-                let answers = command["handler"] == APP_HANDLER && application != games::WORDLE;
+                // it; Discord answers itself for its own apps and any that
+                // leaves it to.
+                let answers = command["handler"] == APP_HANDLER && !games::own(application);
                 if answers && !here().await {
                     return Err(self.needs_app(application, guild).await);
                 }
@@ -174,14 +274,14 @@ impl Discord {
         if refuses && !here().await {
             return Err(self.needs_app(application, guild).await);
         }
-        Err(lost(refused, "Discord couldn't find this game."))
+        Err(lost(refused, GONE))
     }
 
     /// What adds a game's app, as an error to say so with.
     async fn needs_app(&self, application: &str, guild: Option<&str>) -> anyhow::Error {
         match self.api.rpc_application(application).await {
             Ok(value) => games::NeedsApp::of(application, &value, guild).into(),
-            Err(error) => lost(error, "Discord has no such game."),
+            Err(error) => lost(error, GONE),
         }
     }
 
@@ -200,10 +300,13 @@ impl Discord {
     }
 }
 
-/// `error`, or `why` in place of what Discord's 404 says of messages.
+/// `error`, or `why` in place of what Discord's 404 says of messages and
+/// applications.
 fn lost(error: anyhow::Error, why: &'static str) -> anyhow::Error {
     match api::request_failure(&error) {
-        RequestFailure::Discord(0) | RequestFailure::Http(404) => error.context(why),
+        RequestFailure::Discord(0 | api::UNKNOWN_APPLICATION) | RequestFailure::Http(404) => {
+            error.context(why)
+        }
         _ => error,
     }
 }

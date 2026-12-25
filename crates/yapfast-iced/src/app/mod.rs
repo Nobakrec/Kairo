@@ -183,6 +183,8 @@ pub struct App {
     pub(crate) delete_on_release: Option<String>,
     /// The message added to one being forwarded.
     pub forward: crate::forward::Forward,
+    /// How far Play a Game's list is scrolled, once it is.
+    pub games_scroll: Option<crate::sync::Scroll>,
     /// The confirmation's focused button: Delete (true) or Cancel.
     pub confirm_focus: bool,
     pub delete_preview: crate::dialogs::DeletePreview,
@@ -465,6 +467,7 @@ impl App {
             delete_held: false,
             delete_on_release: None,
             forward: Default::default(),
+            games_scroll: None,
             confirm_focus: true,
             delete_preview: crate::dialogs::DeletePreview::default(),
             asking: false,

@@ -1,6 +1,7 @@
 //! Kairo's Activities, from the dock's game button: the games going on in the
-//! call, to join, and those to start in it, each played in a window of its
-//! own (`crate::games`); where this computer can't show one, games whose own
+//! call, to join, the two to start in it that come first, and the rest of
+//! them (`crate::game_picker`), each played in a window of its own
+//! (`crate::games`); where this computer can't show one, games whose own
 //! websites host a room for a link (Gartic Phone), played in the browser
 //! while the call stays in Kairo; and the call opened in Discord, for an
 //! Activity Kairo doesn't offer.
@@ -8,13 +9,15 @@
 use std::borrow::Cow;
 
 use iced::{Element, widget::column};
-use yapfast_core::games::OFFERED;
 
 use super::popup_row;
 use crate::{app::Message, call::Event, controls::Check, games, pictures::Icon};
 
 /// The menu's width, a device menu's.
 pub const WIDTH: f32 = super::DEVICE_WIDTH;
+
+/// How many games to start the menu has of its own.
+const FIRST: usize = 2;
 
 /// Games with a website of their own that hosts a room for a link to
 /// share: their names and the page that starts one.
@@ -47,14 +50,31 @@ pub fn menu<'a>(ctx: crate::ctx::Ctx<'a>) -> Element<'a, Message> {
             row(label.into(), who.into(), Icon::Gamepad, press)
         }));
         rows.extend(
-            OFFERED
-                .iter()
-                .filter(|(id, _)| !going.iter().any(|game| game.application == *id))
-                .map(|&(id, name)| {
-                    let words = "Everyone in the call can join";
-                    row(name.into(), words.into(), Icon::Gamepad, play(id))
+            ctx.state
+                .listed_games(&ctx.layout.recent_games)
+                .into_iter()
+                .take(FIRST)
+                .filter(|game| !going.iter().any(|on| on.application == game.application))
+                .map(|game| {
+                    let words = match yapfast_core::games::site(&game.application) {
+                        Some(_) => "Friends join with a link",
+                        None => "Everyone in the call can join",
+                    };
+                    let press = play(&game.application);
+                    row(
+                        game.name.as_str().into(),
+                        words.into(),
+                        Icon::Gamepad,
+                        press,
+                    )
                 }),
         );
+        rows.push(row(
+            "More Games".into(),
+            "All the ones Discord has".into(),
+            Icon::Gamepad,
+            Some(Message::Games(games::Event::Pick(room.to_owned()))),
+        ));
     } else {
         rows.extend(IN_BROWSER.iter().map(|&(name, page)| {
             let press = Message::Call(Event::PlayInBrowser(page));

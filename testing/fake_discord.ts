@@ -6081,6 +6081,10 @@ const gamesFake: GamesFake = {
   user: (id) => wireUser(userById.get(id)!),
   live: (session) => [...sockets].some((ws) => ws.data.identified && ws.data.session === session),
   nextId: () => nextId(Date.now()),
+  keep: async (channel, file, filename, origin) => {
+    const data = new Uint8Array(await file.arrayBuffer());
+    return wireAttachment(addFile({ id: nextId(Date.now()), channel, filename, contentType: file.type, data, ...imageSize(data) }), origin);
+  },
 };
 
 async function api(req: Request, path: string, origin: string): Promise<Response> {
@@ -8556,6 +8560,8 @@ async function api(req: Request, path: string, origin: string): Promise<Response
       uses: 0,
       max_uses: maxUses,
       temporary: body.temporary === true,
+      // One to a game going on there.
+      ...(body.target_type === 2 ? { target_type: 2, target_application: { id: body.target_application_id } } : {}),
     };
     invites.push({ ...invite, location: where() });
     const { guild: _, channel: wire, ...rest } = invite;

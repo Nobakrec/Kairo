@@ -51,6 +51,8 @@ pub enum Layer {
     ServerSettings,
     ChannelSettings,
     Forwarding,
+    /// Play a Game.
+    Games,
     SwitchVoice,
     PersonDialog,
     Reactions,
@@ -82,7 +84,7 @@ pub enum Layer {
 }
 
 /// Every layer, in the order they take keys and Escape.
-const LAYERS: [Layer; 47] = [
+const LAYERS: [Layer; 48] = [
     Layer::Inbox,
     Layer::Mfa,
     Layer::ManageAccounts,
@@ -106,6 +108,7 @@ const LAYERS: [Layer; 47] = [
     Layer::ServerSettings,
     Layer::ChannelSettings,
     Layer::Forwarding,
+    Layer::Games,
     Layer::SwitchVoice,
     Layer::PersonDialog,
     Layer::Reactions,
@@ -196,6 +199,7 @@ impl Layer {
                 | Layer::ServerSettings
                 | Layer::ChannelSettings
                 | Layer::Forwarding
+                | Layer::Games
                 | Layer::SwitchVoice
                 | Layer::PersonDialog
                 | Layer::Reactions
@@ -226,6 +230,7 @@ impl Layer {
             Layer::Inbox
                 | Layer::SelectMenu
                 | Layer::Forwarding
+                | Layer::Games
                 | Layer::CallPopup
                 | Layer::FullCall
                 | Layer::Picker
@@ -261,6 +266,7 @@ impl Layer {
                 | Layer::ManageAccounts
                 | Layer::PersonDialog
                 | Layer::Forwarding
+                | Layer::Games
                 | Layer::Settings
                 | Layer::ServerSettings
                 | Layer::ChannelSettings
@@ -308,6 +314,7 @@ impl App {
             Layer::ServerSettings => self.server_screen.is_open(),
             Layer::ChannelSettings => self.channel_screen.is_open(),
             Layer::Forwarding => state.forwarding.is_some(),
+            Layer::Games => state.pick_game.is_some(),
             Layer::SwitchVoice => state.switch_voice.is_some(),
             Layer::PersonDialog => state.person_dialog.is_some(),
             Layer::Reactions => state.reactions.is_some(),
@@ -674,6 +681,7 @@ impl App {
                 let mut cx = crate::ctx::cx!(self);
                 self.forward.update(crate::forward::Event::Close, &mut cx)
             }
+            Layer::Games => crate::games::update(self, crate::games::Event::Close),
             Layer::SwitchVoice => crate::call::update(self, crate::call::Event::Switch(false)),
             Layer::Reactions => {
                 let mut cx = crate::ctx::cx!(self);

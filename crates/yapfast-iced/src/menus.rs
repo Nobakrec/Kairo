@@ -295,9 +295,8 @@ pub enum MenuAct {
     Spoiler(crate::composer::Writing),
     /// Kairo: shows or hides how what's written will look.
     Preview(crate::composer::Writing),
-    /// Kairo: starts one of Discord's games, by its application, in the
-    /// conversation on screen.
-    PlayGame(&'static str),
+    /// Kairo: opens Play a Game, for the conversation on screen.
+    PlayGame,
     /// The composer's + menu.
     Upload,
     /// Create Thread, from the composer's + or a message; View Thread.
@@ -1601,16 +1600,10 @@ pub fn act(
             app.win.menu = None;
             app.update(Message::Write(crate::composer::Event::TogglePreview(which)))
         }
-        MenuAct::PlayGame(application) => {
-            let Some(room) = app.client.state().selected.clone() else {
-                return focus;
-            };
-            let play = crate::games::Event::Play {
-                room,
-                application: application.to_owned(),
-            };
-            Task::batch([focus, crate::games::update(app, play)])
-        }
+        MenuAct::PlayGame => match app.client.state().selected.clone() {
+            Some(room) => crate::games::update(app, crate::games::Event::Pick(room)),
+            None => focus,
+        },
         MenuAct::Upload => Task::batch([focus, crate::uploads::attach(app)]),
         MenuAct::NewThread if item.is_empty() => {
             app.client

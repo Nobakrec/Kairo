@@ -72,6 +72,7 @@ mod forum;
 mod forward;
 mod found;
 mod frame;
+mod game_picker;
 mod games;
 use yapfast_iced_kit::frames;
 mod friends;

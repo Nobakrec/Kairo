@@ -2,16 +2,18 @@
 """Stands in for Kairo's game window where there's none: a headless Chromium,
 through Playwright, that shows crates/kairo-game-window/src/page.html with the
 test game (game.html) in its frame, as the window on Windows does with
-WebView2. YAPFAST_GAME_WINDOW names it to Kairo; see README.md.
+WebView2. A game on its own website gets site.html, and what's copied there
+goes to Kairo. YAPFAST_GAME_WINDOW names it to Kairo; see README.md.
 
 A test tells it what to do as the person would, a line at a time on
 127.0.0.1:$KAIRO_GAME_PORT (18440), and gets a line of JSON back:
-  click SELECTOR       a click in the window's own page
+  click SELECTOR       a click in the window's own page, or the website
   game SELECTOR        a click in the game
   type TEXT            keys, wherever the focus is
+  pick [FILE]          the picture picked for a game that wants one, or none
   results              what the game found (its `window.results`)
   run SCRIPT           what a line of JavaScript gives in the game
-  text SELECTOR        what the window's own page says there
+  text SELECTOR        what the window's own page says there, or the website
   requests             every address asked for
   shot FILE            a picture of the window
   reload               the window loads the game again (one that reloads
@@ -27,7 +29,7 @@ import os
 import sys
 from pathlib import Path
 
-from playwright.async_api import async_playwright
+from playwright.async_api import Error, async_playwright
 
 HERE = Path(__file__).resolve().parent
 WINDOW = HERE.parent.parent / "crates/kairo-game-window/src"
@@ -44,6 +46,10 @@ if (window === window.top) {
   window.kairoGives = (data) => { for (const listener of listeners) listener({ data }); };
 }
 """
+
+
+# What's copied on a game's own website, as Windows tells the window of it.
+COPIES = "if (window === window.top) navigator.clipboard.writeText = (text) => window.kairoCopied(text);"
 
 
 def tell(line: str) -> None:
@@ -82,8 +88,24 @@ async def main() -> None:
                     },
                 )
                 return
-            if request.is_navigation_request() and request.frame == page.main_frame:
+            if request.is_navigation_request():
+                try:
+                    top = request.frame == page.main_frame
+                except Error:
+                    # A link the page opens itself, whose window isn't there
+                    # yet, goes to Kairo instead.
+                    tell(json.dumps({"link": request.url}))
+                    await route.abort()
+                    return
+            else:
+                top = False
+            if top:
+                if job["site"] and request.url.startswith(job["origin"] + "/"):
+                    await route.fulfill(body=(HERE / "site.html").read_text(), headers={"content-type": "text/html; charset=utf-8"})
+                    return
                 # The window stays on its page: this answer changes nothing.
+                if job["site"]:
+                    tell(json.dumps({"link": request.url}))
                 await route.fulfill(status=204)
                 return
             if request.url.startswith("http://localhost:"):
@@ -107,18 +129,19 @@ async def main() -> None:
             )
 
         await context.route("**/*", answer)
-        await page.add_init_script(SHIM)
+        await page.add_init_script(COPIES if job["site"] else SHIM)
 
         async def give(message) -> None:
             await page.evaluate("(data) => window.kairoGives(data)", message)
 
         async def heard(_source, line) -> None:
             if line == "ready":
-                await give({"open": {key: job[key] for key in ("title", "address", "origin", "parameters", "dark")}})
+                await give({"open": {key: job[key] for key in ("title", "address", "origin", "parameters", "dark", "links")}})
             else:
                 tell(line)
 
         await page.expose_binding("kairoHeard", heard)
+        await page.expose_binding("kairoCopied", lambda _source, text: tell(json.dumps({"copied": text})))
 
         # The window says so when the game's own page doesn't load.
         def failed(request) -> None:
@@ -126,14 +149,17 @@ async def main() -> None:
                 asyncio.ensure_future(give({"failed": "The game didn't load. Check your connection."}))
 
         page.on("requestfailed", failed)
-        await page.goto(PAGE)
+
+        page.on("popup", lambda popup: asyncio.ensure_future(popup.close()))
+        await page.goto(job["address"] if job["site"] else PAGE)
 
         async def obey() -> None:
             while line := await controls.readline():
                 control = json.loads(line)
                 if control == "close":
                     break
-                if control != "front":
+                # The person's picture comes with a test's `pick`.
+                if control not in ("front", "pick"):
                     await give(control)
             closed.set()
 
@@ -150,6 +176,8 @@ async def main() -> None:
                         await game.click(rest, timeout=5000)
                     elif verb == "type":
                         await page.keyboard.type(rest)
+                    elif verb == "pick":
+                        tell(json.dumps({"picked": rest or None}))
                     elif verb == "results":
                         value = await game.evaluate("window.results")
                     elif verb == "run":

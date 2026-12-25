@@ -1,26 +1,44 @@
 //! Kairo's Discord games: the line over a conversation for a game going on
-//! in its channel, with Join or, for the one played here, Show and Leave;
-//! and the games the composer's + starts. The call's game button has them
-//! too (`call/popups/activities.rs`). The game itself has a window of its own
-//! (`yapfast_core::games`). See docs/discord/games.md.
+//! in its channel, with Join or, for the one played here, Show and Leave.
+//! Play a Game (`game_picker.rs`) starts one, from the composer's + and the
+//! call's game button (`call/popups/activities.rs`). The game itself has a
+//! window of its own (`yapfast_core::games`). See docs/discord/games.md.
 
-use iced::{Element, Length, Task, widget::text};
+use std::time::Duration;
+
+use iced::{Element, Length, Task, widget::operation, widget::text};
 use yapfast_core::{
     application::{Action, GameHere},
-    games::{OFFERED, available},
+    games::available,
 };
 
 use crate::{
+    after,
     app::{App, Message},
     controls::{Kind, action},
-    menus::{MenuAct, MenuRow},
+    game_picker,
     pictures::Icon,
+    sync::Scroll,
 };
+
+/// How long after the last letter a search is looked for further.
+const STOPPED: Duration = Duration::from_millis(400);
 
 #[derive(Clone, Debug)]
 pub enum Event {
+    /// Open Play a Game, for a game in this room; search it; scroll it; or
+    /// close it.
+    Pick(String),
+    Search(String),
+    /// She stopped typing this, a moment ago: look for more by it.
+    Find(String),
+    Scrolled(Scroll),
+    Close,
     /// Start a game in a channel, or join the one going on there.
-    Play { room: String, application: String },
+    Play {
+        room: String,
+        application: String,
+    },
     /// Bring the window of the game played here forward.
     Show,
     /// Close it, which leaves the game.
@@ -28,27 +46,47 @@ pub enum Event {
 }
 
 pub fn update(app: &mut App, event: Event) -> Task<Message> {
-    crate::call::popups::close_popup(app);
-    app.client.dispatch(match event {
-        Event::Play { room, application } => Action::PlayGame { room, application },
-        Event::Show => Action::FocusGame,
-        Event::Leave => Action::LeaveGame,
-    });
-    app.sync()
-}
-
-/// The composer's + menu's row, which opens the games to start here.
-pub fn menu_row() -> MenuRow {
-    let games = OFFERED
-        .iter()
-        .map(|(application, name)| {
-            MenuRow::new(MenuAct::PlayGame(application), name, Icon::Gamepad)
-        })
-        .collect();
-    MenuRow {
-        submenu: games,
-        ..MenuRow::new(MenuAct::PlayGame(""), "Play a Game", Icon::Gamepad)
+    if let Event::Scrolled(scroll) = event {
+        app.games_scroll = Some(scroll);
+        return app.ask();
     }
+    crate::call::popups::close_popup(app);
+    let (act, then) = match event {
+        Event::Pick(room) => (
+            Action::PickGame(room),
+            operation::focus(game_picker::SEARCH),
+        ),
+        Event::Search(query) => {
+            let find = Message::Games(Event::Find(query.clone()));
+            let then = [game_picker::to_top(), after(STOPPED, find)];
+            (Action::SearchGames(query), Task::batch(then))
+        }
+        Event::Find(query) => {
+            let pick = app.client.state().pick_game.as_ref();
+            if pick.is_none_or(|pick| pick.query != query) {
+                return Task::none();
+            }
+            (Action::MoreGames, Task::none())
+        }
+        Event::Play { room, application } => {
+            game_picker::played(app, &application);
+            (Action::PlayGame { room, application }, Task::none())
+        }
+        Event::Show => (Action::FocusGame, Task::none()),
+        Event::Leave => (Action::LeaveGame, Task::none()),
+        Event::Close | Event::Scrolled(_) => (Action::CloseGames, Task::none()),
+    };
+    let open = app.client.state().pick_game.is_some();
+    let icons = open.then(|| game_picker::icons(app));
+    app.client.dispatch(act);
+    let back = match icons {
+        Some(icons) if app.client.state().pick_game.is_none() => {
+            game_picker::release(app, icons);
+            crate::composer::refocus(app)
+        }
+        _ => Task::none(),
+    };
+    Task::batch([app.sync(), then, back])
 }
 
 /// Whether games may be started in the conversation on screen: one of

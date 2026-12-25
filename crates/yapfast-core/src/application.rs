@@ -78,7 +78,7 @@ pub use connected_apps::{ConnectedAppsPage, account_key};
 pub use cosmetics::Cosmetics;
 pub use forum::{ForumInfo, ForumPost, ForumPosts, ForumView};
 #[cfg(feature = "discord")]
-pub use games::{GameHere, PlayedGame};
+pub use games::{GameHere, GameShare, OfferedGames, PickGame, PlayedGame};
 pub use gifs::{AskedPicture, GifPicker, GifPicture, GifView};
 pub use gift::GiftDialog;
 pub use interactions::{InteractionModal, Interactions, ModalField, SelectChoice, SelectMenu};
@@ -487,6 +487,32 @@ pub struct Forwarding {
     /// Those chosen when the search last changed, which list first while
     /// it's empty; see [`AppState::forward_places`].
     pub pinned: Vec<String>,
+    /// What a game played in `room` shares, in place of a message.
+    #[cfg(feature = "discord")]
+    pub share: Option<GameShare>,
+}
+
+impl Forwarding {
+    /// Whether it's something a game shares, rather than a message.
+    pub fn of_game(&self) -> bool {
+        #[cfg(feature = "discord")]
+        return self.share.is_some();
+        #[cfg(not(feature = "discord"))]
+        false
+    }
+
+    /// Tells the game whose share this was that it's over, and whether
+    /// anyone was sent it; nothing for a message.
+    fn over(&self, sent: bool) -> Vec<Effect> {
+        #[cfg(feature = "discord")]
+        if let Some(share) = &self.share {
+            let (id, sent) = (share.id, sent || share.sent);
+            let command = DiscordCommand::GameShared { id, sent };
+            return vec![Effect::Backend(Command::Discord(command))];
+        }
+        let _ = sent;
+        vec![]
+    }
 }
 
 /// The conversations this account used, which rank where a message is
@@ -730,6 +756,12 @@ pub struct AppState {
     pub game_names: HashMap<String, String>,
     #[cfg(feature = "discord")]
     pub game: Option<PlayedGame>,
+    /// The games to start, and Play a Game, the dialog that lists them,
+    /// while it's open.
+    #[cfg(feature = "discord")]
+    pub offered_games: OfferedGames,
+    #[cfg(feature = "discord")]
+    pub pick_game: Option<PickGame>,
     /// DMs pinned to the top of the DM list on this device, by room id, the
     /// first pinned first.
     pub pinned: Vec<String>,
@@ -1411,6 +1443,7 @@ impl AppState {
             || self.select_menu.is_some()
             || !self.mfa.is_empty()
             || self.forwarding.is_some()
+            || self.picking_game()
             || self.new_dm.is_some()
             || self.add_friend.is_some()
             || self.manage_accounts.is_some()
@@ -1437,6 +1470,14 @@ impl AppState {
             || self.group_edit.is_some()
             || self.switch_voice.is_some()
             || self.viewer.is_some()
+    }
+
+    /// Whether Play a Game is open.
+    fn picking_game(&self) -> bool {
+        #[cfg(feature = "discord")]
+        return self.pick_game.is_some();
+        #[cfg(not(feature = "discord"))]
+        false
     }
 
     /// The most places the back arrow remembers.
@@ -2853,10 +2894,28 @@ pub enum Action {
         room: String,
         application: String,
     },
+    /// Join the room this link opens on a game's own website, which somebody
+    /// in the channel or DM `room` names made.
+    #[cfg(feature = "discord")]
+    JoinGameRoom {
+        room: String,
+        link: String,
+    },
     #[cfg(feature = "discord")]
     FocusGame,
     #[cfg(feature = "discord")]
     LeaveGame,
+    /// Open Play a Game, for a game in the channel or DM this room is;
+    /// search it; look for more by the search among all of Discord's; or
+    /// close it.
+    #[cfg(feature = "discord")]
+    PickGame(String),
+    #[cfg(feature = "discord")]
+    SearchGames(String),
+    #[cfg(feature = "discord")]
+    MoreGames,
+    #[cfg(feature = "discord")]
+    CloseGames,
     CloseJoin,
     /// Open a clicked authorization link, by its query; pick the
     /// server it installs to, by its Discord id; authorize it; or
@@ -3320,6 +3379,9 @@ pub enum Effect {
     KeepDiscordLoginInFile,
     /// Open this web page in the browser.
     OpenPage(String),
+    /// Bring Kairo's window to the front: something in it waits for the
+    /// person, who is in a game's.
+    ShowWindow,
     /// Ask before opening this address outside Yapfast, as a masked link
     /// does: a Rich Presence button's, which Discord's client opens as
     /// untrusted.
@@ -4956,8 +5018,8 @@ impl Application {
             Action::SearchForward(query) => self.search_forward(query),
             Action::Forward(note) => self.forward(note),
             Action::CloseForward => {
-                self.state.forwarding = None;
-                vec![]
+                let forwarding = self.state.forwarding.take();
+                forwarding.map_or_else(Vec::new, |closed| closed.over(false))
             }
             Action::ToggleSwitcher => self.toggle_switcher(),
             Action::SearchSwitcher(query) => {
@@ -5401,9 +5463,25 @@ impl Application {
             #[cfg(feature = "discord")]
             Action::PlayGame { room, application } => self.play_game(room, application, false),
             #[cfg(feature = "discord")]
+            Action::JoinGameRoom { room, link } => self.join_game_room(room, link),
+            #[cfg(feature = "discord")]
             Action::FocusGame => self.focus_game(),
             #[cfg(feature = "discord")]
             Action::LeaveGame => self.leave_game(),
+            #[cfg(feature = "discord")]
+            Action::PickGame(room) => self.pick_game(room),
+            #[cfg(feature = "discord")]
+            Action::SearchGames(query) => {
+                self.search_games(query);
+                vec![]
+            }
+            #[cfg(feature = "discord")]
+            Action::MoreGames => self.more_games(),
+            #[cfg(feature = "discord")]
+            Action::CloseGames => {
+                self.state.pick_game = None;
+                vec![]
+            }
             Action::CloseJoin => {
                 self.state.join = None;
                 vec![]
@@ -6148,6 +6226,9 @@ impl Application {
             | Event::GameFailed { .. }
             | Event::GameNeedsApp { .. }
             | Event::GameNamed { .. }
+            | Event::GamesOffered(_)
+            | Event::MoreGames { .. }
+            | Event::GameShares { .. }
             | Event::GameLink(_) => return self.game_event(event),
             Event::DiscordActivityStarted(channel) => {
                 let voice = &self.state.voice;
@@ -7015,7 +7096,7 @@ impl Application {
                 request,
                 room,
                 result,
-            } => self.forwarded(request, room, result),
+            } => return self.forwarded(request, room, result),
             Event::PollPosted { room, result } => self.poll_posted(room, result),
             Event::Draft { room, body } => {
                 // Text typed since opening the room wins over the saved draft.

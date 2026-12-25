@@ -7,11 +7,14 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use yapfast_discord::games::{
-    GARTIC_PHONE, Game, NeedsApp, WORDLE,
+    Game, NeedsApp, Share, WORDLE,
     bridge::{Application, Bridge, Do, Question},
 };
 
 use super::*;
+
+/// One whose app has to be added first.
+const COLONIST: &str = "1400000000000000988";
 
 /// The requests about games the fake got, oldest first, as `METHOD path`.
 fn asked(server: &str) -> Vec<String> {
@@ -63,15 +66,15 @@ async fn starts_joins_and_leaves_a_game() {
     // adding no app.
     post_control(
         server,
-        &format!("/_control/game?user=bob&channel={general}&app={GARTIC_PHONE}"),
+        &format!("/_control/game?user=bob&channel={general}&app={COLONIST}"),
         "",
     );
     snapshot_where(discord, |snapshot| !snapshot.games.is_empty()).await;
-    let gartic = discord
-        .play(Some(guild), general, GARTIC_PHONE, false)
+    let colonist = discord
+        .play(Some(guild), general, COLONIST, false)
         .await
         .unwrap();
-    assert_eq!(gartic.people(), [fixture.bob.as_str(), &me]);
+    assert_eq!(colonist.people(), [fixture.bob.as_str(), &me]);
     assert_eq!(
         asked(server),
         [
@@ -81,7 +84,7 @@ async fn starts_joins_and_leaves_a_game() {
                 "POST /applications/{WORDLE}/activities/{}/instances/{}/leave",
                 wordle.location, wordle.instance
             ),
-            format!("POST /activities/{general}/{GARTIC_PHONE}"),
+            format!("POST /activities/{general}/{COLONIST}"),
         ]
     );
 
@@ -95,23 +98,29 @@ async fn starts_joins_and_leaves_a_game() {
         refused.to_string(),
         "You aren't allowed to start this game here."
     );
+    // One Discord dropped says so, rather than something of messages.
+    let gone = discord.play(Some(guild), general, "1007373802981822582", false);
+    assert_eq!(
+        gone.await.unwrap_err().to_string(),
+        "Discord doesn't have this game anymore."
+    );
 }
 
-/// Gartic Phone's app has to be added before it starts, which only the
-/// person does; then it starts.
+/// An app that answers for itself has to be added before its game starts,
+/// which only the person does; then it starts.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "starts testing/fake_discord.ts with bun; run scripts/test-fake-discord"]
 async fn a_game_starts_once_its_app_is_added() {
     let fixture = Fixture::start("adds_a_game").await;
     let (discord, server) = (&fixture.discord, fixture.server);
     let (guild, general) = (fixture.guild.as_str(), fixture.general.as_str());
-    let start = |added| discord.play(Some(guild), general, GARTIC_PHONE, added);
+    let start = |added| discord.play(Some(guild), general, COLONIST, added);
 
     let refused = start(false).await.unwrap_err();
     let needs = refused.downcast::<NeedsApp>().unwrap();
     assert_eq!(
         needs.query,
-        format!("client_id={GARTIC_PHONE}&scope=applications.commands&integration_type=1")
+        format!("client_id={COLONIST}&scope=applications.commands&integration_type=1")
     );
     // Said to be added when it isn't, it's refused rather than asked again.
     let refused = start(true).await.unwrap_err();
@@ -120,17 +129,18 @@ async fn a_game_starts_once_its_app_is_added() {
     let request = yapfast_discord::oauth::Request::parse(&needs.query).unwrap();
     assert!(request.user_install && !request.guild_install());
     let preview = discord.oauth_preview(&request).await.unwrap();
-    assert_eq!(preview.name, "Gartic Phone");
+    assert_eq!(preview.name, "Colonist");
     discord.authorize_oauth(&request, None).await.unwrap();
 
     let game = start(true).await.unwrap();
-    assert_eq!(game.application, GARTIC_PHONE);
-    let index = format!("GET /applications/{GARTIC_PHONE}/application-command-index");
+    assert_eq!(game.application, COLONIST);
+    let index = format!("GET /applications/{COLONIST}/application-command-index");
     assert_eq!(
         asked(server),
         [
             &index,
             &index,
+            "POST /interactions",
             "POST /oauth2/authorize",
             &index,
             "POST /interactions"
@@ -151,6 +161,7 @@ impl Page {
             id: game.application.clone(),
             name: "Wordle".into(),
             user_install: true,
+            links: false,
         };
         let bridge = Bridge::new(
             discord.clone(),
@@ -160,6 +171,14 @@ impl Page {
             tell,
         );
         Self { bridge, told }
+    }
+
+    /// The page says who it is, as its first word.
+    async fn greet(&mut self, game: &str) {
+        let hello =
+            json!([0, {"v": 1, "encoding": "json", "client_id": game, "frame_id": "frame"}]);
+        self.bridge.said(hello);
+        assert_eq!(self.frame().await["evt"], json!("READY"));
     }
 
     fn send(&self, cmd: &str, args: Value) {
@@ -190,12 +209,139 @@ impl Page {
         self.frame().await
     }
 
+    async fn shares(&mut self) -> (u64, Share) {
+        match self.next().await {
+            Do::Share { id, what } => (id, what),
+            other => panic!("expected something to share, not {other:?}"),
+        }
+    }
+
     async fn question(&mut self) -> (u64, Question) {
         match self.next().await {
             Do::Ask { id, question } => (id, question),
             other => panic!("expected a question, not {other:?}"),
         }
     }
+}
+
+/// What Discord's launcher offers, and what a game's Share, Invite and
+/// picture buttons give a chat.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts testing/fake_discord.ts with bun; run scripts/test-fake-discord"]
+async fn lists_games_and_sends_what_one_shares() {
+    let fixture = Fixture::start("shares_from_a_game").await;
+    let (discord, server) = (&fixture.discord, fixture.server);
+    let (guild, general) = (fixture.guild.as_str(), fixture.general.as_str());
+    let me = fixture.snapshot.user_id.clone().unwrap();
+
+    let games = discord.offered_games().await.unwrap();
+    let names: Vec<_> = games.iter().map(|game| game.name.as_str()).collect();
+    assert!(names.contains(&"Wordle") && names.contains(&"Watch Together"));
+    // Alice is an adult; one Discord is still making lists for nobody.
+    assert!(names.contains(&"Grown-Up Casino") && !names.contains(&"Unfinished"));
+    // Gartic Phone isn't one of Discord's, and lists all the same.
+    let without: Vec<_> = games.iter().filter(|game| game.icon.is_none()).collect();
+    assert_eq!((without.len(), &*without[0].name), (1, "Gartic Phone"));
+    // Any other Discord has is found by name, and starts like the rest.
+    let found = discord.find_games("scribble & skribbl").await.unwrap();
+    assert!(found.is_empty(), "the words go whole");
+    let found = discord.find_games("SKRIB").await.unwrap();
+    let theirs: Vec<_> = found.iter().map(|game| game.name.as_str()).collect();
+    assert_eq!(theirs, ["Skribbl", "Skribbl Night"], "games, no bots");
+    assert_eq!(found[0].about, "Draw and guess.");
+    assert!(!names.contains(&"Skribbl"));
+    let skribbl = &found[0].application;
+    let game = discord.play(Some(guild), general, skribbl, false).await;
+    discord.leave_game(&game.unwrap()).await.unwrap();
+    post_control(server, "/_control/game-list-fails", "");
+    assert!(discord.offered_games().await.is_err());
+
+    let game = discord
+        .play(Some(guild), general, WORDLE, false)
+        .await
+        .unwrap();
+    let mut page = Page::open(discord, &game);
+    page.greet(WORDLE).await;
+
+    let mut live = discord.live();
+    let mut message = async || {
+        live_where(&mut live, |event| match event {
+            Live::Created(message) if message.author_id == me => Some(message),
+            _ => None,
+        })
+        .await
+    };
+    let send = async |what: Share, note: &str| {
+        let ready = discord.ready_to_share(general, what).await.unwrap();
+        let sent = discord.share(guild, general, &ready, note, false).await;
+        sent.unwrap();
+    };
+
+    // A link, with the game's words, which don't call everyone.
+    page.send(
+        "SHARE_LINK",
+        json!({"message": "I won, @everyone!", "custom_id": "round 7"}),
+    );
+    let (id, what) = page.shares().await;
+    let link =
+        format!("https://discord.com/activities/{WORDLE}?referrer_id={me}&custom_id=round+7");
+    let words = "I won, @\u{200b}everyone!";
+    assert_eq!(
+        what,
+        Share::Link {
+            message: words.into(),
+            link: link.clone(),
+        }
+    );
+    send(what, "Look:").await;
+    assert_eq!(message().await.content, format!("Look:\n{words}\n{link}"));
+    page.bridge.answered(id, true);
+    let answer = page.frame().await;
+    assert_eq!(
+        answer["data"],
+        json!({"success": true, "didCopyLink": false, "didSendMessage": true})
+    );
+
+    // An invite that opens the game: the page hears at once.
+    page.send("OPEN_INVITE_DIALOG", Value::Null);
+    let (_, what) = page.shares().await;
+    assert_eq!(page.frame().await["data"], Value::Null);
+    send(what, "").await;
+    let invited = message().await.content;
+    let invites: Value =
+        serde_json::from_str(&control(server, "GET", "/_control/invites", "")).unwrap();
+    let invite = invites.as_array().unwrap().last().unwrap();
+    assert_eq!(
+        invited,
+        format!("https://discord.gg/{}", invite["code"].as_str().unwrap())
+    );
+    assert_eq!(invite["target_application"]["id"], json!(WORDLE));
+
+    // A picture she picks goes to Discord, and then to a chat.
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("hello.gif");
+    let picture = include_bytes!("../../../../testing/fixtures/gifs/hello.gif");
+    std::fs::write(&file, picture).unwrap();
+    page.send("INITIATE_IMAGE_UPLOAD", Value::Null);
+    assert_eq!(page.next().await, Do::Pick);
+    page.bridge.picked(Some(file));
+    let uploaded = page.frame().await["data"]["image_url"].clone();
+    page.send("OPEN_SHARE_MOMENT_DIALOG", json!({"mediaUrl": uploaded}));
+    let (id, what) = page.shares().await;
+    assert_eq!(what, Share::Picture(uploaded.as_str().unwrap().into()));
+    send(what, "").await;
+    let sent = message().await;
+    assert_eq!(sent.attachments[0].name, "hello.gif");
+    page.bridge.answered(id, false);
+    assert_eq!(page.frame().await["data"], Value::Null);
+
+    // Right after no, a page can't ask again; nor ever share what isn't
+    // Discord's.
+    let again = page.ask("SHARE_LINK", json!({"message": "Please"})).await;
+    assert_eq!(again["data"]["code"], json!(5011));
+    let outside = json!({"mediaUrl": "https://example.com/a.png"});
+    let outside = page.ask("OPEN_SHARE_MOMENT_DIALOG", outside).await;
+    assert_eq!(outside["data"]["code"], json!(4000));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -214,7 +360,7 @@ async fn a_games_page_gets_what_the_person_allowed() {
     // game's page is turned away.
     page.send("GET_PLATFORM_BEHAVIORS", json!({}));
     let hello = |client: &str| json!([0, {"v": 1, "encoding": "json", "client_id": client, "frame_id": "frame"}]);
-    page.bridge.said(hello(GARTIC_PHONE));
+    page.bridge.said(hello(COLONIST));
     let Do::Say(closed) = page.next().await else {
         panic!("expected a close");
     };

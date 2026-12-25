@@ -8,7 +8,8 @@
 //! input and [`Control`]s after it, and reads [`Report`]s from its standard
 //! output. The process knows nothing of Discord: it shows the game's page in
 //! a frame, carries messages both ways, and shows Kairo's questions above it.
-//! Kairo answers the page; see `yapfast_discord::games`.
+//! Kairo answers the page; see `yapfast_discord::games`. A game with a
+//! website of its own shows as that website does in a browser instead.
 
 use std::{
     io::{BufRead, Write},
@@ -55,10 +56,15 @@ pub struct Job {
     /// Where its page loads from, and the only origin its messages come from.
     pub address: String,
     pub origin: String,
+    /// The page is the game's own website, which fills the window in place of
+    /// [`PAGE`] and has nothing to say to Kairo. The window stays on it.
+    pub site: bool,
     /// What the page is told once it loaded.
     pub parameters: Value,
     /// The game shows on a dark window, as Kairo's theme is.
     pub dark: bool,
+    /// The page may open links itself, each of which Kairo is told of.
+    pub links: bool,
     /// Where the browser engine keeps the games' files.
     pub folder: PathBuf,
 }
@@ -79,6 +85,8 @@ pub enum Control {
     },
     /// Shows a line for a moment.
     Tell(String),
+    /// Has the person pick a picture.
+    Pick,
     /// Brings the window forward.
     Front,
     Close,
@@ -92,6 +100,13 @@ pub enum Report {
     Said(Value),
     /// The person answered the question `id`.
     Answered { id: u64, yes: bool },
+    /// The person picked a picture, or none.
+    Picked(Option<PathBuf>),
+    /// The person clicked a link the page opens itself.
+    Link(String),
+    /// The person copied this address of the game's own website, as it has
+    /// them do to invite others.
+    Copied(String),
     /// The window can't show games, or no longer.
     Failed(Failure),
 }
@@ -164,6 +179,10 @@ mod tests {
         assert_eq!(
             serde_json::to_value(Control::Front).unwrap(),
             json!("front")
+        );
+        assert_eq!(
+            serde_json::to_value(Report::Picked(None)).unwrap(),
+            json!({"picked": null})
         );
     }
 

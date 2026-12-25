@@ -693,6 +693,29 @@ impl Application {
         self.forward_request = self.forward_request.wrapping_add(1);
         let request = self.forward_request;
         let mut effects = vec![];
+        #[cfg(feature = "discord")]
+        if let Some(share) = &forwarding.share {
+            effects.push(Effect::Backend(Command::Discord(
+                DiscordCommand::ShareGame {
+                    request,
+                    game: forwarding.room.clone(),
+                    what: Box::new(share.what.clone()),
+                    rooms: forwarding.chosen.clone(),
+                    note: added.to_owned(),
+                    silent,
+                },
+            )));
+            forwarding.note = note;
+            forwarding.error = None;
+            self.forwards.push(ForwardSent {
+                request,
+                waiting: forwarding.chosen.clone(),
+                failed: vec![],
+                notes_unsent: vec![],
+                forwarding,
+            });
+            return effects;
+        }
         for target in &forwarding.chosen {
             let slowed = self
                 .state
@@ -790,13 +813,13 @@ impl Application {
         request: u64,
         room: String,
         result: Result<(), ForwardFailure>,
-    ) {
+    ) -> Vec<Effect> {
         let Some(at) = self
             .forwards
             .iter()
             .position(|sent| sent.request == request && sent.waiting.contains(&room))
         else {
-            return;
+            return vec![];
         };
         let sent = &mut self.forwards[at];
         sent.waiting.retain(|waiting| *waiting != room);
@@ -806,7 +829,7 @@ impl Application {
             Err(ForwardFailure::Note(why)) => sent.notes_unsent.push((room, why)),
         }
         if !sent.waiting.is_empty() {
-            return;
+            return vec![];
         }
         let ForwardSent {
             mut forwarding,
@@ -833,22 +856,35 @@ impl Application {
                 "Forwarded, but the message you added didn't go to {unsent}: {why}"
             ));
         } else if failed.is_empty() {
-            self.state.notice = Some("Message forwarded.".into());
+            let what = if forwarding.of_game() {
+                "Shared."
+            } else {
+                "Message forwarded."
+            };
+            self.state.notice = Some(what.into());
         }
         let Some((_, why)) = failed.first() else {
-            return;
+            return forwarding.over(true);
         };
-        forwarding.error = Some(format!(
-            "The message couldn't be forwarded to {unforwarded}: {why}"
-        ));
+        forwarding.error = Some(if forwarding.of_game() {
+            format!("That didn't send to {unforwarded}: {why}")
+        } else {
+            format!("The message couldn't be forwarded to {unforwarded}: {why}")
+        });
+        #[cfg(feature = "discord")]
+        if let Some(share) = &mut forwarding.share {
+            share.sent |= failed.len() < forwarding.chosen.len();
+        }
         forwarding.chosen = failed.into_iter().map(|(id, _)| id).collect();
         // They list first, as Discord's dialog opens again with them chosen.
         forwarding.query.clear();
         forwarding.pinned.clone_from(&forwarding.chosen);
         // Another forward's dialog, opened since, stays.
-        if self.state.forwarding.is_none() {
-            self.state.forwarding = Some(forwarding);
+        if self.state.forwarding.is_some() {
+            return forwarding.over(false);
         }
+        self.state.forwarding = Some(forwarding);
+        vec![]
     }
 
     pub(super) fn queue_action(

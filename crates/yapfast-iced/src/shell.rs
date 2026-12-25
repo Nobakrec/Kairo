@@ -1176,6 +1176,11 @@ impl App {
             self.leaving = Some(link);
             tasks.push(iced::widget::operation::focus(crate::app::NOBODY));
         }
+        // Something a game shares: who gets it is picked here.
+        if self.client.take_raised() {
+            let shown = self.open_window();
+            tasks.push(shown.chain(self.forward.open(self.client.state())));
+        }
         if self.shell.pending_link.is_some() && self.shell.window.is_some() {
             tasks.push(self.open_pending_link());
         }

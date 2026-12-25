@@ -1,7 +1,8 @@
 //! Forwarding a message: choose up to five conversations (a search finds
 //! them, those chosen tick), add a message if you like, and send. Escape or
 //! a click outside closes it. What it lists, and the forwarding itself, are
-//! the core's (`AppState::forward_places`, `Action::Forward`).
+//! the core's (`AppState::forward_places`, `Action::Forward`). What one of
+//! Discord's games shares goes the same way (`Forwarding::share`).
 
 use crate::widgets::scroll_view;
 use iced::{
@@ -9,8 +10,9 @@ use iced::{
     widget::{Space, button, column, container, row, text},
 };
 use yapfast_core::{
-    application::{Action, AppState, FORWARD_LIMIT},
+    application::{Action, AppState, FORWARD_LIMIT, Forwarding},
     chat::ChatRoom,
+    games::Share,
     i18n::{self, tr},
     network::Network,
 };
@@ -32,6 +34,8 @@ const NOTE: &str = "forward-note";
 const WIDTH: f32 = 440.0;
 const ROW: f32 = 48.0;
 const LIST: f32 = 300.0;
+/// The most room a game's picture shows in.
+const PREVIEW: (u32, u32) = (400, 120);
 
 #[derive(Clone, Debug)]
 pub enum Event {
@@ -46,6 +50,19 @@ pub enum Event {
 #[derive(Default)]
 pub struct Forward {
     note: String,
+}
+
+/// The picture a game shares, while it's in the dialog.
+fn picture(forwarding: &Forwarding) -> Option<&str> {
+    match &forwarding.share.as_ref()?.what {
+        Share::Picture(url) => Some(url),
+        _ => None,
+    }
+}
+
+/// The pictures the dialog shows beside its list's, which the core knows.
+pub fn pictures(state: &AppState) -> Option<String> {
+    picture(state.forwarding.as_ref()?).map(str::to_owned)
 }
 
 /// Forward shows on messages that can be forwarded: Matrix forwards only
@@ -123,10 +140,20 @@ impl<'a> View<'a> {
             .padding(0)
             .on_press(send(Event::Close))
             .style(crate::controls::lit_style(None, theme.hover, 6.0));
+        let share = forwarding.share.as_ref();
+        let title = match share {
+            None => tr("Forward To").to_owned(),
+            Some(share) if matches!(share.what, Share::Invite(_) | Share::Room(_)) => {
+                format!("Invite to {}", share.game)
+            }
+            Some(share) => format!("Share from {}", share.game),
+        };
         let heading = row![
             column![
-                text(tr("Forward To")).size(18).font(BOLD).color(theme.text),
-                text(if chosen < FORWARD_LIMIT {
+                text(title).size(18).font(BOLD).color(theme.text),
+                text(if chosen < FORWARD_LIMIT && share.is_some() {
+                    "Pick who to send it to.".to_owned()
+                } else if chosen < FORWARD_LIMIT {
                     tr("Select where you want to share this message.").to_owned()
                 } else {
                     i18n::fill(tr("Maximum {} places at once."), &[&FORWARD_LIMIT])
@@ -185,7 +212,13 @@ impl<'a> View<'a> {
         )
         .on_input(|note| Message::Forward(Event::Note(note)))
         .on_submit(send(Event::Send));
-        let mut body = column![heading, search, list, container(quote).clip(true), note]
+        let preview =
+            picture(forwarding).and_then(|url| self.cx.picture(url, PREVIEW.0, PREVIEW.1, false));
+        let shared: Element<'a, Message> = match preview {
+            Some(picture) => iced::widget::image(picture).into(),
+            None => container(quote).clip(true).into(),
+        };
+        let mut body = column![heading, search, list, shared, note]
             .spacing(12)
             .padding(20);
         // As Discord's client warns, the message added doesn't go where
@@ -193,6 +226,7 @@ impl<'a> View<'a> {
         let slowed: Vec<String> = forwarding
             .chosen
             .iter()
+            .filter(|_| share.is_none())
             .filter_map(|id| state.rooms.iter().find(|room| room.id == *id))
             .filter(|room| room.slowed)
             .map(|room| state.destination(room))

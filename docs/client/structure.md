@@ -182,7 +182,7 @@ Each part of the window has its module:
   `active_now`, `reactions`, `info_cards`, `tag_card`, `looks` (what
   people wear);
 - what opens over the window: `picker` (with its tabs `emoji`, `gifs`,
-  `stickers`), `menus`, `dialogs`, `bot_select`, `forward`,
+  `stickers`), `menus`, `dialogs`, `bot_select`, `forward`, `game_picker`,
   `image_viewer`, `server_dialogs`, `link_dialogs`, `status`,
   `switcher`, `bot_modal`;
 - calls: `call` (with `stage`, `dock`, `details`, `popups`, `dm`,

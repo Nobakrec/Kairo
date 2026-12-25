@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A game's own website</title>
+<style>body { background: #301a6b; color: #fff; font: 18px sans-serif; padding: 40px; } button, a { font: inherit; color: inherit; margin-right: 12px; } button { color: #000; }</style>
+<h1>A game's own website</h1>
+<p id="room"></p>
+<button id="invite">Invite</button>
+<a id="elsewhere" href="https://example.com/">Somewhere else</a>
+<a id="window" href="https://example.com/window" target="_blank">A new window</a>
+<script>
+  // As Gartic Phone does: whoever opens a room's link joins it, and Invite
+  // copies the link to one's own.
+  const room = new URLSearchParams(location.search).get('c');
+  document.getElementById('room').textContent = room ? `In room ${room}` : 'In a room of your own';
+  document.getElementById('invite').onclick = () =>
+    navigator.clipboard.writeText(`${location.origin}/en/?c=${room ?? '0123456789'}`);
+</script>

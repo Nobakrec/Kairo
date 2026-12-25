@@ -57,6 +57,8 @@ pub struct Client {
     /// An address outside Yapfast to ask before opening, as a masked link
     /// does: a Rich Presence button's.
     leaving: Option<String>,
+    /// The core has something for the person that they aren't looking at.
+    raised: bool,
     /// Others see when this account types, as Messages' settings say; off,
     /// the core's typing commands go nowhere.
     pub share_typing: bool,
@@ -91,6 +93,7 @@ impl Client {
             sounds: Vec::new(),
             alerts: Vec::new(),
             copied_picture: None,
+            raised: false,
             leaving: None,
             share_typing: true,
             #[cfg(test)]
@@ -229,6 +232,11 @@ impl Client {
         self.leaving.take()
     }
 
+    /// Whether the window is to come to the front, since this was last asked.
+    pub fn take_raised(&mut self) -> bool {
+        std::mem::take(&mut self.raised)
+    }
+
     /// Whether linking stopped since this was last asked.
     pub fn link_stopped(&mut self) -> bool {
         std::mem::take(&mut self.link_stopped)
@@ -284,6 +292,7 @@ impl Client {
                 }
                 // Discord's captcha, while linking.
                 Effect::OpenPage(page) => crate::browser::open(&page),
+                Effect::ShowWindow => self.raised = true,
                 // The window plays them, as loud as Voice's settings say.
                 Effect::Sound(sound) => self.sounds.push((sound, 1.0)),
                 Effect::SoundAt(sound, share) => self.sounds.push((sound, share)),

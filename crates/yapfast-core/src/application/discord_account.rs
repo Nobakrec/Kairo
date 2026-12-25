@@ -1170,6 +1170,8 @@ impl Application {
             self.state.discord_names = None;
             self.state.games = Default::default();
             self.state.game = None;
+            self.state.offered_games = OfferedGames::default();
+            self.state.pick_game = None;
         }
         self.state.person_dialog = None;
         self.state.server_privacy = None;

@@ -94,19 +94,27 @@ async function signIn() {
     });
   });
   // A denied command fails, and the game goes on.
-  await step("invite is refused", async () => {
+  await step("friends are refused", async () => {
     try {
-      await sdk.commands.openInviteDialog();
+      await sdk.commands.getRelationships();
     } catch (error: any) {
       return `code ${error.code}`;
     }
-    throw new Error("it wasn't");
+    throw new Error("they weren't");
   });
 }
+
+/** The picture last uploaded, for sharing it. */
+let picture = "";
 
 const press = (id: string, run: () => void) => document.getElementById(id)!.addEventListener("click", run);
 press("link", () => void step("link", () => sdk.commands.openExternalLink({ url: "https://example.com/rules?page=1" })));
 press("sign-in", () => void signIn());
+press("share-link", () => void step("share link", () => sdk.commands.shareLink({ message: "I won! @everyone come play", custom_id: "round 7" })));
+press("invite", () => void step("invite", () => sdk.commands.openInviteDialog()));
+press("upload", () => void step("upload", async () => (picture = (await sdk.commands.initiateImageUpload()).image_url)));
+press("share-picture", () => void step("share picture", () => sdk.commands.openShareMomentDialog({ mediaUrl: picture })));
+press("ad", () => void window.open("https://example.com/ad"));
 press("leave", () => sdk.close(1000 as any, "bye"));
 let presses = 0;
 press("count", () => {

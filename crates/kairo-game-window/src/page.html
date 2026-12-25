@@ -67,7 +67,8 @@
       document.title = open.title;
       document.documentElement.classList.toggle('light', !open.dark);
       game.style.colorScheme = open.dark ? 'dark' : 'light';
-      game.sandbox = 'allow-pointer-lock allow-scripts allow-same-origin allow-forms';
+      game.sandbox = 'allow-pointer-lock allow-scripts allow-same-origin allow-forms'
+        + (open.links ? ' allow-popups allow-popups-to-escape-sandbox' : '');
       load();
     },
     say(message) {

@@ -4102,11 +4102,13 @@ pub enum DiscordCommand {
     /// Start one of Discord's games, by its application, in the channel or
     /// DM `room` names, or join the one going on there.
     /// [`Event::GameOpened`] follows, or [`Event::GameFailed`], or
-    /// [`Event::GameNeedsApp`] unless its app was `added` just now.
+    /// [`Event::GameNeedsApp`] unless its app was `added` just now. One on
+    /// its own website joins the room there that `link` opens.
     PlayGame {
         room: String,
         application: String,
         added: bool,
+        link: Option<String>,
     },
     /// Bring the window of the game played here forward.
     FocusGame,
@@ -4115,6 +4117,30 @@ pub enum DiscordCommand {
     /// Look up what a game is called; [`Event::GameNamed`] follows.
     NameGame {
         application: String,
+    },
+    /// Ask which games there are to start; [`Event::GamesOffered`] follows.
+    #[cfg(feature = "discord")]
+    OfferGames,
+    /// Look for games to start by name among all of Discord's;
+    /// [`Event::MoreGames`] follows.
+    #[cfg(feature = "discord")]
+    MoreGames(String),
+    /// Send what a game had shared to each of `rooms`, with `note`;
+    /// [`Event::Forwarded`] follows for each. `game` is the room it's played
+    /// in.
+    #[cfg(feature = "discord")]
+    ShareGame {
+        request: u64,
+        game: String,
+        what: Box<yapfast_discord::games::Share>,
+        rooms: Vec<String>,
+        note: String,
+        silent: bool,
+    },
+    /// Tell the game played here how what it had shared by this id went.
+    GameShared {
+        id: u64,
+        sent: bool,
     },
     /// Look up what authorizing a Discord application from the link
     /// whose query this is would do. [`Event::OAuthResolved`] follows.
@@ -5464,6 +5490,22 @@ pub enum Event {
     },
     /// The person agreed to open a game's link in their browser.
     GameLink(String),
+    /// The games there are to start, or why Discord didn't say.
+    #[cfg(feature = "discord")]
+    GamesOffered(Result<Vec<yapfast_discord::games::Offered>, String>),
+    /// The games to start that were looked for with `query`.
+    #[cfg(feature = "discord")]
+    MoreGames {
+        query: String,
+        games: Vec<yapfast_discord::games::Offered>,
+    },
+    /// The game played here has something to share, by an id of its own.
+    /// [`DiscordCommand::GameShared`] answers it.
+    #[cfg(feature = "discord")]
+    GameShares {
+        id: u64,
+        what: yapfast_discord::games::Share,
+    },
     /// A profile [`DiscordCommand::Profile`] asked for, or why Discord didn't give it.
     Profile {
         user: String,

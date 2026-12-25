@@ -399,8 +399,17 @@ impl Chat {
                 room,
                 application,
                 added,
+                link,
             }) => {
-                self.play_game(room, application, added, events);
+                if let Some(site) = crate::games::site(&application) {
+                    // The last one's window closes, as it's dropped.
+                    self.game = None;
+                    let events = events.clone();
+                    let game = crate::games::Playing::visit(application, site, room, link, events);
+                    self.game = Some(game);
+                } else {
+                    self.play_game(room, application, added, events);
+                }
                 return;
             }
             Command::Discord(DiscordCommand::FocusGame) => {
@@ -411,6 +420,69 @@ impl Chat {
             }
             Command::Discord(DiscordCommand::LeaveGame) => {
                 self.game = None;
+                return;
+            }
+            Command::Discord(DiscordCommand::OfferGames) => {
+                let (discord, events) = (self.discord.clone(), events.clone());
+                tokio::spawn(async move {
+                    let games = discord.offered_games().await.map_err(|error| {
+                        tracing::warn!(failure = ?yapfast_discord::api::request_failure(&error), "could not ask which games there are");
+                        error.to_string()
+                    });
+                    let _ = events.send(Event::GamesOffered(games));
+                });
+                return;
+            }
+            Command::Discord(DiscordCommand::MoreGames(query)) => {
+                let (discord, events) = (self.discord.clone(), events.clone());
+                tokio::spawn(async move {
+                    let games = discord.find_games(&query).await.unwrap_or_else(|error| {
+                        tracing::warn!(failure = ?yapfast_discord::api::request_failure(&error), "could not look for games");
+                        Vec::new()
+                    });
+                    let _ = events.send(Event::MoreGames { query, games });
+                });
+                return;
+            }
+            Command::Discord(DiscordCommand::ShareGame {
+                request,
+                game,
+                what,
+                rooms,
+                note,
+                silent,
+            }) => {
+                let (discord, events) = (self.discord.clone(), events.clone());
+                let game = discord::parse_room(&game).map(|(_, channel)| channel.to_owned());
+                tokio::spawn(async move {
+                    let shared = match &game {
+                        Some(game) => discord.ready_to_share(game, *what).await,
+                        None => Err(anyhow::anyhow!("That game is over.")),
+                    };
+                    for room in rooms {
+                        let result = match (&shared, discord::parse_room(&room)) {
+                            (Ok(shared), Some((guild, channel))) => {
+                                discord.share(guild, channel, shared, &note, silent).await
+                            }
+                            (Err(error), _) => Err(anyhow::anyhow!("{error}")),
+                            (_, None) => continue,
+                        };
+                        let result = result.map_err(|error| {
+                            crate::chat::ForwardFailure::Forward(error.to_string())
+                        });
+                        let _ = events.send(Event::Forwarded {
+                            request,
+                            room,
+                            result,
+                        });
+                    }
+                });
+                return;
+            }
+            Command::Discord(DiscordCommand::GameShared { id, sent }) => {
+                if let Some(game) = &self.game {
+                    game.shared(id, sent);
+                }
                 return;
             }
             Command::Discord(DiscordCommand::NameGame { application }) => {

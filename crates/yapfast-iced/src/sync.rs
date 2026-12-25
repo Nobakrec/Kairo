@@ -1475,7 +1475,11 @@ impl App {
         for url in crate::friends::friends_pictures(self) {
             want(Some(&url));
         }
-        for url in crate::reactions::pictures(self.client.state()) {
+        for url in crate::reactions::pictures(self.client.state())
+            .into_iter()
+            .chain(crate::game_picker::pictures(self))
+            .chain(crate::forward::pictures(self.client.state()))
+        {
             want(Some(&url));
         }
         #[cfg(feature = "plugins")]

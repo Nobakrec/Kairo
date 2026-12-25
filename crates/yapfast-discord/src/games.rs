@@ -3,32 +3,195 @@
 //! a frame and talks with it over `postMessage`, as its Embedded App SDK
 //! expects.
 //!
-//! This is what Discord's servers say of them: the games going on in
-//! channels (EMBEDDED_ACTIVITY_UPDATE_V2 and a server's
-//! `activity_instances`), and the address a game's page loads from.
+//! This is what Discord's servers say of them: the games its launcher offers
+//! ([`shelf`]), those going on in channels (EMBEDDED_ACTIVITY_UPDATE_V2 and a
+//! server's `activity_instances`), and the address a game's page loads from.
 //! [`bridge`] is the other side of the talk with the page. See
 //! docs/discord/games.md.
 
-use std::sync::Arc;
+use std::{borrow::Cow, collections::HashMap, sync::Arc};
 
 use serde_json::{Value, json};
 use url::form_urlencoded;
 
 pub mod bridge;
 
-/// Discord's Wordle, and Gartic Phone.
+/// Discord's Wordle, and Gartic Phone, which was one of its games until June
+/// 2025: Kairo knows it by the id it had, and plays it on its [`site`].
 pub const WORDLE: &str = "1211781489931452447";
 pub const GARTIC_PHONE: &str = "1007373802981822582";
 
-/// The games Kairo offers to start, by application id and name.
-pub const OFFERED: [(&str, &str); 2] = [(WORDLE, "Wordle"), (GARTIC_PHONE, "Gartic Phone")];
+/// The games Kairo offers whatever Discord's launcher says, by application
+/// id and name.
+pub const ALWAYS: [(&str, &str); 2] = [(WORDLE, "Wordle"), (GARTIC_PHONE, "Gartic Phone")];
 
-/// What a game is called, when it's one Kairo offers.
+/// Those Discord doesn't have, by id, with the website each is played on.
+/// One there makes a room, and whoever has its link joins.
+const SITES: [(&str, &str); 1] = [(GARTIC_PHONE, "https://garticphone.com")];
+
+/// Discord's own apps, as its client lists them: those are never added
+/// before their games start.
+const OWN: [&str; 10] = [
+    "1102741339122188349",
+    WORDLE,
+    "1211780388607885393",
+    "1166579889915310151",
+    "1276239071764680926",
+    "1257458870390099989",
+    "1247266306231898122",
+    "1245013453329141861",
+    "1230632401701699617",
+    "1098316259562635386",
+];
+
+/// The longest description a game lists with.
+const ABOUT: usize = 120;
+
+/// What a game is called, when it's one Kairo always offers.
 pub fn name(application: &str) -> Option<&'static str> {
-    OFFERED
+    ALWAYS
         .iter()
         .find(|(id, _)| *id == application)
         .map(|(_, name)| *name)
+}
+
+/// Whether `application` is Discord's own.
+pub(crate) fn own(application: &str) -> bool {
+    OWN.contains(&application)
+}
+
+/// The website a game Discord doesn't have is played on.
+pub fn site(application: &str) -> Option<&'static str> {
+    let mut sites = SITES.iter();
+    sites
+        .find(|(id, _)| *id == application)
+        .map(|(_, site)| *site)
+}
+
+/// The game whose website `link` opens a room on:
+/// `https://garticphone.com/en/?c=0123456789`.
+pub fn room_link(link: &str) -> Option<&'static str> {
+    let link = url::Url::parse(link).ok()?;
+    let room = |(name, value): (Cow<'_, str>, Cow<'_, str>)| {
+        name == "c" && !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    };
+    let mut sites = SITES.iter();
+    let site = link.origin().ascii_serialization();
+    let (application, _) = sites.find(|(_, known)| *known == site)?;
+    link.query_pairs().any(room).then_some(*application)
+}
+
+/// A game to start.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Offered {
+    pub application: String,
+    pub name: String,
+    /// What it says of itself, on one line.
+    pub about: String,
+    /// Its icon's address.
+    pub icon: Option<String>,
+}
+
+impl Offered {
+    /// `app`'s game, by its config, if it plays on a computer. One for adults
+    /// is left out unless this account may see such (`adult`).
+    fn of(app: &Value, config: &Value, adult: bool) -> Option<Self> {
+        let id = app["id"].as_str().filter(|id| snowflake(id))?;
+        let elsewhere = config["supported_platforms"]
+            .as_array()
+            .is_some_and(|platforms| !platforms.iter().any(|name| name == "web"));
+        if elsewhere || config["requires_age_gate"] == true && !adult {
+            return None;
+        }
+        let about = app["directory_entry"]["short_description"]
+            .as_str()
+            .or_else(|| app["description"].as_str());
+        Some(Self {
+            application: id.to_owned(),
+            name: app["name"].as_str()?.to_owned(),
+            about: line(about.unwrap_or_default()),
+            icon: app["icon"]
+                .as_str()
+                .map(|hash| format!("{}/app-icons/{id}/{hash}.png?size=64", crate::ready::cdn())),
+        })
+    }
+}
+
+/// The games among the apps Discord's App Directory found (`GET
+/// /application-directory-static/search`), those most servers have first.
+/// All but the launcher's say they're in development, whoever plays them.
+pub fn found(value: &Value, adult: bool) -> Vec<Offered> {
+    let results = value["results"].as_array().into_iter().flatten();
+    let mut apps: Vec<_> = results
+        .map(|result| &result["data"])
+        .filter(|app| app["embedded_activity_config"].is_object())
+        .collect();
+    let servers = |app: &&Value| app["directory_entry"]["guild_count"].as_u64();
+    apps.sort_by_key(|app| std::cmp::Reverse(servers(app)));
+    apps.into_iter()
+        .filter_map(|app| Offered::of(app, &app["embedded_activity_config"], adult))
+        .collect()
+}
+
+/// Whether Discord's client leaves a game out of its launcher, by its config:
+/// it isn't out yet.
+fn coming(config: &Value) -> bool {
+    let phase = &config["client_platform_config"]["web"]["release_phase"];
+    ["in_development", "activities_team", "employee_release"]
+        .iter()
+        .any(|name| phase == name)
+}
+
+/// The games Discord's launcher offers (`GET /activities/shelf`), in its
+/// order, then those of [`ALWAYS`] it doesn't have. See [`Offered::of`] and
+/// [`coming`] for those left out.
+pub fn shelf(value: &Value, adult: bool) -> Vec<Offered> {
+    let listed = |name: &str| value[name].as_array().into_iter().flatten();
+    let applications: HashMap<_, _> = listed("applications")
+        .filter_map(|app| Some((app["id"].as_str()?, app)))
+        .collect();
+    let mut games: Vec<_> = listed("activities")
+        .filter(|config| !coming(config))
+        .filter_map(|config| {
+            let app = applications.get(config["application_id"].as_str()?)?;
+            let rank = config["shelf_rank"].as_i64().unwrap_or(i64::MAX);
+            Some((rank, Offered::of(app, config, adult)?))
+        })
+        .collect();
+    games.sort_by_key(|(rank, _)| *rank);
+    let mut games: Vec<_> = games.into_iter().map(|(_, game)| game).collect();
+    for game in always() {
+        if !games
+            .iter()
+            .any(|known| known.application == game.application)
+        {
+            games.push(game);
+        }
+    }
+    games
+}
+
+/// [`ALWAYS`], until Discord's launcher says more.
+pub fn always() -> Vec<Offered> {
+    ALWAYS
+        .iter()
+        .map(|&(id, name)| Offered {
+            application: id.to_owned(),
+            name: name.to_owned(),
+            about: match site(id) {
+                Some(_) => "On its own website. Friends join with a link.".to_owned(),
+                None => String::new(),
+            },
+            icon: None,
+        })
+        .collect()
+}
+
+/// `text` on one line, cut after [`ABOUT`] letters.
+fn line(text: &str) -> String {
+    let words: Vec<_> = text.split_whitespace().collect();
+    words.join(" ").chars().take(ABOUT).collect()
 }
 
 /// A game going on in a channel.
@@ -164,6 +327,45 @@ impl Games {
     pub(crate) fn forget(&mut self, guild: &str) {
         self.seed(guild, &[]);
     }
+}
+
+/// Something a game has for the person to send on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Share {
+    /// A link that opens the game, and the game's words for it.
+    Link { message: String, link: String },
+    /// A picture, by its address on Discord's CDN.
+    Picture(String),
+    /// An invite to where this game, by its application, is played.
+    Invite(String),
+    /// The link to a room on the game's own [`site`].
+    Room(String),
+}
+
+/// A [`Share`] ready to be sent.
+pub enum Ready {
+    Words(String),
+    Picture { name: String, data: Vec<u8> },
+}
+
+/// The link that opens `application`'s game, as Discord's client shares it:
+/// from `person`, with what the game said of it in `args`.
+fn link(application: &str, person: Option<&str>, args: &Value) -> String {
+    let mut query = form_urlencoded::Serializer::new(String::new());
+    let given = |name| args[name].as_str().filter(|value| !value.is_empty());
+    for (name, value) in [
+        ("referrer_id", person),
+        ("custom_id", given("custom_id")),
+        ("link_id", given("link_id")),
+    ] {
+        if let Some(value) = value {
+            query.append_pair(name, value);
+        }
+    }
+    format!(
+        "https://discord.com/activities/{application}?{}",
+        query.finish()
+    )
 }
 
 /// Where a game's page loads from, and the only origin its messages come
@@ -333,6 +535,116 @@ mod tests {
         // One Discord says nothing of still gets its command.
         let plain = Request::parse(&query(json!({}))).unwrap();
         assert_eq!(plain.scopes, ["applications.commands"]);
+    }
+
+    #[test]
+    fn the_launcher_offers_what_plays_on_a_computer() {
+        let config = |id: &str, rank: u64, more: Value| {
+            let mut config = json!({
+                "application_id": id,
+                "shelf_rank": rank,
+                "supported_platforms": ["web", "ios"],
+                "requires_age_gate": false,
+                "client_platform_config": {"web": {"release_phase": "global_launch"}},
+            });
+            for (name, value) in more.as_object().unwrap() {
+                config[name] = value.clone();
+            }
+            config
+        };
+        let app = |id: &str, name: &str| json!({"id": id, "name": name, "description": "Fun\n\n for  all ", "icon": "abc"});
+        let value = json!({
+            "activities": [
+                config("3", 9, json!({})),
+                config("4", 2, json!({})),
+                config("5", 1, json!({"supported_platforms": ["ios"]})),
+                config("6", 1, json!({"client_platform_config": {"web": {"release_phase": "in_development"}}})),
+                config("7", 1, json!({"requires_age_gate": true})),
+                config("8", 1, json!({})),
+            ],
+            // The launcher says nothing more of 8.
+            "applications": [app("3", "Chess"), app("4", "Putt Party"), app("5", "Phone Only"), app("6", "Coming"), app("7", "Casino")],
+            "assets": {},
+        });
+        let names = |adult| {
+            let games = shelf(&value, adult);
+            games.into_iter().map(|game| game.name).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            names(false),
+            ["Putt Party", "Chess", "Wordle", "Gartic Phone"]
+        );
+        assert_eq!(names(true)[0], "Casino");
+        let chess = &shelf(&value, false)[1];
+        assert_eq!(chess.about, "Fun for all");
+        assert!(
+            chess
+                .icon
+                .as_ref()
+                .unwrap()
+                .ends_with("/app-icons/3/abc.png?size=64")
+        );
+        assert_eq!(shelf(&json!({}), false), always());
+    }
+
+    #[test]
+    fn the_app_directory_finds_games_among_apps() {
+        // As Discord gives them: the config comes with the app, without its
+        // id, and every game of somebody else's is "in development".
+        let app = |id: &str, name: &str, servers: u64, platforms: &[&str]| {
+            json!({"type": 1, "data": {
+                "id": id, "name": name, "icon": null, "description": "Long.",
+                "directory_entry": {"guild_count": servers, "short_description": "Short."},
+                "embedded_activity_config": {
+                    "supported_platforms": platforms,
+                    "requires_age_gate": name == "Casino",
+                    "client_platform_config": {"web": {"release_phase": "in_development"}},
+                    "shelf_rank": 2147483647_u64,
+                },
+            }})
+        };
+        let mut bot = app("4", "Chess Bot", 9999, &[]);
+        bot["data"]
+            .as_object_mut()
+            .unwrap()
+            .remove("embedded_activity_config");
+        let value = json!({"results": [
+            app("1", "New Chess", 2, &["web", "ios"]),
+            app("2", "Chess", 2050, &["web"]),
+            app("3", "Phone Chess", 5000, &["ios", "android"]),
+            bot,
+            app("5", "Casino", 10, &["web"]),
+        ]});
+        let games = found(&value, false);
+        let names: Vec<_> = games.iter().map(|game| game.name.as_str()).collect();
+        assert_eq!(names, ["Chess", "New Chess"]);
+        assert_eq!(games[0].about, "Short.");
+        assert_eq!(found(&value, true).len(), 3);
+        assert!(found(&json!({}), true).is_empty());
+    }
+
+    #[test]
+    fn a_link_to_a_room_on_a_games_own_website_is_known() {
+        let gartic = Some(GARTIC_PHONE);
+        assert_eq!(
+            room_link("https://garticphone.com/en/?c=00e2e5654c"),
+            gartic
+        );
+        assert_eq!(room_link("https://garticphone.com/pt?c=01"), gartic);
+        for link in [
+            "https://garticphone.com/en",
+            "https://garticphone.com/en/?c=",
+            "https://garticphone.com/en/?c=a%20b",
+            "http://garticphone.com/en/?c=00e2e5654c",
+            "https://garticphone.com.example/?c=00e2e5654c",
+            "https://garticphone.com@example.com/?c=00e2e5654c",
+            "https://example.com/?c=00e2e5654c",
+            "garticphone",
+        ] {
+            assert_eq!(room_link(link), None, "{link}");
+        }
+        assert_eq!(site(GARTIC_PHONE), Some("https://garticphone.com"));
+        assert_eq!(site(WORDLE), None);
     }
 
     #[test]

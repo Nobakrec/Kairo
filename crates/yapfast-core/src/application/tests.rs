@@ -308,6 +308,8 @@ mod discord_account;
 #[cfg(feature = "discord")]
 mod expressions;
 mod forwarding;
+#[cfg(feature = "discord")]
+mod games;
 mod kept_pictures;
 #[cfg(feature = "discord")]
 mod links;
