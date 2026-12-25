@@ -122,8 +122,7 @@ schema, in a stand-in for the window made with Chromium. Its
 
 `testing/games/check_window.py` tries the window itself on Windows, with
 WebView2, and opens Wordle's and Gartic Phone's own pages in it with nobody
-signed in. GitHub runs it on the `kairo-games` branch when the window
-changes (`.github/workflows/games.yml`).
+signed in.
 
 `YAPFAST_GAME_DEVTOOLS=1` opens the engine's tools beside a game on Windows.
 `YAPFAST_LOG=yapfast::game,yapfast_discord::games` logs what a game writes to

@@ -163,11 +163,16 @@ def dependency_notices(metadata, package, licenses, webrtc):
     shutil.copy2(asset_licenses / "icons/LICENSE", icon_notices / "LICENSE")
     shutil.copy2(attribution / "icons.md", icon_notices / "ATTRIBUTION.md")
     shutil.copy2(asset_licenses / "LICENSE-emojibase.txt", licenses / "LICENSE-emojibase.txt")
-    for name, filename, license_id, repository in (
+    bundled = [
         ("Built-in theme palettes", "LICENSE-theme-palettes.txt", "MIT", None),
         ("tokyonight.nvim palette", "LICENSE-tokyonight.nvim.txt", "Apache-2.0",
          "https://github.com/folke/tokyonight.nvim"),
-    ):
+    ]
+    # Microsoft's loader of WebView2, which this crate carries and links in.
+    if any(item["name"] == "webview2-com-sys" for item in metadata["packages"]):
+        bundled.append(("WebView2 SDK", "LICENSE-webview2-sdk.txt", "BSD-3-Clause",
+                        "https://www.nuget.org/packages/Microsoft.Web.WebView2"))
+    for name, filename, license_id, repository in bundled:
         notice = licenses / filename
         shutil.copy2(asset_licenses / filename, notice)
         dependencies.append({

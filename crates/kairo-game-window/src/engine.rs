@@ -7,6 +7,7 @@ use std::{
     cell::{Cell, RefCell},
     io::BufRead,
     sync::mpsc,
+    time::Duration,
 };
 
 use anyhow::{Context, Result, anyhow};
@@ -63,6 +64,10 @@ const LEAST: (i32, i32) = (420, 420);
 /// minimized still runs its timers, once a second: at once a minute, its
 /// server would think it gone.
 const ARGUMENTS: &str = "--autoplay-policy=no-user-gesture-required --disk-cache-size=104857600 --disable-features=msWebOOUI,msPdfOOUI,IntensiveWakeUpThrottling";
+
+/// How often the engine is asked to start, and how long apart.
+const TRIES: u32 = 4;
+const APART: Duration = Duration::from_millis(400);
 
 /// The oldest engine with all this uses. It updates itself on every Windows
 /// that has it, so a computer with an older one is rare.
@@ -135,21 +140,30 @@ pub fn show(job: Job) -> Result<()> {
     if let Err(error) = start(window, &job) {
         // A window closed meanwhile, by the person or by Kairo, failed
         // nothing.
-        // SAFETY: a handle to a window that's gone is one IsWindow takes.
-        if unsafe { IsWindow(Some(window)) }.as_bool() {
-            let missing = error
-                .downcast_ref::<windows::core::Error>()
-                .is_some_and(|error| error.code() == ERROR_FILE_NOT_FOUND.to_hresult());
-            tell(&Report::Failed(if missing {
-                Failure::NoEngine
-            } else {
-                Failure::Engine
-            }));
-            return Err(error);
+        if !there(window) {
+            return Ok(());
         }
-        return Ok(());
+        tell(&Report::Failed(if missing(&error) {
+            Failure::NoEngine
+        } else {
+            Failure::Engine
+        }));
+        return Err(error);
     }
     run()
+}
+
+/// Whether the window hasn't been closed.
+fn there(window: HWND) -> bool {
+    // SAFETY: it takes a handle to a window that's gone.
+    unsafe { IsWindow(Some(window)) }.as_bool()
+}
+
+/// Whether what went wrong is that this computer has no engine.
+fn missing(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<windows::core::Error>()
+        .is_some_and(|error| error.code() == ERROR_FILE_NOT_FOUND.to_hresult())
 }
 
 /// The thread's messages, until the window is gone.
@@ -427,8 +441,7 @@ unsafe extern "system" fn procedure(
 
 /// Starts the engine in the window and loads the page with the game in it.
 fn start(window: HWND, job: &Job) -> Result<()> {
-    let environment = environment(job)?;
-    let controller = controller(window, &environment)?;
+    let (environment, controller) = engine(window, job)?;
     // SAFETY: calls into the engine's objects, on the thread that made them,
     // with values and strings that live through each.
     unsafe {
@@ -459,6 +472,24 @@ fn start(window: HWND, job: &Job) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The engine in the window. The last game's may still be on its way out,
+/// and takes a window that comes to it then along: it's asked again.
+fn engine(window: HWND, job: &Job) -> Result<(ICoreWebView2Environment, ICoreWebView2Controller)> {
+    let mut tries = TRIES;
+    loop {
+        tries -= 1;
+        let started = environment(job)
+            .and_then(|environment| Ok((environment.clone(), controller(window, &environment)?)));
+        match started {
+            Err(error) if tries > 0 && there(window) && !missing(&error) => {
+                tracing::warn!(error = format!("{error:#}"), "the engine didn't start");
+                std::thread::sleep(APART);
+            }
+            started => return started,
+        }
+    }
 }
 
 /// The engine, with the games' files in `job`'s folder.
@@ -580,7 +611,7 @@ fn answer(
     job: &Job,
 ) -> windows::core::Result<()> {
     let headers = HSTRING::from(format!(
-        "Content-Type: text/html; charset=utf-8\r\nContent-Security-Policy: {}\r\nReferrer-Policy: origin\r\nCache-Control: no-store",
+        "Content-Type: text/html; charset=utf-8\nContent-Security-Policy: {}\nReferrer-Policy: origin\nCache-Control: no-store",
         policy(&job.origin)
     ));
     let environment = environment.clone();
