@@ -14,6 +14,11 @@ workspace = true
 # crate on every `cargo test` for none.
 doctest = false
 
+[features]
+# Kairo Games' own logins, and no Rich Presence for games on this computer;
+# see `NAME` in crates/yapfast-core/src/lib.rs.
+games-copy = []
+
 [dependencies]
 chrono.workspace = true
 # Voice's transport encryption, and DAVE. ChaCha's stream also encrypts the

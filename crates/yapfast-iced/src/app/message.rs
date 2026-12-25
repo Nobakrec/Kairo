@@ -46,6 +46,8 @@ pub enum Message {
     Accounts(crate::accounts::Event),
     /// Kairo's sticky notes.
     Sticky(crate::sticky::Event),
+    /// Kairo's Discord games.
+    Games(crate::games::Event),
     /// Kairo: a person's own join (`true`) or leave sound picked, or none.
     PersonSound(String, bool, Option<Result<std::sync::Arc<[i16]>, String>>),
     /// Kairo's Translate: a message's translation and the language it was

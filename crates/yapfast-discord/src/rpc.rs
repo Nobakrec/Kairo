@@ -54,7 +54,10 @@ pub(crate) fn start(
         // the desktop. An explicit directory also helps Wine/sandbox bridges.
         let directory = std::env::var_os("YAPFAST_DISCORD_RPC_DIR").map(PathBuf::from);
         let disabled = std::env::var_os("YAPFAST_DISCORD_RPC").is_some_and(|v| v == "0")
-            || (crate::client::test_server().is_some() && directory.is_none());
+            || (crate::client::test_server().is_some() && directory.is_none())
+            // Games on this computer find one Discord: Kairo, not the copy
+            // of it Discord's own games are tried in.
+            || cfg!(feature = "games-copy");
         if !disabled {
             let directory = directory.unwrap_or_else(runtime_directory);
             match Socket::bind(&directory).await {

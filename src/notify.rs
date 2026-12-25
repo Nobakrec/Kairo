@@ -148,7 +148,7 @@ mod linux {
             }
             let actions: Vec<&str> = actions.iter().map(String::as_str).collect();
             let request = (
-                "Kairo",
+                yapfast_core::NAME,
                 0u32,
                 "",
                 alert.title.as_str(),
@@ -371,7 +371,7 @@ mod windows {
             std::fs::write(&icon, png).context("writing the notification icon")?;
         }
         let key = format!(r"Software\Classes\AppUserModelId\{}", crate::icon::APP_ID);
-        crate::protocol::set_string(&key, Some("DisplayName"), "Kairo")
+        crate::protocol::set_string(&key, Some("DisplayName"), yapfast_core::NAME)
             .context("registering Yapfast's name")?;
         let icon = icon
             .to_str()

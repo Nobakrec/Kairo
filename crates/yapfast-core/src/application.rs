@@ -32,6 +32,8 @@ mod cosmetics;
 mod discord_account;
 mod ephemeral;
 mod forum;
+#[cfg(feature = "discord")]
+mod games;
 mod gifs;
 mod gift;
 mod header;
@@ -75,6 +77,8 @@ pub use commands::{AppCommands, CommandTarget, SlashCommand};
 pub use connected_apps::{ConnectedAppsPage, account_key};
 pub use cosmetics::Cosmetics;
 pub use forum::{ForumInfo, ForumPost, ForumPosts, ForumView};
+#[cfg(feature = "discord")]
+pub use games::{GameHere, PlayedGame};
 pub use gifs::{AskedPicture, GifPicker, GifPicture, GifView};
 pub use gift::GiftDialog;
 pub use interactions::{InteractionModal, Interactions, ModalField, SelectChoice, SelectMenu};
@@ -717,6 +721,15 @@ pub struct AppState {
     /// Who is who, as the Discord service knows them.
     #[cfg(feature = "discord")]
     pub discord_names: Option<yapfast_discord::service::SharedNames>,
+    /// Discord's games going on in the channels this account sees, what
+    /// those Kairo doesn't offer by name are called, by application, and
+    /// the one played here.
+    #[cfg(feature = "discord")]
+    pub games: yapfast_discord::games::Games,
+    #[cfg(feature = "discord")]
+    pub game_names: HashMap<String, String>,
+    #[cfg(feature = "discord")]
+    pub game: Option<PlayedGame>,
     /// DMs pinned to the top of the DM list on this device, by room id, the
     /// first pinned first.
     pub pinned: Vec<String>,
@@ -2832,6 +2845,18 @@ pub enum Action {
     AcceptInlineInvite(String),
     JoinServer,
     OpenJoinCaptcha,
+    /// Start one of Discord's games, by its application, in the channel or
+    /// DM `room` names, or join the one going on there; bring its window
+    /// forward; or close it and leave the game.
+    #[cfg(feature = "discord")]
+    PlayGame {
+        room: String,
+        application: String,
+    },
+    #[cfg(feature = "discord")]
+    FocusGame,
+    #[cfg(feature = "discord")]
+    LeaveGame,
     CloseJoin,
     /// Open a clicked authorization link, by its query; pick the
     /// server it installs to, by its Discord id; authorize it; or
@@ -5373,6 +5398,12 @@ impl Application {
             Action::AcceptInlineInvite(code) => self.accept_inline_invite(code),
             Action::JoinServer => self.join_server(),
             Action::OpenJoinCaptcha => self.open_join_captcha(),
+            #[cfg(feature = "discord")]
+            Action::PlayGame { room, application } => self.play_game(room, application),
+            #[cfg(feature = "discord")]
+            Action::FocusGame => self.focus_game(),
+            #[cfg(feature = "discord")]
+            Action::LeaveGame => self.leave_game(),
             Action::CloseJoin => {
                 self.state.join = None;
                 vec![]
@@ -6111,6 +6142,12 @@ impl Application {
             | Event::CommandIndex { .. }
             | Event::CommandIndexChanged { .. }
             | Event::AutocompleteChoices { .. } => return self.command_event(event),
+            #[cfg(feature = "discord")]
+            Event::GameOpened { .. }
+            | Event::GameClosed(_)
+            | Event::GameFailed { .. }
+            | Event::GameNamed { .. }
+            | Event::GameLink(_) => return self.game_event(event),
             Event::DiscordActivityStarted(channel) => {
                 let voice = &self.state.voice;
                 let here = voice.phase == Phase::Connected

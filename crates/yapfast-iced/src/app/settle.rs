@@ -188,6 +188,7 @@ impl App {
             tasks.push(self.settle_pass());
         }
         self.theme.reduced_motion = self.layout.reduced_motion();
+        yapfast_core::games::set_dark(self.theme.dark);
         let videos = self
             .win
             .settings

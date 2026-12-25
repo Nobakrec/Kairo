@@ -1322,10 +1322,11 @@ impl App {
             .iter()
             .map(|room| room.mentions)
             .sum();
+        let name = yapfast_core::NAME;
         let title = match waiting {
-            0 => "Kairo".to_owned(),
-            1..=99 => format!("({waiting}) Kairo"),
-            _ => "(99+) Kairo".to_owned(),
+            0 => name.to_owned(),
+            1..=99 => format!("({waiting}) {name}"),
+            _ => format!("(99+) {name}"),
         };
         // A plugin's few words go after Kairo's own, after a dot, so the
         // title still starts with what Kairo says.

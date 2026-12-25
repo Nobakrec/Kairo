@@ -930,8 +930,11 @@ impl Application {
                         now.id != then.id || !Arc::ptr_eq(&now.stickers, &then.stickers)
                     })
         });
+        // Shared with the snapshot until a game starts, ends or changes.
+        self.state.games = snapshot.games.clone();
         self.discord = Some(snapshot);
         let mut effects = self.list_discord();
+        effects.extend(self.name_games());
         self.refresh_browse();
         effects.extend(self.follow_server_settings());
         effects.extend(self.follow_channel_settings());
@@ -1165,6 +1168,8 @@ impl Application {
         #[cfg(feature = "discord")]
         {
             self.state.discord_names = None;
+            self.state.games = Default::default();
+            self.state.game = None;
         }
         self.state.person_dialog = None;
         self.state.server_privacy = None;

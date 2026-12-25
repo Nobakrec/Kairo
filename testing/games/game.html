@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Test game</title>
+<style>
+  body { margin: 0; padding: 16px; background: #1f6f54; color: #fff; font: 14px/1.4 system-ui, sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 20px; }
+  button { margin: 8px 6px 0 0; padding: 6px 12px; }
+  ul { padding-left: 18px; }
+  .failed { color: #ffd0d0; font-weight: 700; }
+</style>
+<h1>Test game</h1>
+<div id="app"></div>
+<div>Playing: <span id="players">nobody yet</span></div>
+<div>Typed: <span id="typed"></span></div>
+<button id="count">Press me</button><button id="link">Open a link</button><button id="sign-in">Sign in again</button><button id="leave">Leave</button>
+<ul id="steps"></ul>
+<script type="module" src="/game.js"></script>

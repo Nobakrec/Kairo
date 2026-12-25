@@ -441,7 +441,9 @@ impl yapfast_iced::Desktop for Shell {
     }
 
     fn updates(&self) -> Option<&dyn yapfast_iced::Updates> {
-        Some(self)
+        // A newer Kairo isn't a newer Kairo Games: installing one would put
+        // it in this copy's place.
+        (!yapfast_core::COPY).then_some(self as &dyn yapfast_iced::Updates)
     }
 }
 

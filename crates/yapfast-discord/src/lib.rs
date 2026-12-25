@@ -23,6 +23,7 @@ pub mod favorites;
 pub mod forum;
 pub mod frecency;
 pub mod game_detection;
+pub mod games;
 pub mod gateway;
 pub mod gifs;
 pub mod gift;

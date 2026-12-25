@@ -962,8 +962,15 @@ impl Session<'_> {
         let mut applied = None;
         match event {
             Event::EmbeddedActivityUpdateV2 => {
-                if let Some(channel) = self.tracker.embedded_activity(data) {
-                    let _ = self.shared.live.send(Live::ActivityStarted { channel });
+                if let Some((game, started)) = self.tracker.game_changed(data) {
+                    if started {
+                        let _ = self.shared.live.send(Live::ActivityStarted {
+                            channel: game.channel.clone(),
+                        });
+                    }
+                    let playing = self.tracker.plays(&game);
+                    let _ = self.shared.live.send(Live::Game { game, playing });
+                    self.publisher.changed();
                 }
             }
             Event::UserNoteUpdate => {

@@ -679,8 +679,8 @@ impl Api {
     }
 
     /// The application a game's Rich Presence names, for its name, as the
-    /// desktop client asks when a game connects.
-    #[cfg(any(target_os = "linux", windows))]
+    /// desktop client asks when a game connects; one of Discord's own games
+    /// too.
     pub(crate) async fn rpc_application(&self, id: &str) -> Result<Value> {
         let path = format!("/oauth2/applications/{id}/rpc");
         self.json(self.request(Method::GET, &path)).await
@@ -1051,6 +1051,67 @@ impl Api {
             return Ok(None);
         }
         read_json(response, JSON_LIMIT).await.map(Some)
+    }
+
+    /// Joins the game of `application` going on in a channel, or starts one
+    /// there, in the gateway `session`. Discord then tells of it over the
+    /// gateway, as EMBEDDED_ACTIVITY_UPDATE_V2.
+    pub async fn join_game(&self, channel: &str, application: &str, session: &str) -> Result<()> {
+        let path = format!("/activities/{channel}/{application}");
+        let body = json!({"session_id": session});
+        self.empty(with_json(self.request(Method::POST, &path), &body))
+            .await
+    }
+
+    /// Leaves a game this account plays in the gateway `session`.
+    pub async fn leave_game(&self, game: &crate::games::Game, session: &str) -> Result<()> {
+        let path = format!(
+            "/applications/{}/activities/{}/instances/{}/leave",
+            game.application, game.location, game.instance
+        );
+        let body = json!({"session_id": session});
+        self.empty(with_json(self.request(Method::POST, &path), &body))
+            .await
+    }
+
+    /// A ticket for the page of a game in `channel`: Discord's proxy, which
+    /// the page's requests go through, tells the game's own server by it who
+    /// is playing where. It lasts 12 hours.
+    pub async fn game_ticket(&self, application: &str, channel: &str) -> Result<String> {
+        let path = format!("/applications/{application}/proxy-tickets");
+        let body = json!({"use_stateless_ticket": true, "channel_id": channel});
+        let answer = self
+            .json(with_json(self.request(Method::POST, &path), &body))
+            .await?;
+        answer["ticket"]
+            .as_str()
+            .map(str::to_owned)
+            .context("could not understand Discord's answer")
+    }
+
+    /// What this account bought or was given in `application`.
+    pub async fn entitlements(&self, application: &str) -> Result<Value> {
+        let path =
+            format!("/users/@me/applications/{application}/entitlements?exclude_consumed=true");
+        self.json(self.request(Method::GET, &path)).await
+    }
+
+    /// Which application and account an access token is for, and what it
+    /// lets the application do. It goes by the token alone: this account's
+    /// login isn't sent, so a refusal says nothing about the login.
+    pub async fn token_owner(&self, token: &str) -> Result<Value> {
+        let response = self
+            .http
+            .get(format!("{}/oauth2/@me", self.base))
+            .bearer_auth(token)
+            .timeout(std::time::Duration::from_secs(30))
+            .send()
+            .await
+            .context("Can't reach Discord.")?;
+        if !response.status().is_success() {
+            return Err(Refused(response.status()).into());
+        }
+        read_json(response, JSON_LIMIT).await
     }
 
     /// The message that each of up to 25 message requests is waiting with,

@@ -64,7 +64,9 @@ the conversation view, which `video_player.rs` plays in the stream worker.
 `yapfast --stream-worker`, so their memory goes when they stop. `video.rs`
 reads video files, `encode.rs` encodes Go Live and the camera, and
 `decode.rs` decodes a watched stream, each through C in `native/*.c`.
-`audio_io.rs` and `audio_io/` are Yapfast's own sound devices.
+`audio_io.rs` and `audio_io/` are Yapfast's own sound devices. `games.rs`
+plays one of Discord's games in a child process too, `yapfast --game-window`,
+whose window is `crates/kairo-game-window`; see [games](discord/games.md).
 
 `vendor/` holds iced's two renderers and cosmic-text, patched, webrtc-sys,
 matrix-rtc-livekit, davey and tungstenite, plus x264's and FFmpeg's C source; see

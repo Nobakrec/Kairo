@@ -36,6 +36,7 @@ pub fn view<'a>(ctx: crate::ctx::Ctx<'a>) -> impl Iterator<Item = Element<'a, Me
     ]
     .into_iter()
     .flatten()
+    .chain(crate::games::bars(ctx))
     .chain(plugin_strips(ctx))
     // Whole pixels tall, so what's under them (a call's tiles) stays on
     // the pixel grid.

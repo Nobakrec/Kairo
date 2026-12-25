@@ -6,8 +6,9 @@
 
 use std::path::Path;
 
-/// Whether this platform can claim Discord's protocol links.
-pub const SUPPORTED: bool = cfg!(any(windows, target_os = "linux"));
+/// Whether this platform can claim Discord's protocol links. Kairo Games
+/// leaves them to Kairo, whose registration it would otherwise take over.
+pub const SUPPORTED: bool = cfg!(any(windows, target_os = "linux")) && !yapfast_core::COPY;
 
 /// Whether Discord protocol links open in this Yapfast.
 pub fn discord_enabled(root: &Path) -> bool {
@@ -16,6 +17,9 @@ pub fn discord_enabled(root: &Path) -> bool {
 
 /// Claims Discord protocol links for this Yapfast, or gives them back.
 pub fn set_discord_enabled(root: &Path, enabled: bool) -> std::io::Result<()> {
+    if yapfast_core::COPY {
+        return Err(std::io::Error::other("Discord links are Kairo's to open"));
+    }
     platform::set(root, enabled)
 }
 

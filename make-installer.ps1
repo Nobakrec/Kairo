@@ -3,10 +3,14 @@
 # Kairo's dependencies ask for, and Inno Setup's installer around them.
 # Double-click "Make Installer.cmd" to run it. The installer ends up in
 # target\dist\kairo, which opens when it's done. A version with no entry in
-# CHANGELOG.txt isn't built.
+# CHANGELOG.txt isn't built. On the kairo-games branch it makes Kairo Games,
+# a program of its own, in target\dist\kairo-games; it's for trying Discord's
+# games, not for Kairo's releases. See docs\discord\games.md.
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 Set-Location $root
+$games = Select-String -Path (Join-Path $root 'Cargo.toml') -Pattern '^default = .*"games-copy"' -Quiet
+$name = if ($games) { 'Kairo Games' } else { 'Kairo' }
 
 # The build's tools: Visual Studio's C++ tools, LLVM and NASM.
 . (Join-Path $root 'kairo.ps1') -SetupOnly
@@ -46,7 +50,7 @@ $env:CARGO_ENCODED_RUSTFLAGS = $flags -join [char]0x1f
 # (a development build says nothing about them), so without this the copies
 # this installer puts on people's computers would never update themselves.
 $env:YAPFAST_RELEASE = '1'
-Write-Host 'Building Kairo for release. The first time takes a while.'
+Write-Host "Building $name for release. The first time takes a while."
 $code = Invoke-KairoBuild (Join-Path $root 'target\release') @('--locked', '--release')
 if ($code -ne 0) { throw 'The build failed; see the errors above.' }
 Remove-Item Env:\CARGO_ENCODED_RUSTFLAGS
@@ -62,7 +66,7 @@ if (-not (Select-String -Path (Join-Path $root 'CHANGELOG.txt') -Pattern "^$([re
     Write-Error "CHANGELOG.txt has no entry for $version. Add a '$version' heading with what changed, then build again."
     exit 1
 }
-$dist = Join-Path $root 'target\dist\kairo'
+$dist = Join-Path $root ('target\dist\' + $name.ToLower().Replace(' ', '-'))
 $package = Join-Path $dist 'package'
 if (Test-Path $package) { Remove-Item $package -Recurse -Force }
 New-Item -ItemType Directory -Path $package | Out-Null
@@ -70,7 +74,7 @@ Copy-Item $exe (Join-Path $package 'yapfast.exe')
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $package 'LICENSE.txt')
 Copy-Item (Join-Path $root 'CHANGELOG.txt') (Join-Path $package 'CHANGELOG.txt')
 @"
-Kairo $version, built from commit $commit.
+$name $version, built from commit $commit.
 
 Kairo is Yapfast with extra features, and free software under the GNU
 General Public License, version 3 or later, in LICENSE.txt. Its source code
@@ -104,9 +108,19 @@ if ($LASTEXITCODE -ne 0) { throw "Couldn't gather the licenses; see the errors a
 
 # The installer.
 $numeric = ($version -split '-')[0] + '.0'
-& $iscc /Q "/DAppVersion=$version" "/DVersionNumber=$numeric" "/DSourceDir=$package" `
-    "/DLicenseFile=$root\LICENSE" "/O$dist" (Join-Path $root 'packaging\windows\kairo.iss')
+$options = @('/Q', "/DAppVersion=$version", "/DVersionNumber=$numeric", "/DSourceDir=$package",
+    "/DLicenseFile=$root\LICENSE", "/O$dist")
+if ($games) { $options += '/DGames' }
+& $iscc @options (Join-Path $root 'packaging\windows\kairo.iss')
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup couldn't make the installer; see the errors above." }
+# Kairo Games never updates itself, so it has nothing to sign.
+if ($games) {
+    Write-Host ''
+    Write-Host "Done. The installer is in $dist"
+    Write-Host "It's only for trying games out: keep it off Kairo's GitHub releases."
+    explorer.exe $dist
+    return
+}
 $setup = Join-Path $dist "Kairo-$version-windows-x64-setup.exe"
 
 # SHA256SUMS.txt + a minisign signature, so installed copies can auto-update

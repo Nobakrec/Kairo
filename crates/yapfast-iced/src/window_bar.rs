@@ -1312,7 +1312,7 @@ pub fn window_bar(app: &App) -> Option<Element<'_, Message>> {
     let state = app.client.state();
     let settings_open = app.win.settings.is_open();
     let place = if !workspace {
-        "Kairo".to_owned()
+        yapfast_core::NAME.to_owned()
     } else if app.sidebar.header.server.is_none() {
         tr("Direct Messages").to_owned()
     } else if app.ctx().privacy.covers(crate::privacy::Detail::Servers) {

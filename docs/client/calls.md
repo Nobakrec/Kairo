@@ -99,13 +99,14 @@ The call's views and what they do are in `call/`.
   of the one before, and keeps it for the next call, as Settings'
   choice does.
 - Kairo's Activities (`call/popups/activities.rs`), the game button in
-  the dock beside Go Live while in a Discord call. Kairo has no browser
-  inside to run Discord's Activities in, so the menu offers what works
-  without one: each game with a website of its own that hosts a room for
-  a link (Gartic Phone), opened in the browser while the call stays here;
-  and Open this call in Discord, which leaves the call and opens its
-  channel on discord.com (not `discord://`, which Kairo may answer), where
-  any Activity can be started or joined.
+  the dock beside Go Live while in a Discord call, lit while a game is
+  going on there. Its menu lists [Discord's games](../discord/games.md):
+  those going on, to join, then Wordle and Gartic Phone to start, each
+  played in a window of its own. Where Kairo has no such window it offers
+  each game with a website of its own that hosts a room for a link (Gartic
+  Phone), opened in the browser while the call stays here. Open this call
+  in Discord leaves the call and opens its channel on discord.com (not
+  `discord://`, which Kairo may answer), for any other Activity.
 - Go Live's menu (`call/popups/share.rs`) lists what to share: screen and
   window previews two to a row, the system dialog where supported and the
   available cameras, which scroll past two rows of previews. The preview

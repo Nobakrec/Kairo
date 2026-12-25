@@ -54,6 +54,8 @@ pub mod encode;
 #[cfg(feature = "matrix")]
 pub mod experiment;
 pub mod frames;
+#[cfg(feature = "discord")]
+pub mod games;
 pub mod i18n;
 pub mod inline;
 pub mod kairo_mark;
@@ -128,6 +130,16 @@ pub fn init_tls() -> anyhow::Result<()> {
         .map_err(|_| anyhow::anyhow!("could not initialize the TLS provider"))
 }
 
+/// What this program calls itself. Kairo Games is a copy of Kairo to try
+/// Discord's games in: it runs beside Kairo with a login, settings and
+/// notifications of its own, never updates, and leaves Kairo's links and
+/// Rich Presence alone, so nothing it does reaches the Kairo installed. The
+/// `games-copy` feature of the workspace's root builds it.
+pub const NAME: &str = if COPY { "Kairo Games" } else { "Kairo" };
+
+/// Whether this is Kairo Games; see [`NAME`].
+pub const COPY: bool = cfg!(feature = "games-copy");
+
 /// Where Yapfast keeps its sessions and local settings unless given --data-dir.
 ///
 /// A file named `portable.txt` beside the executable makes the copy portable:
@@ -139,7 +151,8 @@ pub fn default_directory() -> anyhow::Result<std::path::PathBuf> {
     }) {
         return Ok(found);
     }
-    directories::ProjectDirs::from("io.github", "yapfast", "Yapfast")
+    let folder = if COPY { NAME } else { "Yapfast" };
+    directories::ProjectDirs::from("io.github", "yapfast", folder)
         .map(|dirs| dirs.data_local_dir().to_owned())
         .context("could not find an application data directory; pass --data-dir")
 }
@@ -179,6 +192,7 @@ pub fn keep_discord_files(root: &std::path::Path) {
     if let Err(error) = folder.create(root) {
         tracing::warn!(%error, "could not create the data folder");
     }
+    games::keep_in(root.join("games"));
     yapfast_discord::cookies::keep_in(root.join("discord-cookies.json"));
     yapfast_discord::cache::keep_in(root.join("discord-account.json"));
 }

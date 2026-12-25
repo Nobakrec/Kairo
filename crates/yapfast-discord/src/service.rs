@@ -34,6 +34,7 @@ use crate::{
     stream::StreamServer,
 };
 
+mod games;
 mod history;
 mod live;
 mod marks;
@@ -539,6 +540,9 @@ pub struct Snapshot {
     /// joined, which a channel's row counts from.
     #[serde(skip)]
     pub voice_started: Arc<HashMap<String, u64>>,
+    /// Discord's games going on in channels; see [`crate::games`].
+    #[serde(skip)]
+    pub games: crate::games::Games,
     /// The channel whose member list is on screen, and how many people can
     /// read it.
     #[serde(skip)]
@@ -704,6 +708,12 @@ pub enum Live {
     /// Someone started a Discord Activity in `channel`.
     ActivityStarted {
         channel: String,
+    },
+    /// One of Discord's games, as it is after someone started, joined, left
+    /// or ended it, and whether this account plays it in this session.
+    Game {
+        game: Arc<crate::games::Game>,
+        playing: bool,
     },
     /// This account is in `channel`, a voice channel of `guild`: where it
     /// joined, or where someone such as a bot moved it.

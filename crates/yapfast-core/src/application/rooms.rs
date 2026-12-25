@@ -1168,6 +1168,8 @@ impl Application {
             effects.push(Effect::Backend(Command::CloseRoom));
         } else {
             effects.push(Effect::Backend(Command::Open(id)));
+            #[cfg(feature = "discord")]
+            effects.extend(self.name_games());
             // An unread Discord channel that shows nothing yet opens at its
             // last read message: the messages around it load beside the
             // newest, rather than once those showed they don't reach it.

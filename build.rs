@@ -130,8 +130,15 @@ fn windows_resources() -> io::Result<()> {
         env!("CARGO_PKG_VERSION_PATCH"),
         ",0"
     );
+    // As `yapfast_core::NAME` has it.
+    let name = if env::var_os("CARGO_FEATURE_GAMES_COPY").is_some() {
+        "Kairo Games"
+    } else {
+        "Kairo"
+    };
     // Expand the package version here so the resource compiler needs no preprocessor.
     let source = include_str!("packaging/windows/yapfast.rc")
+        .replace("@NAME@", name)
         .replace("@VERSION_NUMBERS@", version)
         .replace("@VERSION_STRING@", env!("CARGO_PKG_VERSION"));
     fs::write(&script, source).map_err(|error| {

@@ -23,11 +23,13 @@ default = ["discord"]
 # Matrix: sign-in, encrypted rooms and MatrixRTC voice.
 matrix = ["dep:keyring", "dep:matrix-sdk", "dep:matrix-sdk-ui", "dep:matrix-sdk-crypto", "dep:matrix-rtc-livekit", "dep:matrix-rtc-core", "dep:matrix-rtc-media", "dep:mime", "dep:url"]
 # Discord through the account linked on this device; see docs/discord/README.md.
-discord = ["dep:yapfast-discord", "dep:rand", "dep:base64", "dep:nnnoiseless", "dep:df", "dep:ndarray", "dep:x264-src", "dep:ffmpeg-src", "dep:thorvg-sys"]
+discord = ["dep:yapfast-discord", "dep:rand", "dep:base64", "dep:nnnoiseless", "dep:df", "dep:ndarray", "dep:x264-src", "dep:ffmpeg-src", "dep:thorvg-sys", "dep:kairo-game-window"]
 # Sample states other crates' tests start from, such as a Discord server
 # whose member menu they check; and meters that open no microphone, so the
 # window's tests never read the one of whoever runs them.
 test-fixtures = []
+# Kairo Games' own name, data folder and logins; see `NAME` in src/lib.rs.
+games-copy = ["yapfast-discord?/games-copy"]
 # The plugin system's state: manifests, the changes they make to the
 # interface and their settings (docs/plugins/interface.md), the registry of
 # what is enabled, the permissions and network gate in front of it, and the
@@ -68,6 +70,8 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 # processor (MIT/Apache-2.0, pure Rust). Its fonts stand in for the ones a
 # PDF names without carrying.
 hayro = "0.10"
+# The window Discord's games play in, a process of its own.
+kairo-game-window = { path = "../kairo-game-window", optional = true }
 # Discord's large badge pictures are SVGs; the window's kit builds it too.
 resvg = { version = "0.51", default-features = false }
 # An animated GIF's frame timings, read without decoding its pictures; the

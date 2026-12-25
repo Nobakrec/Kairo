@@ -225,6 +225,8 @@ pub(crate) struct Chat {
     /// The voice message playing, or paused, in the open channel or the
     /// thread beside it.
     voice_message: Option<crate::voice_message::Player>,
+    /// The game of Discord's played here, or that was until it's left.
+    game: Option<crate::games::Playing>,
 }
 
 impl Drop for Chat {
@@ -278,6 +280,7 @@ impl Chat {
             video: None,
             video_sound: (1.0, false),
             voice_message: None,
+            game: None,
         }))
     }
 
@@ -392,6 +395,37 @@ impl Chat {
                 }
                 return;
             }
+            Command::Discord(DiscordCommand::PlayGame { room, application }) => {
+                self.play_game(room, application, events);
+                return;
+            }
+            Command::Discord(DiscordCommand::FocusGame) => {
+                if let Some(game) = &self.game {
+                    game.front();
+                }
+                return;
+            }
+            Command::Discord(DiscordCommand::LeaveGame) => {
+                self.game = None;
+                return;
+            }
+            Command::Discord(DiscordCommand::NameGame { application }) => {
+                let (discord, events) = (self.discord.clone(), events.clone());
+                tokio::spawn(async move {
+                    match discord.game_application(&application).await {
+                        Ok(found) => {
+                            if let Some(name) = found["name"].as_str() {
+                                let name = name.to_owned();
+                                let _ = events.send(Event::GameNamed { application, name });
+                            }
+                        }
+                        Err(error) => {
+                            tracing::debug!(failure = ?yapfast_discord::api::request_failure(&error), "could not ask what a game is called");
+                        }
+                    }
+                });
+                return;
+            }
             // A video or voice message plays only while its channel is
             // open, or its thread beside it.
             Command::Open(_) | Command::CloseRoom => {
@@ -430,6 +464,58 @@ impl Chat {
     fn stop_video(&mut self, events: &UnboundedSender<Event>) {
         if self.video.take().is_some() {
             let _ = events.send(Event::Video(None));
+        }
+    }
+
+    /// Starts or joins a game. Its window opens once Discord says this
+    /// account plays it; see [`Self::game_changed`].
+    fn play_game(&mut self, room: String, application: String, events: &UnboundedSender<Event>) {
+        let place = discord::parse_room(&room)
+            .map(|(guild, channel)| (guild.to_owned(), channel.to_owned()));
+        let Some((guild, channel)) = place else {
+            return;
+        };
+        // One whose window closed may be joined again.
+        if self.game.as_ref().is_some_and(crate::games::Playing::over) {
+            self.game = None;
+        }
+        let (discord, events) = (self.discord.clone(), events.clone());
+        tokio::spawn(async move {
+            let guild = (guild != discord::DM_GUILD).then_some(guild);
+            if let Err(error) = discord.play(guild.as_deref(), &channel, &application).await {
+                tracing::warn!(failure = ?yapfast_discord::api::request_failure(&error), "could not start a game");
+                let _ = events.send(Event::GameFailed {
+                    room,
+                    reason: error.to_string(),
+                });
+            }
+        });
+    }
+
+    /// Opens a game's window once Discord says this account plays it here,
+    /// however it was started: from Kairo's menu, or with the button of a
+    /// message an app sent. Another that was open closes, as Discord lets an
+    /// account play one at a time.
+    fn game_changed(
+        &mut self,
+        game: Arc<yapfast_discord::games::Game>,
+        playing: bool,
+        events: &UnboundedSender<Event>,
+    ) {
+        let same = self.game.as_ref().is_some_and(|known| known.is(&game));
+        if !playing {
+            // Left for good; one still open ends itself.
+            if same && self.game.as_ref().is_some_and(crate::games::Playing::over) {
+                self.game = None;
+            }
+        } else if !same && crate::games::available() {
+            // The last one's window closes, and it's left, as it's dropped.
+            self.game = None;
+            self.game = Some(crate::games::Playing::start(
+                self.discord.clone(),
+                game,
+                events.clone(),
+            ));
         }
     }
 
@@ -631,6 +717,9 @@ impl Chat {
                 if let Some(channel) = &mut self.channels.open {
                     render::send_topic(channel, &self.discord, events, false);
                 }
+            }
+            Wake::Live(Some(Ok(Live::Game { game, playing }))) => {
+                self.game_changed(game, playing, events);
             }
             Wake::Live(Some(event)) => {
                 live(event, &self.discord, &mut self.channels, &self.done, events);

@@ -30,6 +30,7 @@ mod account;
 mod calls;
 mod direct_messages;
 mod expressions;
+mod games;
 mod links;
 mod messages;
 mod network;

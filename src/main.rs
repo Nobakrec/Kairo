@@ -43,7 +43,11 @@ mod taskbar;
 /// The window's app ID on Linux, and the name of its desktop entry and
 /// icon; keybinds' portal session goes by it too.
 #[cfg(feature = "desktop")]
-pub const APP_ID: &str = "io.github.yapfast.Yapfast";
+pub const APP_ID: &str = if yapfast_core::COPY {
+    "io.github.yapfast.KairoGames"
+} else {
+    "io.github.yapfast.Yapfast"
+};
 #[cfg(feature = "desktop")]
 mod tray;
 #[cfg(feature = "desktop")]
@@ -85,6 +89,12 @@ fn main() -> Result<()> {
     if std::env::args().nth(1).as_deref() == Some(yapfast_core::stream_worker::ARGUMENT) {
         logging::init_to_stderr();
         return yapfast_core::stream_worker::run();
+    }
+    // Nor does the window of one of Discord's games.
+    #[cfg(feature = "discord")]
+    if std::env::args().nth(1).as_deref() == Some(yapfast_core::games::ARGUMENT) {
+        logging::init_to_stderr();
+        return yapfast_core::games::show();
     }
     #[cfg(feature = "desktop")]
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new(crash::ARGUMENT)) {

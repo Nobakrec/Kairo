@@ -16,9 +16,9 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
-            VALUE "FileDescription", "Kairo\0"
+            VALUE "FileDescription", "@NAME@\0"
             VALUE "FileVersion", "@VERSION_STRING@\0"
-            VALUE "ProductName", "Kairo\0"
+            VALUE "ProductName", "@NAME@\0"
             VALUE "ProductVersion", "@VERSION_STRING@\0"
             VALUE "OriginalFilename", "yapfast.exe\0"
         END

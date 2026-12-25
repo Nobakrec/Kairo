@@ -174,7 +174,7 @@
 // POST /_control/voice-activity?user=bob&instance=ID starts a Discord Activity
 // where someone is in voice, with EMBEDDED_ACTIVITY_UPDATE_V2, and with ?stop
 // ends it. /assets/{hash}.mp3, where the web client's own sounds are, serves
-// testing/fixtures' MP3 tone.
+// testing/fixtures' MP3 tone. testing/fake_games.ts has the games Alice plays.
 // Bob's Factorio has two Rich Presence buttons, "Join the factory" and "Mod
 // list", whose labels alone his presence carries, with its session_id, as
 // others' presences mostly come. GET
@@ -453,6 +453,7 @@ import {
   type CustomStatus, type Env, type Message as EnvMessage, type Status, type Unread,
   parseColor, parseTime, readEnv, readMedia, readRecording,
 } from "./fake_discord_env.ts";
+import { gamesControl, gamesIn, gamesRoute, startWithCommand, tokenOwner, type Fake as GamesFake } from "./fake_games.ts";
 
 const { values: args } = parseArgs({
   options: {
@@ -2956,7 +2957,7 @@ function guild() {
     threads: [...threads.values()].filter((thread) => thread.members.has(ALICE) && !thread.archived).map(wireThread),
     stage_instances: [],
     guild_scheduled_events: [scheduledEvent()],
-    activity_instances: [],
+    activity_instances: gamesIn(GUILD, gamesFake),
     member_count: Object.keys(users).length,
     joined_at: JOINED_AT,
     large: false,
@@ -6071,6 +6072,17 @@ const DETECTABLE_GAMES = [{ id: "123456789012345680", name: "Detected Fixture",
     { os: "win32", name: "yapfast_detected_game.exe", is_launcher: false }
   ], third_party_skus: [] }];
 
+/** What testing/fake_games.ts needs of this server. */
+const gamesFake: GamesFake = {
+  me: ALICE,
+  dispatch,
+  guildOf,
+  member: (guild, id) => memberIn(guild, userById.get(id)!),
+  user: (id) => wireUser(userById.get(id)!),
+  live: (session) => [...sockets].some((ws) => ws.data.identified && ws.data.session === session),
+  nextId: () => nextId(Date.now()),
+};
+
 async function api(req: Request, path: string, origin: string): Promise<Response> {
   // A Rich Presence application and its images. Games leave out their name
   // and name images by key, which the client turns into the application's
@@ -6106,6 +6118,9 @@ async function api(req: Request, path: string, origin: string): Promise<Response
     if (ticket.reject) return invalidRemoteTicket();
     return json({ encrypted_token: await seal(ticket.key, TOKEN) });
   }
+  // A game's own token, which its page signs in with.
+  const owner = tokenOwner(req, path, gamesFake);
+  if (owner) return owner;
   const login = req.headers.get("authorization");
   if (login !== apiToken && login !== SECOND_TOKEN) {
     return json({ message: "401: Unauthorized", code: 0 }, 401);
@@ -8667,6 +8682,10 @@ async function api(req: Request, path: string, origin: string): Promise<Response
     return unknown(req, path);
   }
 
+  // Discord's games; see testing/fake_games.ts.
+  const game = await gamesRoute(req, method, path, url, gamesFake);
+  if (game) return game;
+
   // Apps' commands, once Alice types "/"; see "Commands" in the header.
   const commandIndex = commandIndexRoute(method, path);
   if (commandIndex) return commandIndex;
@@ -8698,6 +8717,8 @@ async function api(req: Request, path: string, origin: string): Promise<Response
     if (!live || typeof body.nonce !== "string" || ![2, 3, 4, 5].includes(body.type) || !form || !named || !command) {
       return json({ message: "Invalid Form Body", code: 50035 }, 400);
     }
+    const started = startWithCommand(body, gamesFake);
+    if (started) return started;
     if (body.application_id !== statusBot.id) return notFound("Unknown Application", 10002);
     interactionsSent.push({ ...body, ...(files.size ? { files: [...files].map(([index, file]) => ({ index, name: (file as globalThis.File).name, size: file.size })) } : {}) });
     const id = nextId(Date.now());
@@ -10132,6 +10153,10 @@ const server = Bun.serve<SocketData>({
       setTimeout(name, 40);
       return new Response(`moved Alice to ${to}\n`);
     }
+    if (path.startsWith("/_control/game")) {
+      const answer = await gamesControl(req, path, url, users, gamesFake);
+      if (answer) return answer;
+    }
     if (req.method === "POST" && path === "/_control/voice-activity") {
       const user = users[url.searchParams.get("user") ?? "bob"];
       const state = user && voice.get(user.id);
@@ -10142,6 +10167,7 @@ const server = Bun.serve<SocketData>({
       dispatch("EMBEDDED_ACTIVITY_UPDATE_V2", {
         application_id: "1211781489931452447",
         composite_instance_id: `i-${instance}-${id}`,
+        instance_id: instance,
         launch_id: instance,
         guild_id: state.guild,
         location: { id, kind, channel_id: state.channel, guild_id: state.guild },

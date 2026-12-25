@@ -8,7 +8,7 @@ publish = false
 license = "GPL-3.0-or-later"
 
 [workspace]
-members = ["crates/yapfast-core", "crates/yapfast-discord", "crates/yapfast-iced", "crates/yapfast-iced-kit", "crates/yapfast-plugin-api", "crates/yapfast-plugin-host", "crates/yapfast-plugins", "testing/hosts"]
+members = ["crates/kairo-game-window", "crates/yapfast-core", "crates/yapfast-discord", "crates/yapfast-iced", "crates/yapfast-iced-kit", "crates/yapfast-plugin-api", "crates/yapfast-plugin-host", "crates/yapfast-plugins", "testing/hosts"]
 default-members = ["."]
 exclude = ["vendor/matrix-rtc-livekit", "vendor/webrtc-sys", "vendor/webrtc-sys-build", "vendor/davey", "vendor/deep_filter", "vendor/x264-src", "vendor/ffmpeg-src", "vendor/smithay-clipboard"]
 # The dedicated plugin worker links QuickJS and Git separately from the desktop
@@ -53,7 +53,12 @@ workspace = true
 # The release's features: the window, with Discord. Matrix is optional beside
 # it; scripts/check --matrix checks the builds with Matrix.
 # Kairo leaves Yapfast's plugin system out: `--features plugins` builds it.
-default = ["desktop", "discord"]
+default = ["desktop", "discord", "games-copy"]
+# Kairo Games: Kairo with Discord's games in it, as a program of its own that
+# runs beside Kairo and shares nothing with it, to try games in without
+# risking the Kairo people use. In the defaults on the kairo-games branch
+# only; make-installer.ps1 reads it there. See docs/discord/games.md.
+games-copy = ["yapfast-core/games-copy"]
 matrix = ["yapfast-core/matrix", "yapfast-iced?/matrix"]
 # yapfast-core/default too, though it adds only discord: --workspace selects
 # yapfast-core with its default features, and without them here a plain

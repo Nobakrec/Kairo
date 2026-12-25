@@ -140,7 +140,7 @@ pub struct Look {
     /// A message request's title, answered in place of the composer.
     pub request: Option<String>,
     pub attach: bool,
-    /// The + opens a menu (threads or polls can start here).
+    /// The + opens a menu (threads, polls or games can start here).
     pub plus: bool,
 }
 
@@ -658,6 +658,9 @@ fn plus(app: &mut App) -> Task<Message> {
             ..MenuRow::new(MenuAct::NewPoll, tr("Create Poll"), Icon::ChartBar)
         });
     }
+    if crate::games::offered(app.ctx()) {
+        rows.push(crate::games::menu_row());
+    }
     // Kairo's Compact message bar: what's written, spoilered or previewed.
     if written {
         rows.extend(writing_rows(app.ctx(), Writing::Draft));
@@ -1133,7 +1136,9 @@ pub fn composer_look(ctx: crate::ctx::Ctx<'_>) -> Look {
         hint,
         request,
         attach: state.can_attach(),
-        plus: ctx.app.can_start_threads() || ctx.app.can_create_polls(),
+        plus: ctx.app.can_start_threads()
+            || ctx.app.can_create_polls()
+            || crate::games::offered(ctx),
     }
 }
 

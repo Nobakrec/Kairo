@@ -378,14 +378,19 @@ pub fn view<'a>(cx: Ctx<'a>) -> Element<'a, Message> {
     )
     .style(scrollbar(theme))
     .height(Length::Fill);
-    let wordmark = container(text("Kairo").size(24).font(BOLD).color(theme.accent))
-        .padding(Padding {
-            top: 24.0,
-            right: 0.0,
-            bottom: 0.0,
-            left: 32.0,
-        })
-        .height(64);
+    let wordmark = container(
+        text(yapfast_core::NAME)
+            .size(24)
+            .font(BOLD)
+            .color(theme.accent),
+    )
+    .padding(Padding {
+        top: 24.0,
+        right: 0.0,
+        bottom: 0.0,
+        left: 32.0,
+    })
+    .height(64);
     container(stack![column![wordmark, page]])
         .width(Length::Fill)
         .height(Length::Fill)

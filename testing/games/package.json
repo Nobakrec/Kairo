@@ -1,0 +1,7 @@
+{
+  "name": "kairo-test-game",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "bun build game.ts --outfile game.js --target browser" },
+  "dependencies": { "@discord/embedded-app-sdk": "2.5.0" }
+}

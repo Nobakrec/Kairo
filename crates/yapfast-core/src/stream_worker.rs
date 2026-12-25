@@ -2073,11 +2073,11 @@ impl Worker {
 /// `/proc/self/exe`, which still opens after a rebuild or an update replaced
 /// Yapfast's file, where its path names a deleted file; it also keeps the worker
 /// the same version as the window it talks to.
-fn running_yapfast() -> Result<PathBuf> {
+pub(crate) fn running_yapfast() -> Result<PathBuf> {
     if cfg!(target_os = "linux") {
         return Ok(PathBuf::from("/proc/self/exe"));
     }
-    std::env::current_exe().context("could not find Kairo to start streaming")
+    std::env::current_exe().context("could not find Kairo to start it again")
 }
 
 /// What a worker's reports last said about its job, to log if it ends

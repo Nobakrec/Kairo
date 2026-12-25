@@ -37,7 +37,12 @@ use keyring::Entry;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-const SERVICE: &str = "io.github.yapfast.Yapfast";
+/// Kairo Games keeps its logins apart from Kairo's; see `yapfast_core::NAME`.
+const SERVICE: &str = if cfg!(feature = "games-copy") {
+    "io.github.yapfast.KairoGames"
+} else {
+    "io.github.yapfast.Yapfast"
+};
 /// The linked accounts' ids, and which one is active.
 const INDEX: &str = "discord-accounts";
 /// The start of each account's credential, which its id ends.

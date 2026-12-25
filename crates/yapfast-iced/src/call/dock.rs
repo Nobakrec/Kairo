@@ -281,7 +281,8 @@ pub fn view<'a>(ctx: crate::ctx::Ctx<'a>) -> Option<Element<'a, Message>> {
         }
         if activities {
             let label = "Activities";
-            let open = ctx.call.popup == Some(Popup::Activities);
+            // Lit too while a game to join is going on in the call.
+            let open = ctx.call.popup == Some(Popup::Activities) || crate::games::going(ctx);
             let message = when(Message::Call(Event::Open(Popup::Activities)));
             buttons = buttons.push(ctx.spot(
                 gel(Icon::Gamepad, label, open, message.clone()).unwrap_or_else(|| {

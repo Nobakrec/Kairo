@@ -1,5 +1,6 @@
-# Builds and runs Kairo with everything its build needs, in any PowerShell
-# window: Visual Studio's C++ tools, LLVM and NASM.
+# Builds and runs Kairo (Kairo Games on the kairo-games branch) with
+# everything its build needs, in any PowerShell window: Visual Studio's C++
+# tools, LLVM and NASM.
 #
 #   .\kairo.ps1               build and run
 #   .\kairo.ps1 -BuildOnly    just build

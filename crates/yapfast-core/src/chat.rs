@@ -4099,6 +4099,21 @@ pub enum DiscordCommand {
         code: String,
         room: Option<String>,
     },
+    /// Start one of Discord's games, by its application, in the channel or
+    /// DM `room` names, or join the one going on there.
+    /// [`Event::GameOpened`] follows, or [`Event::GameFailed`].
+    PlayGame {
+        room: String,
+        application: String,
+    },
+    /// Bring the window of the game played here forward.
+    FocusGame,
+    /// Close it, and leave the game; [`Event::GameClosed`] follows.
+    LeaveGame,
+    /// Look up what a game is called; [`Event::GameNamed`] follows.
+    NameGame {
+        application: String,
+    },
     /// Look up what authorizing a Discord application from the link
     /// whose query this is would do. [`Event::OAuthResolved`] follows.
     ResolveOAuth {
@@ -5419,6 +5434,27 @@ pub enum Event {
     Voice(voice::State),
     /// Someone started a Discord Activity in this Discord channel.
     DiscordActivityStarted(String),
+    /// The window of one of Discord's games opened: this account plays it
+    /// in `room` now.
+    GameOpened {
+        room: String,
+        application: String,
+        name: String,
+    },
+    /// The game played here is over, or why it had to end.
+    GameClosed(Option<String>),
+    /// A game asked for in `room` didn't start.
+    GameFailed {
+        room: String,
+        reason: String,
+    },
+    /// What a game is called.
+    GameNamed {
+        application: String,
+        name: String,
+    },
+    /// The person agreed to open a game's link in their browser.
+    GameLink(String),
     /// A profile [`DiscordCommand::Profile`] asked for, or why Discord didn't give it.
     Profile {
         user: String,
