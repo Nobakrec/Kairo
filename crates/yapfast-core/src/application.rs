@@ -5399,7 +5399,7 @@ impl Application {
             Action::JoinServer => self.join_server(),
             Action::OpenJoinCaptcha => self.open_join_captcha(),
             #[cfg(feature = "discord")]
-            Action::PlayGame { room, application } => self.play_game(room, application),
+            Action::PlayGame { room, application } => self.play_game(room, application, false),
             #[cfg(feature = "discord")]
             Action::FocusGame => self.focus_game(),
             #[cfg(feature = "discord")]
@@ -6146,6 +6146,7 @@ impl Application {
             Event::GameOpened { .. }
             | Event::GameClosed(_)
             | Event::GameFailed { .. }
+            | Event::GameNeedsApp { .. }
             | Event::GameNamed { .. }
             | Event::GameLink(_) => return self.game_event(event),
             Event::DiscordActivityStarted(channel) => {

@@ -2,7 +2,8 @@
 
 use super::*;
 use crate::{
-    commands::ENTRY_POINT,
+    api::RequestFailure,
+    commands::{APP_HANDLER, ENTRY_POINT},
     games::{self, Game},
 };
 
@@ -13,17 +14,15 @@ const STARTING: Duration = Duration::from_secs(20);
 impl Discord {
     /// Starts `application`'s game in `channel`, or joins the one going on
     /// there, and gives it once Discord says this account plays it. The
-    /// person just chose to: it is never sent again.
-    ///
-    /// Discord's client starts a game with its app's Entry Point command,
-    /// which the app may answer with a message of its own, as Wordle's does.
-    /// Without one, or where this account may not use commands, the game
-    /// starts alone.
+    /// person just chose to: it is never sent again. The error is a
+    /// [`games::NeedsApp`] when the app has to be added first; `added` says
+    /// it just was.
     pub async fn play(
         &self,
         guild: Option<&str>,
         channel: &str,
         application: &str,
+        added: bool,
     ) -> Result<Arc<Game>> {
         if !games::snowflake(application) {
             bail!("Discord has no such game.");
@@ -35,39 +34,19 @@ impl Discord {
             .games
             .in_channel(channel)
             .any(|game| game.application == application);
-        let command = if going {
-            None
-        } else {
-            self.entry_point(application).await
-        };
         // Listening before asking, so an answer that comes first is heard.
         let mut live = self.live.subscribe();
-        let mut nonce = None;
-        if let Some(command) = command {
-            let run = interactions::CommandUse {
-                nonce: message::nonce(),
-                guild: guild.map(str::to_owned),
-                channel: channel.to_owned(),
-                application: application.to_owned(),
-                command: Arc::new(command),
-                options: json!([]),
-                target: None,
-                files: Vec::new(),
-            };
-            match self
-                .api
-                .interact(&run.command_body(&session, &[]), true)
+        let nonce = if going {
+            self.api
+                .join_game(guild, channel, application, &session)
                 .await
-            {
-                Ok(()) => nonce = Some(run.nonce),
-                Err(error) => {
-                    tracing::debug!(failure = ?api::request_failure(&error), "could not start a game with its command");
-                }
-            }
-        }
-        if nonce.is_none() {
-            self.api.join_game(channel, application, &session).await?;
-        }
+                .map_err(|error| lost(error, "That game is over."))?;
+            None
+        } else {
+            let place = (guild, channel);
+            let started = self.start_game(place, application, &session, added);
+            Some(started.await?)
+        };
         let begun = async {
             loop {
                 match live.recv().await {
@@ -81,6 +60,7 @@ impl Discord {
                         nonce: failed,
                         reason,
                     }) if nonce.as_ref() == Some(&failed) => {
+                        tracing::warn!(reason, "Discord didn't start a game");
                         return Err(anyhow!(games::failure_reason(reason)));
                     }
                     Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
@@ -140,20 +120,90 @@ impl Discord {
         self.api.token_owner(token).await
     }
 
-    /// The command that starts an application's game, as its index gives it.
-    async fn entry_point(&self, application: &str) -> Option<Value> {
-        let index = self
-            .api
-            .command_index(&format!("applications/{application}"))
-            .await
-            .inspect_err(|error| {
-                tracing::debug!(failure = ?api::request_failure(error), "no command to start a game with");
-            })
-            .ok()??;
+    /// Starts a game in a server's channel or a DM with its app's Entry
+    /// Point command, as Discord's client does, and gives the nonce its
+    /// answer will name.
+    async fn start_game(
+        &self,
+        (guild, channel): (Option<&str>, &str),
+        application: &str,
+        session: &str,
+        added: bool,
+    ) -> Result<String> {
+        let here = async || {
+            added
+                || self
+                    .command_index(guild, channel)
+                    .await
+                    .is_ok_and(|index| index.app(application).is_some())
+        };
+        let refused = match self.entry_point(application).await {
+            Ok(command) => {
+                // An app answers only for accounts and servers that added
+                // it; Discord answers itself for its own Wordle and any app
+                // that leaves it to.
+                let answers = command["handler"] == APP_HANDLER && application != games::WORDLE;
+                if answers && !here().await {
+                    return Err(self.needs_app(application, guild).await);
+                }
+                let run = interactions::CommandUse {
+                    nonce: message::nonce(),
+                    guild: guild.map(str::to_owned),
+                    channel: channel.to_owned(),
+                    application: application.to_owned(),
+                    command: Arc::new(command),
+                    options: json!([]),
+                    target: None,
+                    files: Vec::new(),
+                };
+                let body = run.command_body(session, &[]);
+                match self.api.interact(&body, true).await {
+                    Ok(()) => return Ok(run.nonce),
+                    Err(error) => error,
+                }
+            }
+            Err(error) => error,
+        };
+        let failure = api::request_failure(&refused);
+        tracing::warn!(?failure, added, "Discord refused to start a game");
+        // Adding the app may change what Discord refuses, nothing else.
+        let refuses = matches!(
+            failure,
+            RequestFailure::Discord(_) | RequestFailure::Http(400..=404)
+        );
+        if refuses && !here().await {
+            return Err(self.needs_app(application, guild).await);
+        }
+        Err(lost(refused, "Discord couldn't find this game."))
+    }
+
+    /// What adds a game's app, as an error to say so with.
+    async fn needs_app(&self, application: &str, guild: Option<&str>) -> anyhow::Error {
+        match self.api.rpc_application(application).await {
+            Ok(value) => games::NeedsApp::of(application, &value, guild).into(),
+            Err(error) => lost(error, "Discord has no such game."),
+        }
+    }
+
+    /// The command that starts an application's game, as the application's
+    /// own index gives it.
+    async fn entry_point(&self, application: &str) -> Result<Value> {
+        let path = format!("applications/{application}");
+        let index = commands::built(|| self.api.command_index(&path)).await?;
         index["application_commands"]
-            .as_array()?
-            .iter()
+            .as_array()
+            .into_iter()
+            .flatten()
             .find(|command| command["type"] == ENTRY_POINT)
             .cloned()
+            .context("This app has no game to start.")
+    }
+}
+
+/// `error`, or `why` in place of what Discord's 404 says of messages.
+fn lost(error: anyhow::Error, why: &'static str) -> anyhow::Error {
+    match api::request_failure(&error) {
+        RequestFailure::Discord(0) | RequestFailure::Http(404) => error.context(why),
+        _ => error,
     }
 }

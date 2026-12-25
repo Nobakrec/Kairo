@@ -395,8 +395,12 @@ impl Chat {
                 }
                 return;
             }
-            Command::Discord(DiscordCommand::PlayGame { room, application }) => {
-                self.play_game(room, application, events);
+            Command::Discord(DiscordCommand::PlayGame {
+                room,
+                application,
+                added,
+            }) => {
+                self.play_game(room, application, added, events);
                 return;
             }
             Command::Discord(DiscordCommand::FocusGame) => {
@@ -469,7 +473,13 @@ impl Chat {
 
     /// Starts or joins a game. Its window opens once Discord says this
     /// account plays it; see [`Self::game_changed`].
-    fn play_game(&mut self, room: String, application: String, events: &UnboundedSender<Event>) {
+    fn play_game(
+        &mut self,
+        room: String,
+        application: String,
+        added: bool,
+        events: &UnboundedSender<Event>,
+    ) {
         let place = discord::parse_room(&room)
             .map(|(guild, channel)| (guild.to_owned(), channel.to_owned()));
         let Some((guild, channel)) = place else {
@@ -482,13 +492,26 @@ impl Chat {
         let (discord, events) = (self.discord.clone(), events.clone());
         tokio::spawn(async move {
             let guild = (guild != discord::DM_GUILD).then_some(guild);
-            if let Err(error) = discord.play(guild.as_deref(), &channel, &application).await {
-                tracing::warn!(failure = ?yapfast_discord::api::request_failure(&error), "could not start a game");
-                let _ = events.send(Event::GameFailed {
+            let started = discord
+                .play(guild.as_deref(), &channel, &application, added)
+                .await;
+            let Err(error) = started else {
+                return;
+            };
+            let _ = events.send(match error.downcast::<yapfast_discord::games::NeedsApp>() {
+                Ok(needs) => Event::GameNeedsApp {
                     room,
-                    reason: error.to_string(),
-                });
-            }
+                    application,
+                    query: needs.query,
+                },
+                Err(error) => {
+                    tracing::warn!(failure = ?yapfast_discord::api::request_failure(&error), "could not start a game");
+                    Event::GameFailed {
+                        room,
+                        reason: error.to_string(),
+                    }
+                }
+            });
         });
     }
 

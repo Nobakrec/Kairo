@@ -285,6 +285,8 @@ impl AppState {
             && preview.is_some_and(|preview| preview.guild_install && addable.is_empty())
         {
             "You don't manage any server it can be added to."
+        } else if dialog.game.is_some() {
+            "Discord wants this added before you can play it. The game starts right after."
         } else if preview.is_some_and(|preview| preview.authorized) {
             "You've authorized this before. Authorizing again is fine."
         } else {
@@ -306,10 +308,12 @@ impl AppState {
             guild_picker,
             guild_name: locked_to.unwrap_or_default(),
             address: dialog.next.clone().unwrap_or_default(),
-            confirm: if preview.is_some() && !dialog.done && !blocked {
-                "Authorize"
-            } else {
+            confirm: if preview.is_none() || dialog.done || blocked {
                 ""
+            } else if dialog.game.is_some() {
+                "Add and Play"
+            } else {
+                "Authorize"
             },
             busy: dialog.resolving || dialog.authorizing,
             status,

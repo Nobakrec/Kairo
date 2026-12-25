@@ -343,6 +343,9 @@ fn filter() -> Targets {
     targets(&std::env::var("YAPFAST_LOG").unwrap_or_default())
 }
 
+/// The crate of a game's window, whose process logs through this one's.
+const GAME_WINDOW: &str = "kairo_game_window";
+
 /// Yapfast's own logs at info, or debug with `debug`; or debug for only
 /// those of Yapfast's targets `setting` names, separated by commas, such as
 /// `yapfast_discord::voice_presence`.
@@ -358,11 +361,12 @@ fn targets(setting: &str) -> Targets {
     setting
         .split(',')
         .map(str::trim)
-        .filter(|target| target.starts_with("yapfast"))
+        .filter(|target| target.starts_with("yapfast") || target.starts_with(GAME_WINDOW))
         .fold(
             Targets::new()
                 .with_target("yapfast", level)
-                .with_target("yapfast_core", level),
+                .with_target("yapfast_core", level)
+                .with_target(GAME_WINDOW, level),
             |targets, target| targets.with_target(target, LevelFilter::DEBUG),
         )
 }
@@ -408,6 +412,7 @@ mod tests {
         assert!(voice.would_enable("yapfast_discord::voice_presence", &Level::DEBUG));
         assert!(!voice.would_enable("yapfast_discord::gateway", &Level::DEBUG));
         assert!(voice.would_enable("yapfast_discord::gateway", &Level::INFO));
+        assert!(voice.would_enable("kairo_game_window::engine", &Level::INFO));
         // Never a dependency's.
         assert!(!targets("hyper").would_enable("hyper", &Level::DEBUG));
         assert!(targets("debug").would_enable("yapfast_discord::gateway", &Level::DEBUG));

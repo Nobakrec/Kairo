@@ -30,6 +30,9 @@ pub const USER: u8 = 2;
 pub const MESSAGE: u8 = 3;
 /// `PRIMARY_ENTRY_POINT`: the command that starts an app's game.
 pub const ENTRY_POINT: u8 = 4;
+/// `APP_HANDLER`: an [`ENTRY_POINT`]'s `handler` when the app answers it
+/// itself, rather than Discord starting the game.
+pub const APP_HANDLER: u8 = 1;
 
 /// The kinds of a command's option, by its `type`.
 pub mod option {
@@ -558,6 +561,26 @@ struct Slot {
     index: Arc<Mutex<Option<Arc<CommandIndex>>>>,
 }
 
+/// The index `fetch` gives, asked for again while Discord is still building
+/// it, as its client asks.
+pub async fn built<F, Fetched>(mut fetch: F) -> anyhow::Result<Value>
+where
+    F: FnMut() -> Fetched,
+    Fetched: std::future::Future<Output = anyhow::Result<Option<Value>>>,
+{
+    for tries in 0..BUILDING_TRIES {
+        if tries > 0 {
+            tokio::time::sleep(BUILDING_WAIT).await;
+        }
+        if let Some(index) = fetch().await? {
+            return Ok(index);
+        }
+    }
+    Err(anyhow!(
+        "Discord is still listing the commands. Try again soon."
+    ))
+}
+
 impl Kept {
     /// Keeps indexes, marking them out of date as the gateway says.
     pub fn watching(mut live: broadcast::Receiver<Live>) -> Self {
@@ -641,19 +664,7 @@ impl Kept {
                 anyhow!("Discord didn't list the commands. Try again in a moment.")
             });
         }
-        let mut fetched = Ok(None);
-        for tries in 0..BUILDING_TRIES {
-            if tries > 0 {
-                tokio::time::sleep(BUILDING_WAIT).await;
-            }
-            fetched = fetch(owner.resource()).await;
-            if !matches!(fetched, Ok(None)) {
-                break;
-            }
-        }
-        let fetched = fetched.and_then(|value| {
-            value.ok_or_else(|| anyhow!("Discord is still listing the commands. Try again soon."))
-        });
+        let fetched = built(|| fetch(owner.resource())).await;
         let mut slots = self.slots();
         let slot = slots.iter_mut().find(|slot| slot.owner == owner);
         match fetched {

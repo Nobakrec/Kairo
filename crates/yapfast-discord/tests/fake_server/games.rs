@@ -7,7 +7,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use yapfast_discord::games::{
-    GARTIC_PHONE, Game, WORDLE,
+    GARTIC_PHONE, Game, NeedsApp, WORDLE,
     bridge::{Application, Bridge, Do, Question},
 };
 
@@ -38,7 +38,10 @@ async fn starts_joins_and_leaves_a_game() {
     let (guild, general) = (fixture.guild.as_str(), fixture.general.as_str());
 
     // Wordle starts with its app's command, which its app answers.
-    let wordle = discord.play(Some(guild), general, WORDLE).await.unwrap();
+    let wordle = discord
+        .play(Some(guild), general, WORDLE, false)
+        .await
+        .unwrap();
     assert_eq!(wordle.people(), [me.as_str()]);
     assert_eq!(wordle.guild.as_deref(), Some(guild));
     let started = snapshot_where(discord, |snapshot| {
@@ -56,8 +59,8 @@ async fn starts_joins_and_leaves_a_game() {
     assert!(left.0.id == wordle.id && left.0.players.is_empty() && !left.1);
     snapshot_where(discord, |snapshot| snapshot.games.is_empty()).await;
 
-    // Gartic Phone has no command here, so it starts alone. One going on is
-    // joined, never started again beside itself.
+    // One going on is joined, never started again beside itself, and takes
+    // adding no app.
     post_control(
         server,
         &format!("/_control/game?user=bob&channel={general}&app={GARTIC_PHONE}"),
@@ -65,7 +68,7 @@ async fn starts_joins_and_leaves_a_game() {
     );
     snapshot_where(discord, |snapshot| !snapshot.games.is_empty()).await;
     let gartic = discord
-        .play(Some(guild), general, GARTIC_PHONE)
+        .play(Some(guild), general, GARTIC_PHONE, false)
         .await
         .unwrap();
     assert_eq!(gartic.people(), [fixture.bob.as_str(), &me]);
@@ -85,12 +88,53 @@ async fn starts_joins_and_leaves_a_game() {
     // A start Discord turns down says why.
     post_control(server, "/_control/game-refuses", "13");
     let refused = discord
-        .play(Some(guild), &fixture.lounge, WORDLE)
+        .play(Some(guild), &fixture.lounge, WORDLE, false)
         .await
         .unwrap_err();
     assert_eq!(
         refused.to_string(),
         "You aren't allowed to start this game here."
+    );
+}
+
+/// Gartic Phone's app has to be added before it starts, which only the
+/// person does; then it starts.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts testing/fake_discord.ts with bun; run scripts/test-fake-discord"]
+async fn a_game_starts_once_its_app_is_added() {
+    let fixture = Fixture::start("adds_a_game").await;
+    let (discord, server) = (&fixture.discord, fixture.server);
+    let (guild, general) = (fixture.guild.as_str(), fixture.general.as_str());
+    let start = |added| discord.play(Some(guild), general, GARTIC_PHONE, added);
+
+    let refused = start(false).await.unwrap_err();
+    let needs = refused.downcast::<NeedsApp>().unwrap();
+    assert_eq!(
+        needs.query,
+        format!("client_id={GARTIC_PHONE}&scope=applications.commands&integration_type=1")
+    );
+    // Said to be added when it isn't, it's refused rather than asked again.
+    let refused = start(true).await.unwrap_err();
+    assert!(!refused.is::<NeedsApp>(), "{refused}");
+
+    let request = yapfast_discord::oauth::Request::parse(&needs.query).unwrap();
+    assert!(request.user_install && !request.guild_install());
+    let preview = discord.oauth_preview(&request).await.unwrap();
+    assert_eq!(preview.name, "Gartic Phone");
+    discord.authorize_oauth(&request, None).await.unwrap();
+
+    let game = start(true).await.unwrap();
+    assert_eq!(game.application, GARTIC_PHONE);
+    let index = format!("GET /applications/{GARTIC_PHONE}/application-command-index");
+    assert_eq!(
+        asked(server),
+        [
+            &index,
+            &index,
+            "POST /oauth2/authorize",
+            &index,
+            "POST /interactions"
+        ]
     );
 }
 
@@ -161,7 +205,7 @@ async fn a_games_page_gets_what_the_person_allowed() {
     let discord = &fixture.discord;
     let me = fixture.snapshot.user_id.clone().unwrap();
     let game = discord
-        .play(Some(&fixture.guild), &fixture.lounge, WORDLE)
+        .play(Some(&fixture.guild), &fixture.lounge, WORDLE, false)
         .await
         .unwrap();
     let mut page = Page::open(discord, &game);

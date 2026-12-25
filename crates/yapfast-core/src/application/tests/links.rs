@@ -939,3 +939,70 @@ fn an_authorization_never_opens_an_address_that_isnt_a_web_page() {
         assert_eq!(shown.next.as_deref(), Some(next), "shown to copy");
     }
 }
+
+/// A game whose app has to be added opens the authorization that adds it,
+/// and starts once she authorizes it; closing it gives the game up.
+#[cfg(feature = "discord")]
+#[test]
+fn a_game_starts_once_its_app_is_authorized() {
+    let (room, game) = ("discord:10:11", yapfast_discord::games::GARTIC_PHONE);
+    let query = "client_id=1007373802981822582&scope=applications.commands&integration_type=1";
+    let play = || Action::PlayGame {
+        room: room.into(),
+        application: game.into(),
+    };
+    let needs = || Event::GameNeedsApp {
+        room: room.into(),
+        application: game.into(),
+        query: query.into(),
+    };
+    let plays = |effects: &[Effect], now: bool| {
+        matches!(
+            effects,
+            [Effect::Backend(Command::Discord(DiscordCommand::PlayGame { room: at, application, added }))]
+                if at == room && application == game && *added == now
+        )
+    };
+    let mut app = discord_server();
+    assert!(plays(&app.dispatch(play()), false));
+    assert!(matches!(
+        app.apply(needs()).as_slice(),
+        [Effect::Backend(Command::Discord(DiscordCommand::ResolveOAuth { query: sent }))]
+            if sent == query
+    ));
+    assert!(app.state.game.is_none(), "not starting while she's asked");
+    app.apply(Event::OAuthResolved {
+        query: query.into(),
+        result: Ok(chat::OAuthPreview {
+            query: query.into(),
+            name: "Gartic Phone".into(),
+            about: None,
+            icon: None,
+            bot: None,
+            wants: vec!["Create commands"],
+            permissions: None,
+            controls_client: false,
+            authorized: false,
+            redirect: None,
+            guild_install: false,
+            guild_locked: false,
+            wanted_guild: None,
+            guilds: vec![],
+        }),
+    });
+    let prompt = app.state.oauth_prompt().unwrap();
+    assert_eq!(prompt.confirm, "Add and Play");
+    app.dispatch(Action::AuthorizeOAuth);
+    let effects = app.apply(Event::OAuthAuthorized {
+        query: query.into(),
+        result: Ok("https://discord.com/oauth2/authorized".into()),
+    });
+    assert!(plays(&effects, true));
+    assert!(app.state.oauth.is_none());
+    assert!(app.state.game.as_ref().is_some_and(|game| !game.open));
+
+    // One she doesn't add leaves nothing behind.
+    app.apply(needs());
+    app.dispatch(Action::CloseOAuth);
+    assert!(app.state.oauth.is_none() && app.state.game.is_none());
+}

@@ -1053,12 +1053,22 @@ impl Api {
         read_json(response, JSON_LIMIT).await.map(Some)
     }
 
-    /// Joins the game of `application` going on in a channel, or starts one
-    /// there, in the gateway `session`. Discord then tells of it over the
-    /// gateway, as EMBEDDED_ACTIVITY_UPDATE_V2.
-    pub async fn join_game(&self, channel: &str, application: &str, session: &str) -> Result<()> {
+    /// Joins the game of `application` going on in a channel, in the gateway
+    /// `session`. Discord then tells of it over the gateway, as
+    /// EMBEDDED_ACTIVITY_UPDATE_V2. It started games too once, as
+    /// docs.discord.food says; now it answers 404 with nothing going on.
+    pub async fn join_game(
+        &self,
+        guild: Option<&str>,
+        channel: &str,
+        application: &str,
+        session: &str,
+    ) -> Result<()> {
         let path = format!("/activities/{channel}/{application}");
-        let body = json!({"session_id": session});
+        let mut body = json!({"session_id": session});
+        if let Some(guild) = guild {
+            body["guild_id"] = json!(guild);
+        }
         self.empty(with_json(self.request(Method::POST, &path), &body))
             .await
     }

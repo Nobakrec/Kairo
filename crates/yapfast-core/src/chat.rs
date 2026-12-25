@@ -4101,10 +4101,12 @@ pub enum DiscordCommand {
     },
     /// Start one of Discord's games, by its application, in the channel or
     /// DM `room` names, or join the one going on there.
-    /// [`Event::GameOpened`] follows, or [`Event::GameFailed`].
+    /// [`Event::GameOpened`] follows, or [`Event::GameFailed`], or
+    /// [`Event::GameNeedsApp`] unless its app was `added` just now.
     PlayGame {
         room: String,
         application: String,
+        added: bool,
     },
     /// Bring the window of the game played here forward.
     FocusGame,
@@ -5447,6 +5449,13 @@ pub enum Event {
     GameFailed {
         room: String,
         reason: String,
+    },
+    /// A game asked for in `room` starts once its app is added, which the
+    /// authorization with this query does.
+    GameNeedsApp {
+        room: String,
+        application: String,
+        query: String,
     },
     /// What a game is called.
     GameNamed {

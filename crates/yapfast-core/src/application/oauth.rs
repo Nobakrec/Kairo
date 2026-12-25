@@ -25,6 +25,9 @@ pub struct OAuthDialog {
     /// such as an app's own `myapp://` address: Yapfast shows it to copy
     /// and never opens it, as it opens no such link in a message.
     pub next: Option<String>,
+    /// The game this adds the app of, which starts once it's authorized: the
+    /// room it's played in, and its application.
+    pub game: Option<(String, String)>,
     pub error: Option<String>,
 }
 
@@ -154,6 +157,13 @@ impl Application {
             return vec![];
         };
         dialog.authorizing = false;
+        #[cfg(feature = "discord")]
+        if result.is_ok()
+            && let Some((room, application)) = dialog.game.take()
+        {
+            self.state.oauth = None;
+            return self.play_game(room, application, true);
+        }
         match result {
             Ok(url) if on_discord(&url) => {
                 dialog.done = true;

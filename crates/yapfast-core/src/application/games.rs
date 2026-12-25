@@ -92,8 +92,14 @@ impl AppState {
 }
 
 impl Application {
-    /// Starts a game in `room`, or joins the one going on there.
-    pub(super) fn play_game(&mut self, room: String, application: String) -> Vec<Effect> {
+    /// Starts a game in `room`, or joins the one going on there. Its app was
+    /// `added` just now to do so, or that's to be found out.
+    pub(super) fn play_game(
+        &mut self,
+        room: String,
+        application: String,
+        added: bool,
+    ) -> Vec<Effect> {
         if crate::discord::parse_room(&room).is_none() || !snowflake(&application) {
             return vec![];
         }
@@ -110,7 +116,11 @@ impl Application {
         if self.state.preview {
             return vec![];
         }
-        vec![game_command(DiscordCommand::PlayGame { room, application })]
+        vec![game_command(DiscordCommand::PlayGame {
+            room,
+            application,
+            added,
+        })]
     }
 
     /// Brings the window of the game played here forward, once it's open.
@@ -157,6 +167,23 @@ impl Application {
                     .is_some()
                 {
                     self.state.notice = Some(reason);
+                }
+            }
+            Event::GameNeedsApp {
+                room,
+                application,
+                query,
+            } => {
+                let waits = self
+                    .state
+                    .game
+                    .take_if(|game| !game.open && game.room == room);
+                if waits.is_some() {
+                    let effects = self.open_oauth_link(query);
+                    if let Some(dialog) = &mut self.state.oauth {
+                        dialog.game = Some((room, application));
+                    }
+                    return effects;
                 }
             }
             Event::GameNamed { application, name } => {

@@ -220,6 +220,63 @@ pub fn failure_reason(code: u64) -> &'static str {
     }
 }
 
+/// Starting a game takes adding its app first, to this account or a server.
+#[derive(Debug)]
+pub struct NeedsApp {
+    /// The query of the authorization that adds it, as
+    /// [`crate::oauth::Request::parse`] reads one.
+    pub query: String,
+}
+
+impl NeedsApp {
+    /// How `application` is added, by the application object Discord gives:
+    /// to the account where it can be, as Discord's client asks, and
+    /// otherwise to a server, `guild` first.
+    pub fn of(application: &str, value: &Value, guild: Option<&str>) -> Self {
+        let kinds = &value["integration_types_config"];
+        let account = kinds.get("1");
+        let wants = match account {
+            Some(account) => &account["oauth2_install_params"],
+            None if kinds.get("0").is_some() => &kinds["0"]["oauth2_install_params"],
+            None => &value["install_params"],
+        };
+        let mut scopes: Vec<_> = wants["scopes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        if scopes.is_empty() {
+            scopes.push("applications.commands");
+        }
+        let mut query = form_urlencoded::Serializer::new(String::new());
+        query
+            .append_pair("client_id", application)
+            .append_pair("scope", &scopes.join(" "));
+        if account.is_some() {
+            query.append_pair("integration_type", "1");
+        } else {
+            if let Some(permissions) = wants["permissions"].as_str() {
+                query.append_pair("permissions", permissions);
+            }
+            if let Some(guild) = guild {
+                query.append_pair("guild_id", guild);
+            }
+        }
+        Self {
+            query: query.finish(),
+        }
+    }
+}
+
+impl std::fmt::Display for NeedsApp {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Add this game to your account first.")
+    }
+}
+
+impl std::error::Error for NeedsApp {}
+
 /// A Discord snowflake, which names a game's site.
 pub(crate) fn snowflake(id: &str) -> bool {
     !id.is_empty() && id.len() <= 20 && id.bytes().all(|byte| byte.is_ascii_digit())
@@ -245,6 +302,37 @@ mod tests {
 
     fn update(games: &mut Games, players: &[(&str, &str)]) -> bool {
         games.update(Arc::new(Game::parse(&game(players)).unwrap()))
+    }
+
+    #[test]
+    fn a_games_app_is_added_to_the_account_or_a_server() {
+        use crate::oauth::Request;
+
+        let query = |value: Value| NeedsApp::of("5", &value, Some("9")).query;
+        let bot = json!({"scopes": ["bot", "applications.commands"], "permissions": "2048"});
+        let account = query(json!({
+            "integration_types_config": {
+                "0": {"oauth2_install_params": bot},
+                "1": {"oauth2_install_params": {"scopes": ["applications.commands"], "permissions": "0"}},
+            },
+        }));
+        let asks = Request::parse(&account).unwrap();
+        assert!(asks.user_install && asks.guild.is_none());
+        assert_eq!(asks.scopes, ["applications.commands"]);
+
+        let server =
+            query(json!({"integration_types_config": {"0": {"oauth2_install_params": bot}}}));
+        assert_eq!(query(json!({"install_params": bot})), server);
+        let asks = Request::parse(&server).unwrap();
+        assert!(asks.guild_install() && !asks.user_install);
+        assert_eq!(
+            (asks.guild.as_deref(), asks.permissions),
+            (Some("9"), Some(2048))
+        );
+
+        // One Discord says nothing of still gets its command.
+        let plain = Request::parse(&query(json!({}))).unwrap();
+        assert_eq!(plain.scopes, ["applications.commands"]);
     }
 
     #[test]

@@ -1,8 +1,10 @@
-// Discord's games (Activities) for testing/fake_discord.ts: Wordle and Gartic
-// Phone start with their app's Entry Point command or without it, and each
-// change tells the gateway EMBEDDED_ACTIVITY_UPDATE_V2, in Discord's shapes
-// (https://docs.discord.food/resources/application). A game's page signs in
-// with the token "game-token", which GET /oauth2/@me knows as Alice's.
+// Discord's games (Activities) for testing/fake_discord.ts: each starts with
+// its app's Entry Point command, POST /activities only joins one going on, and
+// each change tells the gateway EMBEDDED_ACTIVITY_UPDATE_V2, in Discord's
+// shapes (https://docs.discord.food/resources/application). Gartic Phone's app
+// has to be added first: until POST /oauth2/authorize adds it to Alice's
+// account, its command index is refused. A game's page signs in with the
+// token "game-token", which GET /oauth2/@me knows as Alice's.
 //
 // GET /_control/games lists each request a client made about a game, oldest
 // first: its method, path and body. POST
@@ -12,12 +14,14 @@
 
 const WORDLE = "1211781489931452447";
 const GARTIC = "1007373802981822582";
-export const GAMES: Record<string, { name: string; command: boolean }> = {
-  [WORDLE]: { name: "Wordle", command: true },
-  // Its index is empty, so it starts with POST /activities.
-  [GARTIC]: { name: "Gartic Phone", command: false },
-  "1400000000000000990": { name: "Chess", command: false },
+// `handler` is the command's: 1 when the app answers it, 2 when Discord does.
+export const GAMES: Record<string, { name: string; handler: 1 | 2 }> = {
+  [WORDLE]: { name: "Wordle", handler: 1 },
+  [GARTIC]: { name: "Gartic Phone", handler: 2 },
+  "1400000000000000990": { name: "Chess", handler: 2 },
 };
+/** The games whose app has to be added first, and isn't yet. */
+const unadded = new Set([GARTIC]);
 const LAUNCH_COMMAND = "1400000000000000991";
 
 type Player = { user_id: string; session_id: string; nonce: string | null };
@@ -42,6 +46,7 @@ let refuse: number | null = null;
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 const empty = () => new Response(null, { status: 204 });
 const unknown = () => json({ message: "Unknown Application", code: 10002 }, 404);
+const nowhere = () => json({ message: "404: Not Found", code: 0 }, 404);
 
 function wire(game: Instance, fake: Fake) {
   const kind = game.guild ? "gc" : "pc";
@@ -85,8 +90,9 @@ function leave(game: Instance, user: string, fake: Fake) {
  *  null when `body` isn't one. */
 export function startWithCommand(body: any, fake: Fake): Response | null {
   const game = GAMES[body.application_id];
-  if (!game?.command || body.type !== 2 || body.data?.type !== 4 || body.data?.id !== LAUNCH_COMMAND) return null;
+  if (!game || body.type !== 2 || body.data?.type !== 4 || body.data?.id !== LAUNCH_COMMAND) return null;
   requests.push({ method: "POST", path: "/interactions", body });
+  if (unadded.has(body.application_id)) return json({ message: "Missing Access", code: 50001 }, 403);
   const id = fake.nextId();
   setTimeout(() => {
     fake.dispatch("INTERACTION_CREATE", { id, nonce: body.nonce });
@@ -116,11 +122,12 @@ export async function gamesRoute(req: Request, method: string, path: string, url
     const game = GAMES[m[1]!];
     if (!game) return unknown();
     await asked();
+    if (unadded.has(m[1]!)) return json({ message: "Missing Access", code: 50001 }, 403);
     return json({
       applications: [{ id: m[1], name: game.name, description: "", icon: null, bot_id: m[1], flags: "131072" }],
-      application_commands: game.command
-        ? [{ id: LAUNCH_COMMAND, application_id: m[1], version: LAUNCH_COMMAND, type: 4, handler: 1, name: "play", description: "Play", integration_types: [0, 1], contexts: [0, 1, 2] }]
-        : [],
+      application_commands: [
+        { id: LAUNCH_COMMAND, application_id: m[1], version: LAUNCH_COMMAND, type: 4, handler: game.handler, name: "play", description: "Play", integration_types: [0, 1], contexts: [0, 1, 2] },
+      ],
       version: "1",
     });
   }
@@ -133,6 +140,7 @@ export async function gamesRoute(req: Request, method: string, path: string, url
       return json({ message: "Missing Permissions", code: 50013 }, 403);
     }
     const [channel, application] = [m[1]!, m[2]!];
+    if (!instances.some((known) => known.application === application && known.channel === channel)) return nowhere();
     setTimeout(() => join(application, channel, fake.me, body.session_id, fake), 0);
     return empty();
   }
@@ -167,6 +175,11 @@ export async function gamesRoute(req: Request, method: string, path: string, url
     const body = await asked();
     if (body.authorize !== true) return json({ message: "Invalid Form Body", code: 50035 }, 400);
     authorizations.push({ client_id: client, scope, integration_type: body.integration_type });
+    // Adding the app, rather than signing in to a game.
+    if (scope.split(" ").includes("applications.commands") && !url.searchParams.has("response_type")) {
+      unadded.delete(client);
+      return json({ location: "https://discord.com/oauth2/authorized" });
+    }
     return json({ location: `https://${client}.discordsays.com/?code=game-code&state=${url.searchParams.get("state") ?? ""}` });
   }
   return null;

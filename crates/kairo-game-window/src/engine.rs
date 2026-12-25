@@ -7,7 +7,7 @@ use std::{
     cell::{Cell, RefCell},
     io::BufRead,
     sync::mpsc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use anyhow::{Context, Result, anyhow};
@@ -23,7 +23,8 @@ use webview2_com::{
 use windows::{
     Win32::{
         Foundation::{
-            COLORREF, E_POINTER, ERROR_FILE_NOT_FOUND, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
+            COLORREF, E_POINTER, ERROR_FILE_NOT_FOUND, FILETIME, HWND, LPARAM, LRESULT, POINT,
+            RECT, WPARAM,
         },
         Graphics::{
             Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute},
@@ -35,6 +36,7 @@ use windows::{
         System::{
             Com::{COINIT_APARTMENTTHREADED, CoInitializeEx},
             LibraryLoader::GetModuleHandleW,
+            Threading::{GetCurrentProcess, GetProcessTimes},
         },
         UI::{
             HiDpi::{
@@ -80,6 +82,8 @@ thread_local! {
     static OPEN: RefCell<Option<Open>> = const { RefCell::new(None) };
     /// The window is minimized, and the engine rests.
     static RESTING: Cell<bool> = const { Cell::new(false) };
+    /// How many messages the page sent Kairo, and Kairo the page.
+    static MESSAGES: Cell<(u32, u32)> = const { Cell::new((0, 0)) };
 }
 
 /// The engine in the window, once it's there. Its objects are counted
@@ -135,6 +139,7 @@ pub fn show(job: Job) -> Result<()> {
             .ok()
             .context("could not start COM")?;
     }
+    let began = Instant::now();
     let window = create(&job)?;
     listen(window)?;
     if let Err(error) = start(window, &job) {
@@ -150,7 +155,29 @@ pub fn show(job: Job) -> Result<()> {
         }));
         return Err(error);
     }
-    run()
+    let ended = run();
+    let (said, told) = MESSAGES.get();
+    tracing::info!(
+        open_s = began.elapsed().as_secs(),
+        cpu_ms = worked().as_millis() as u64,
+        said,
+        told,
+        "a game's window ends"
+    );
+    ended
+}
+
+/// The processor time this process took so far, without the engine's own
+/// processes.
+fn worked() -> Duration {
+    let mut times = [FILETIME::default(); 4];
+    let [created, ended, kernel, user] = &mut times;
+    // SAFETY: the pseudo handle is this process's, and the times are the
+    // call's to fill.
+    let _ = unsafe { GetProcessTimes(GetCurrentProcess(), created, ended, kernel, user) };
+    let hundreds_of_ns =
+        |time: &FILETIME| u64::from(time.dwHighDateTime) << 32 | u64::from(time.dwLowDateTime);
+    Duration::from_nanos((hundreds_of_ns(kernel) + hundreds_of_ns(user)) * 100)
 }
 
 /// Whether the window hasn't been closed.
@@ -346,6 +373,8 @@ fn obey(window: HWND, control: Control) {
             let _ = DestroyWindow(window);
         },
         Control::Say(_) | Control::Ask { .. } | Control::Tell(_) => {
+            let (said, told) = MESSAGES.get();
+            MESSAGES.set((said, told + 1));
             if let Some(open) = opened()
                 && let Ok(message) = serde_json::to_string(&control)
                 && let Err(error) = post(&open.page, &message)
@@ -680,6 +709,8 @@ fn watch(window: HWND, page: &ICoreWebView2, job: &Job) -> windows::core::Result
                     && let Ok(Report::Said(_) | Report::Answered { .. }) =
                         serde_json::from_str(&line)
                 {
+                    let (said, told) = MESSAGES.get();
+                    MESSAGES.set((said + 1, told));
                     report(&line);
                 }
                 Ok(())

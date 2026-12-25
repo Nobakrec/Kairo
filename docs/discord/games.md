@@ -48,11 +48,24 @@ first. Closing the window leaves the game.
 
 ## How it starts
 
-`Discord::play` (`yapfast-discord/src/service/games.rs`) looks for the app's
-Entry Point command in its command index and uses it, as Discord's client
-does, so an app that posts a message when it's started still does. Without
-one it asks `POST /activities/{channel}/{application}`, which also joins a
-game going on. The gateway then sends `EMBEDDED_ACTIVITY_UPDATE_V2`, which
+`Discord::play` (`yapfast-discord/src/service/games.rs`) starts a game with
+its app's Entry Point command, as Discord's client does, so an app that posts
+a message when it's started still does. The command comes from the app's own
+index, `GET /applications/{application}/application-command-index`, which
+Discord may take a few seconds to build (a 202).
+
+An app may have to be added before Discord lets it start: when it answers the
+command itself (`handler` 1) and neither this account nor the server has it,
+as Discord's client asks, or when Discord refuses its index or its command.
+`play` then fails with `games::NeedsApp`, and Kairo opens the authorization
+that adds it to the account, the dialog authorization links open, with Add
+and Play. Wordle is Discord's own and never has to be added.
+
+One going on in the channel is joined with `POST
+/activities/{channel}/{application}`. That starts nothing: with no game going
+on Discord answers 404, though docs.discord.food says it would start one.
+
+The gateway then sends `EMBEDDED_ACTIVITY_UPDATE_V2`, which
 `Tracker::game_changed` keeps in the snapshot's `games` and passes on as
 `Live::Game`. When this account is among its players *in this session*, the
 chat backend (`yapfast-core/src/discord_text.rs`, `game_changed`) starts
@@ -126,9 +139,9 @@ signed in.
 
 `YAPFAST_GAME_DEVTOOLS=1` opens the engine's tools beside a game on Windows.
 `YAPFAST_LOG=yapfast::game,yapfast_discord::games` logs what a game writes to
-its console, whatever that is, and what it was refused.
+its console, whatever that is, and what it was refused. Without it the log
+has when a game's window opened and ended, how many messages went each way
+and the processor time the window took, and why Discord refused to start one.
 
-## Still to check
-
-On real Discord: how Wordle and Gartic Phone take what's in the right column
-above, and what the engine makes of them on Windows.
+Wordle has been played on Discord itself, on Windows 10: Kairo Games took
+52 MB with the game open, and the same once it was closed.
